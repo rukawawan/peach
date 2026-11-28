@@ -382,6 +382,8 @@ export function navTo(k){
   if(remembered===location.pathname+location.search+location.hash)return;
   // 当前项留在原位接收双击，换栏目才收起抽屉并短暂禁止悬停弹回。
   closeDrawerAfterNav();
+  // 离开 JAV 分区去别的栏目时放下 JAV 筛选，否则从「艺人」点开欧美艺人，资料页会沿用它只列 JAV 作品。
+  if(k!=='jav'&&state.jav==='1'){state.jav='';notifyShell()}
   if(remembered){
     navigationState.navigatePath(remembered);
     return;
