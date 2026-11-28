@@ -46,6 +46,7 @@ from peach.versioning import UpdateResult, VersionSnapshot
 from peach.windows_update import PendingWindowsUpdate, WindowsUpdatePreparation
 from peach.settings_file import SettingsFileError
 from peach.user_messages import UserValueError
+from peach.windows_webview import prefers_browser, set_prefers_browser
 from support.processes import finishes_within, grandchild_alive, hanging_program, kill_grandchild
 
 
@@ -74,6 +75,19 @@ class TrayTests(unittest.TestCase):
                 patch.object(tray_module, "open_window", return_value=False):
             tray_module.open_application(config, waiting=False, open_browser=browser)
         browser.assert_called_once_with("http://127.0.0.1:8900/")
+
+    def test_open_application_uses_default_browser_when_chosen_in_tray(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            config = Mock(data_root=Path(temporary))
+            set_prefers_browser(config.data_root, True)
+            browser = Mock()
+            with patch.object(tray_module, "normal_url", return_value="http://127.0.0.1:8900/"), \
+                    patch.object(tray_module, "open_window", return_value=True) as native:
+                tray_module.open_application(config, waiting=False, open_browser=browser)
+            native.assert_not_called()
+            browser.assert_called_once_with("http://127.0.0.1:8900/")
+            set_prefers_browser(config.data_root, False)
+            self.assertFalse(prefers_browser(config.data_root))
 
     def test_create_icon_has_expected_size_and_alpha(self):
         icon = create_icon(64)

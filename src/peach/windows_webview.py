@@ -33,6 +33,23 @@ def _window_executable(local: Path) -> Path:
     return destination / _EXECUTABLE
 
 
+_BROWSER_CHOICE = Path("state") / "open-in-browser"
+
+
+def prefers_browser(data_root: Path) -> bool:
+    """托盘「用浏览器打开」勾上时为 True：打开 Peach 走默认浏览器，不开独立窗口。"""
+    return (Path(data_root) / _BROWSER_CHOICE).is_file()
+
+
+def set_prefers_browser(data_root: Path, enabled: bool) -> None:
+    """记下托盘里的选择；存成数据根里的一个标记文件，重启和升级后保留。"""
+    marker = Path(data_root) / _BROWSER_CHOICE
+    if enabled:
+        atomic_write_bytes(marker, b"1\n")
+    else:
+        marker.unlink(missing_ok=True)
+
+
 def open_window(url: str, data_root: Path) -> bool:
     """原生入口不可用时返回 False，由调用方打开默认浏览器。"""
     if sys.platform != "win32":

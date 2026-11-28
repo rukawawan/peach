@@ -4814,6 +4814,7 @@
     "menu": {
       "tooltip": "Peach · 蜜桃",
       "open": "打开 Peach",
+      "openInBrowser": "用浏览器打开（不开独立窗口）",
       "reopenSetup": "重新打开设置页",
       "configure": "配置 Peach",
       "status": "状态：{{status}}",

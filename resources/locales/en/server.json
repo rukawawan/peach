@@ -4814,6 +4814,7 @@
     "menu": {
       "tooltip": "Peach",
       "open": "Open Peach",
+      "openInBrowser": "Open in browser instead of a window",
       "reopenSetup": "Reopen setup",
       "configure": "Settings",
       "status": "Status: {{status}}",

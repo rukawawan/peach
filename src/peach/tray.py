@@ -43,7 +43,7 @@ from .process_job import assign_to_job, create_kill_on_close_job
 from .tray_diagnostics import show_report as show_diagnostic_report
 from .tray_lifecycle import Lifecycle
 from .tray_detached import handoff_tray
-from .windows_webview import open_window
+from .windows_webview import open_window, prefers_browser, set_prefers_browser
 from .sync import COPY_ACTIONS, SyncPlan, device_id, resolve
 from .versioning import VersionManager, VersionSnapshot
 from .windows_update import (
@@ -1005,7 +1005,7 @@ def normal_url(config) -> str:
 
 def open_application(config, *, waiting: bool, open_browser: Callable[[str], object] | None = None) -> None:
     url = setup_url(config) if waiting else normal_url(config)
-    if waiting or not open_window(url, config.data_root):
+    if waiting or prefers_browser(config.data_root) or not open_window(url, config.data_root):
         (open_browser or webbrowser.open)(url)
 
 
@@ -1232,6 +1232,9 @@ class PeachTray:
             tray_text("tray.menu.tooltip"),
             pystray.Menu(
                 pystray.MenuItem(lambda _item: self.gate.open_label(), self.open, default=True),
+                pystray.MenuItem(tray_text("tray.menu.openInBrowser"), self.toggle_open_in_browser,
+                                 checked=lambda _item: prefers_browser(self.gate.config.data_root),
+                                 visible=lambda _item: sys.platform == "win32"),
                 pystray.MenuItem(tray_text("tray.menu.configure"),
                                  lambda *_: webbrowser.open(self.gate.open_url() + "configuration")),
                 pystray.MenuItem(lambda _item: tray_text("tray.menu.status", status=self.gate.status_line()),
@@ -1256,6 +1259,13 @@ class PeachTray:
                 pystray.MenuItem(tray_text("tray.menu.quit"), self.exit),
             ),
         )
+
+    def toggle_open_in_browser(self, _icon=None, _item=None) -> None:
+        """切换「打开 Peach」用默认浏览器还是独立窗口。"""
+        data_root = self.gate.config.data_root
+        set_prefers_browser(data_root, not prefers_browser(data_root))
+        if getattr(self, "icon", None) is not None:
+            self.icon.update_menu()
 
     def open(self, _icon=None, _item=None) -> None:
         # 等待首次设置时打开的是引导服务的表单，不是那个还没有人在监听的 `.local`。
