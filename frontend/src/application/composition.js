@@ -148,7 +148,10 @@ compositionState.shellActions = {
        就先画，名单到了再补那两块。名单每进一页重取一遍，下一页用的就是服务端的现状。 */
     loading:(kind,name,current)=>entityState.application.loading(kind,name,current),
     props:(kind,name,search)=>{
-      writeShell({entityJavLayout:['performer','studio'].includes(kind)&&feedState.hasEntityPart(kind,name,'jav')});
+      const javWorks=['performer','studio'].includes(kind)&&feedState.hasEntityPart(kind,name,'jav');
+      // 名下一部 JAV 都没有（欧美艺人）时，不沿用之前留下的 JAV 筛选，否则作品列表是空的。
+      if(!javWorks&&feedState.entityShapesComplete&&state.jav==='1')state.jav='';
+      writeShell({entityJavLayout:javWorks});
       return entityState.application.addressProps(kind,name,search);
     },
     /* 后退前进落在同一位的另一份筛选上：这一页还画着就只把地址上的新筛选推过去。 */
