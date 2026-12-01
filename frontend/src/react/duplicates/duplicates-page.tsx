@@ -8,6 +8,7 @@
  * 重新出现，并标出新加入的那几份。保留过的组在「已保留」视图里，能逐组或成批取消保留。
  * 所有成批的动作都先弹窗，回执带撤销（`components/bulk-action.ts`）。 */
 import { useState, type ReactNode } from 'react';
+import { ImageWithFallback } from '../components/image-with-fallback';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { confirmModal, MEDIA_SOURCE_ICONS } from '@peach/legacy/ui';
 import { fmtDur, fmtSize, LOC } from '@peach/legacy/core';
@@ -25,6 +26,7 @@ import { FilterGlassRows, FilterActionButton, FilterSearch, SelectAllButton } fr
 import { useQueueSort } from '../components/queue-sort';
 import { SortKeys } from '../entity-filter/entity-filter-page';
 import { Note } from '../components/note';
+import { QueryErrorNote } from '../components/query-error-note';
 import { enterPageSelection, exitPageSelection, usePageSelection } from '../components/page-selection';
 import { useRectangleSelection, type RectangleCommit } from '../components/rectangle-selection';
 import { SelectionDock } from '../components/selection-dock';
@@ -147,8 +149,8 @@ function FileRow({ file, reference, openItem, selected, onSelect, onTrash, busy 
       <button type="button" onClick={open} aria-label={t('cleanup:duplicates.previewFile', { name: file.name })}
         className="relative row-span-2 inline-grid aspect-16/10 w-full cursor-pointer place-items-center overflow-hidden rounded-2lg bg-media-placeholder text-text-secondary">
         <PLAY aria-hidden className="size-6" />
-        <img key={file.cover_version || thumbnail} src={file.has_cover ? coverUrl(file, 2) : thumbnail} alt="" loading="lazy"
-          data-drop="self" data-fallbacks={file.has_cover ? thumbnail : undefined}
+        <ImageWithFallback src={file.has_cover ? coverUrl(file, 2) : thumbnail} alt="" loading="lazy"
+          fallbacks={file.has_cover ? [thumbnail] : undefined}
           className="absolute inset-0 size-full object-contain" />
       </button>
       <span className="flex min-w-0 items-start gap-2 max-duplicate-narrow:col-start-2 max-duplicate-narrow:-col-end-1">
@@ -245,16 +247,16 @@ export function DuplicatesPage({ openItem, toast, failure }: DuplicatesProps) {
   /* 浮层上的排序键：按每组可回收的体积排，在本页排，不发请求。 */
   const order = useQueueSort<DuplicateGroup>('duplicates', { size: (group) => Number(group.reclaimable || 0) });
   const keptView = view === 'kept';
-  const data = keptView ? kept.data : duplicates.data;
-  const failed = keptView ? kept.error : duplicates.error;
+  const active = keptView ? kept : duplicates;
+  const data = active.data;
   if (!data) {
     /* 第一次切到「已保留」要读一趟：沿用整页那张骨架，不让浮层连同下面的分组一起空掉。 */
-    if (keptView && kept.isPending) return <div role="status" aria-label={t('shell:spinner.loading')} aria-busy="true">
+    if (active.isPending) return <div role="status" aria-label={t('shell:spinner.loading')} aria-busy="true">
       <div aria-hidden="true" inert dangerouslySetInnerHTML={{ __html: duplicatesSkeleton() }} />
     </div>;
     return (
       <div className="mx-auto w-full max-w-board">
-        <Note tone="error" title={t('cleanup:duplicates.loadFailed')}>{failed ? errorMessage(failed) : t('cleanup:duplicates.listUnavailable')}</Note>
+        <QueryErrorNote titleKey="cleanup:duplicates.loadFailed" query={active} />
       </div>
     );
   }
@@ -287,6 +289,7 @@ export function DuplicatesPage({ openItem, toast, failure }: DuplicatesProps) {
         count: ids.length, groups: chosenGroups.length, keep: KEEP_LABELS[rule] ?? KEEP_LABELS.largest, size: fmtSize(victimBytes(chosenGroups, ids)) })
         + t('shell:bulkAction.canUndo'),
       confirmLabel: t('cleanup:duplicates.moveToTrash'),
+      danger: rule === 'all',
       holdToConfirm: true,
       onConfirm: () => { setPending(key); return dispose.mutateAsync(ids) },
     });
@@ -308,7 +311,7 @@ export function DuplicatesPage({ openItem, toast, failure }: DuplicatesProps) {
       body: t('cleanup:duplicates.selectedTrashBody', {
         count: ids.length, remaining: group.files.length - ids.length, size: fmtSize(victimBytes([group], ids)),
       }) + t('shell:bulkAction.canUndo'),
-      confirmLabel: t('cleanup:duplicates.moveToTrash'), holdToConfirm: true,
+      confirmLabel: t('cleanup:duplicates.moveToTrash'), danger: ids.length === group.files.length, holdToConfirm: true,
       onConfirm: () => { setPending(key); return dispose.mutateAsync(ids) },
     });
   };
@@ -334,6 +337,7 @@ export function DuplicatesPage({ openItem, toast, failure }: DuplicatesProps) {
   return (
     <div className="mx-auto w-full max-w-board pb-10.5">
       {menu.menu}
+      {active.error ? <QueryErrorNote titleKey="cleanup:duplicates.loadFailed" query={active} /> : null}
       {/* 首页那副两排玻璃浮层：上排批量动作与换视图，下排读数加「全选本页」。 */}
       <FilterGlassRows label={keptView ? t('cleanup:duplicates.keptLabel') : t('cleanup:duplicates.bulkKeep')}
         topLabel={keptView ? t('cleanup:duplicates.keptLabel') : t('cleanup:duplicates.bulkKeep')}
@@ -438,7 +442,7 @@ export function DuplicatesPage({ openItem, toast, failure }: DuplicatesProps) {
                       ? <Button variant="secondary" size="small" {...busy(key('unkeep'))}
                           onClick={() => keepOne(group, key('unkeep'), false)}>{t('cleanup:duplicates.unkeep')}</Button>
                       : <>
-                          <Button variant="danger" size="small" {...busy(key('files'))}
+                          <Button variant="secondary" size="small" {...busy(key('files'))}
                             disabled={pending !== '' || !group.files.some((file) => pickedFiles.has(file.id))}
                             onClick={() => runFiles(group, key('files'))}>
                             {t('cleanup:duplicates.trashSelectedFiles', { count: group.files.filter((file) => pickedFiles.has(file.id)).length })}
@@ -455,7 +459,7 @@ export function DuplicatesPage({ openItem, toast, failure }: DuplicatesProps) {
                           ))}
                           <Button variant="secondary" size="small" {...busy(key('keep'))}
                             onClick={() => keepOne(group, key('keep'), true)}>{t('cleanup:duplicates.keepAll')}</Button>
-                          <Button variant="danger" size="small" {...busy(key('all'))}
+                          <Button variant="secondary" size="small" {...busy(key('all'))}
                             onClick={() => run({ groups: one, keep: 'all', key: key('all') })}>{t('cleanup:duplicates.trashGroup')}</Button>
                         </>}
                   </span>

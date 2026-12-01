@@ -21,8 +21,7 @@ import { GlassSegmentGroup } from '../components/glass-segments';
 import { spriteGlyph } from '../components/sprite-glyph';
 import { SortKeys } from '../components/sort-controls';
 import { useViewGlide } from '../components/use-view-glide';
-import { useCatalogView } from '../catalog-grid/catalog-view';
-import { CatalogViewToggle } from '../catalog-grid/catalog-view-toggle';
+import { CatalogDisplayControls } from '../catalog-grid/catalog-view-toggle';
 import { sourceIcon } from '../follow-feed/follow-marks';
 import {
   videoOnly, type EntityComboItem, type EntityFilterActions, type EntityFilterHelpers, type EntityFilterProps, type EntityOnlineHead,
@@ -42,10 +41,11 @@ export function EntityFilterPage(props: EntityFilterProps) {
   const filtered = onVideos || !!online;
   const tagChoices = (onVideos ? tags : online?.tags || []).map(tag => ({ id: tag.k, label: tag.label, count: tag.n, selected: tag.selected }));
   const toggleTag = online ? actions.onlineTag : actions.toggleTag;
-  const fields = online?.providers.length || tagChoices.length ? <>
+  const tagsPending = filtered && props.busy && !tagChoices.length;
+  const fields = online?.providers.length || tagChoices.length || tagsPending ? <>
     {online?.providers.length ? <OnlineSourceFilter orderKey="source" label={t('follow:searchResults.source')} head={online} onSelect={actions.onlineProvider} /> : null}
-    {tagChoices.length ? <FilterDropdown id={online ? 'entity-online-tags' : 'entity-tags'} orderKey="tags" label={t('catalog:shared.tags')}
-      choices={tagChoices} onSelect={toggleTag} /> : null}
+    {tagChoices.length || tagsPending ? <FilterDropdown id={online ? 'entity-online-tags' : 'entity-tags'} orderKey="tags" label={t('catalog:shared.tags')}
+      choices={tagChoices} onSelect={toggleTag} pending={tagsPending} /> : null}
   </> : null;
   const stateNow = online ? online.status : state;
   const stateOptions = online ? online.statuses.map(([k, label]) => ({ k, label })) : states;
@@ -115,7 +115,7 @@ export function EntityFilterPage(props: EntityFilterProps) {
             </div>
             {/* 标签只在作品视图出：计数数的是作品，摆到名册或照片上对不上号，点一下还会把视图拨回作品。 */}
             <div ref={tagRow} data-entity-tags="">
-              <FilterTagStrip choices={tagChoices} onSelect={toggleTag} />
+              <FilterTagStrip choices={tagChoices} onSelect={toggleTag} pending={filtered && props.busy} />
             </div>
           </div>
         </>}
@@ -272,15 +272,12 @@ export function Shuffle({ onPress, busy = false }: { onPress(): void; busy?: boo
 
 /** 作品视图：换一批、JAV 语境下的卡片版式，排序键一律排在最末，挨着它说明的那批内容。 */
 function VideoControls({ head, actions, fields }: { head: EntityVideoHead; actions: EntityFilterActions; fields: ReactNode }) {
-  const view = useCatalogView();
   return (
     <FilterToolbarControls tools={<>
       <Shuffle onPress={() => void actions.reshuffle()} />
-      {head.jav && view === 'cards' ? (
+      <CatalogDisplayControls cardLayout={head.jav ? (
         <Segments label={t('catalog:entityFilter.javCardLayout')} value={head.jav.layout} options={head.jav.options} onChange={actions.setJavLayout} />
-      ) : null}
-      <CatalogViewToggle />
-      <FolderBrowseToggle />
+      ) : null} folders={<FolderBrowseToggle />} />
     </>} fields={fields} sorts={<SortKeys group={head.jav ? 'jav' : 'catalog'} sorts={head.sorts} onSort={actions.setSort} />} />
   );
 }

@@ -11,6 +11,7 @@ from .related import rank_related
 from .taste_preferences import preference_profile, preference_score
 from .genre_decisions import load_genre_decisions
 from .jav_discovery_metadata import discovery_metadata, source_number
+from .profiles import read_settings
 from .user_messages import UserValueError, message_fields
 from .table_filters import column_filters, in_range
 from .web_state import path_version
@@ -21,7 +22,7 @@ def _identity(connection, kind, name):
     return int(found["id"]) if found else f"name:{entities.normalize_entity_name(name)}"
 
 
-def _cached_movie(code, contract):
+def _cached_movie(code, contract, *, remember=True):
     from .javdb_public import PUBLIC_API, public_cache_scope, cache_checked_at
     metadata = discovery_metadata(contract)
     stored, _ = metadata.peek(code)
@@ -29,24 +30,27 @@ def _cached_movie(code, contract):
         return stored
     with public_cache_scope(contract.cover_root.parent / 'jav-public'):
         source = PUBLIC_API.peek_movie(code)
-        if source:
+        if source and remember:
             metadata.remember(code, source, checked_at=cache_checked_at('movie:' + code + ':'))
     return source or {}
 
 
-def _external(connection, contract):
-    web_feeds.register_listed(contract, connection)
+def _external(connection, contract, *, new_releases=False):
+    listed = web_feeds.register_listed(contract, connection, filter_tags=new_releases)
     rows = [dict(row) for row in connection.execute(
         "SELECT d.* FROM feed_discovery d WHERE d.ignored_at IS NULL AND "
-        + " AND ".join(web_feeds.LISTED) + " ORDER BY d.id")]
+        + " AND ".join(listed) + " ORDER BY d.id")]
     identities = {}
     excluded = entities.male_performer_ids(connection)
     decisions = load_genre_decisions(connection)
+    original_tags = read_settings(connection).get("sourceTagsOriginal") is True
     for row in rows:
         detail = _cached_movie(row["code"], contract)
         row['cover_url'] = discovery_cover_url(row, detail)
         projection = _source_fields(detail, decisions)
         tags = [tag["name"] for tag in projection["tag_refs"]]
+        if original_tags:
+            projection = _source_fields(detail, decisions, original_tags=True)
         row["source_tags"] = projection["tags"]
         row["tag_refs"] = projection["tag_refs"]
         row["source_score"] = source_number(detail.get("score"))
@@ -77,7 +81,7 @@ def _external(connection, contract):
         row["entities"] = features
         features["creator"] = {_identity(connection, "creator", name) for name in actors
                                if entities.resolve_entity(connection, "creator", name)}
-        row["tags"] = tags
+        row["tags"] = [tag["name"] for tag in projection["tag_refs"]] if original_tags else tags
         row["asset_id"] = None
     return rows
 
@@ -301,6 +305,7 @@ def q_jav_discoveries(contract, args):
             row["cover_version"] = contract.cover_version(row["code"])
             row["poster_box"] = contract.poster_box(row["code"])
             row.update(web_feeds.cover_state_fields(states, row["code"]))
+    web_catalog.attach_studio_refs(contract, picked)
     response = {"scope": scope, "items": picked, "candidate_total": total, "sort": sort,
                 "ranking_method": "mmr" if sort == "taste" else "field-sort",
                 "direction": "asc" if args.get("direction") == "asc" else "desc",
@@ -377,11 +382,9 @@ def q_jav_releases(contract, args):
         picked = shown[(page - 1) * size:page * size]
         wanted = wants.wanted_keys(connection, (web_catalog.normalise_code_key(row["code"]) for row in picked))
     states = feed_followup.cover_states(contract, picked)
+    web_catalog.attach_studio_refs(contract, picked)
     for row in picked:
         row["wanted"] = web_catalog.normalise_code_key(row["code"]) in wanted
-        if row.get('studio'):
-            row['studio_ref'] = {'name': row['studio'], 'has_logo': contract.has_logo(row['studio']),
-                                 'logo_version': contract.logo_version(row['studio'])}
         row.update(has_cover=contract.has_cover(row["code"]), cover_frame=contract.cover_frame(row["code"]),
                    cover_version=contract.cover_version(row["code"]), poster_box=contract.poster_box(row["code"]),
                    **web_feeds.cover_state_fields(states, row["code"]))
@@ -439,7 +442,7 @@ def w_jav_release_metadata(contract, body):
 def _release_rows(contract, connection, *, taste):
     """新作候选：「发现」那批去重，出演换成解析后的规范名、厂牌换成规范名；按口味筛选或排序时计算口味分。"""
     unique = {}
-    for row in _external(connection, contract):
+    for row in _external(connection, contract, new_releases=True):
         unique.setdefault(web_catalog.normalise_code_key(row["code"]) or row["id"], row)
     rows = list(unique.values())
     if taste:

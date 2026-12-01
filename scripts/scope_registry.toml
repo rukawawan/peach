@@ -44,7 +44,7 @@ media = [
 sync = [
     "test_sync*.py", "test_platform.py", "test_mount.py", "test_tray*.py", "test_macos_standalone.py",
     "test_log_retention.py", "test_mdns.py", "test_netwatch.py", "test_certs.py", "test_review_mirror.py",
-    "test_runtime_prepare.py", "test_listening.py",
+    "test_runtime_prepare.py", "test_listening.py", "test_desktop_alerts.py",
 ]
 metadata = [
     "test_junk_visual.py", "test_custom_metadata.py", "test_scraping_access.py", "test_browser_transport.py", "test_metadata*.py",
@@ -180,6 +180,10 @@ follow = [
 "scripts/fetch_sparkle_macos.py" = ["tooling", "packaging"]
 "scripts/sparkle-macos.json" = ["tooling", "packaging"]
 "scripts/sparkle_appcast.py" = ["tooling", "packaging"]
+"scripts/macos_update_delta.py" = ["tooling", "packaging"]
+"scripts/release_update_base.py" = ["tooling", "packaging"]
+"scripts/windows_update_delta.py" = ["tooling", "packaging"]
+"src/peach/update_delta.py" = ["packaging"]
 # 发布签名脚本的用例与客户端校验放在同一份 `test_release_signing.py` 里。
 "scripts/sign_release.py" = ["tooling"]
 "scripts/fetch_ffmpeg_sources.py" = ["tooling", "packaging"]

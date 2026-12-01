@@ -44,7 +44,7 @@ import {
   FOLLOW_AUTO_LOAD_LIMIT, FOLLOW_CREDENTIALS_KEY, FOLLOW_FEED_SORTS, FOLLOW_FILTERS, FOLLOW_TAGS_FIRST,
   FOLLOW_WORKS_FIRST,
   collectionItems, dropCondition, fetchFollowCredentials, followConditions, followFeedQuery, groupMediaKinds, itemForMedia,
-  mergedPage, randomOrder, sortAriaLabel, backfillState, withStatus,
+  mergedPage, randomOrder, sortAriaLabel, backfillState, withStatus, beginFollowItemWrite, finishFollowItemWrite,
   type FollowCondition, type FollowConditionKind, type FollowContext, type FollowDrawer, type FollowFeedProps, type FollowGroup, type FollowPage, type FollowSource,
   type FollowJobState, type FollowView, type FollowWorkRow,
 } from './follow-feed';
@@ -462,10 +462,10 @@ function Glass({ facets, view, total, busy, props, route }: {
                 {label}
               </button>
             ))}
-            {tagChoices.length ? <Sep /> : null}
+            {tagChoices.length || busy ? <Sep /> : null}
           </div>
           <div ref={tagRow} data-entity-tags="">
-            <FilterTagStrip choices={tagChoices} onSelect={toggleTag} />
+            <FilterTagStrip choices={tagChoices} onSelect={toggleTag} pending={busy} />
           </div>
         </div>
       </>}
@@ -489,15 +489,15 @@ function Glass({ facets, view, total, busy, props, route }: {
               </button>
             </>
           ) : null}
-        </>} fields={providers.length || tagChoices.length ? <>
+        </>} fields={providers.length || tagChoices.length || busy ? <>
           {providers.length ? <FilterDropdown id="follow-source" orderKey="source" label={t('follow:searchResults.source')}
             choices={providers.map(([id, label]) => ({ id, label, selected: facets.provider === id,
               leading: <span aria-hidden className="size-4 shrink-0 [&>img]:size-full"
                 dangerouslySetInnerHTML={{ __html: sourceMark(id, label) }} /> }))}
             onSelect={id => route({ provider: facets.provider === id ? '' : id })}
             onClear={facets.provider ? () => route({ provider: '' }) : undefined} /> : null}
-          {tagChoices.length ? <FilterDropdown id="follow-tags" orderKey="tags" label={t('catalog:shared.tags')}
-            choices={tagChoices} onSelect={toggleTag} onClear={view.tags.length ? () => route({ tags: [] }) : undefined} /> : null}
+          {tagChoices.length || busy ? <FilterDropdown id="follow-tags" orderKey="tags" label={t('catalog:shared.tags')}
+            choices={tagChoices} pending={busy && !tagChoices.length} onSelect={toggleTag} onClear={view.tags.length ? () => route({ tags: [] }) : undefined} /> : null}
         </> : null} sorts={<SortKeys group="follow" follow sorts={FOLLOW_FEED_SORTS.map(([key, label]) => ({
             key, label, pressed: view.sort === key, dir: view.dir, ariaLabel: sortAriaLabel(key, label, view.sort, view.dir),
           }))} onSort={(sort, dir) => route({ sort: sort as FollowView['sort'], dir })} />} />
@@ -669,7 +669,7 @@ export function useFollowWrite(props: Pick<FollowFeedProps, 'view' | 'revision' 
       mark(id, requestErrorMessage(error), setFailures);
       actions.failure(t('follow:followDetail.updateStatusAction'), error);
     },
-    onSettled: (_result, _error, { id }) => mark(id, '', setBusy),
+    onSettled: (_result, _error, { id }) => { finishFollowItemWrite(id); mark(id, '', setBusy) },
   });
   const saveMutation = useMutation({
     mutationFn: (id: number) => apiSend('/api/follow/save', { item: id }),
@@ -682,17 +682,19 @@ export function useFollowWrite(props: Pick<FollowFeedProps, 'view' | 'revision' 
       mark(id, requestErrorMessage(error), setFailures);
       actions.failure(t('follow:followDetail.saveToDatabase'), error);
     },
-    onSettled: (_result, _error, id) => mark(id, '', setBusy),
+    onSettled: (_result, _error, id) => { finishFollowItemWrite(id); mark(id, '', setBusy) },
   });
   const latest = useRef({ statusMutation, saveMutation, before });
   latest.current = { statusMutation, saveMutation, before };
   /* 两个处理器身份不变：卡片按引用比较，每次重画都换新函数的话一屏几百张卡跟着重画。 */
   const status = useCallback((id: number, to: string) => {
+    if (!beginFollowItemWrite(id)) return;
     mark(id, to, setBusy);
     mark(id, '', setFailures);
     latest.current.statusMutation.mutate({ id, to, was: latest.current.before(id) });
   }, []);
   const save = useCallback((id: number) => {
+    if (!beginFollowItemWrite(id)) return;
     mark(id, 'save', setBusy);
     mark(id, '', setFailures);
     latest.current.saveMutation.mutate(id);

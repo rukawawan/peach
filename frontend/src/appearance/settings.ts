@@ -18,7 +18,10 @@ import { normalizeSortControls, type SortControls } from '../sort-controls';
 import { DEFAULT_ACCENT, DEFAULT_HOME_GLOW, normalizeAccent, normalizeHomeGlow, type HomeGlow } from './home-glow';
 import { NAME_LANGUAGES, type NameLanguage } from '../core/entity-names';
 import { configureGestureSettings, normalizeGestures, type GestureSettings } from '../player/gesture-settings';
+import { AFTER_PLAYBACK_CHOICES, type AfterPlayback } from '../player/after-playback';
+import { PICTURE_IN_PICTURE_MODES, type PictureInPictureMode } from '../player/pip';
 import { instancePreferences, type BrowsePreferences } from './instance-preferences';
+import { normalizeTopToolbar, type TopToolbarPreferences } from './top-toolbar';
 
 export { SETTINGS_KEY };
 /* 主题三档，键名与 <html> 上的 data-theme 同一套写法：web/css/01-base.css 的色板
@@ -33,10 +36,12 @@ export const FOLLOW_INITIAL_DAYS: readonly number[] = [0, 7, 30, 90];
 export const HOME_SHORTS_DEFAULT = 18;
 export const HOME_SHORTS_MIN = 6;
 export const HOME_SHORTS_MAX = 60;
+export const NOTIFICATION_LIMIT_MAX = 10;
+export const NOTIFICATION_DEFAULTS = { resume: 3, recommendation: 1, follow: 1, task: 2 } as const;
+export type NotificationLimits = Record<keyof typeof NOTIFICATION_DEFAULTS, number>;
 export const FEED_COMPILATION_KEYS = ['feedHideGroupCompilations', 'feedHideSoloCompilations', 'feedHideExcerpts'] as const;
 /** 播完一条之后怎么接：停下、顺序、列表循环、随机、单片循环。顺序与循环、随机只在播放列表和 Mix 队列里有下一条可接。 */
-export const AFTER_PLAYBACK_CHOICES = ['stop', 'next', 'repeat-all', 'shuffle', 'repeat-one'] as const;
-export type AfterPlayback = typeof AFTER_PLAYBACK_CHOICES[number];
+export { AFTER_PLAYBACK_CHOICES, type AfterPlayback };
 
 /** 归一化之后一定在的那几项。对象上还有别的字段（壳与各岛按需写入），这里不一一列出。 */
 export interface AppSettings extends BrowsePreferences {
@@ -51,7 +56,7 @@ export interface AppSettings extends BrowsePreferences {
   /** 播放器画面手势（触屏与鼠标的长按、拖动、双击）的总开关与数值，播放器经 `wireGestureSettings` 现读。 */
   touchGestures: boolean;
   holdRate: number;
-  swipeMinutes: number;
+  swipeSeconds: number;
   doubleTapPercent: number;
   /** 手机、平板上点播放时横版视频自动全屏（#618）。 */
   autoFullscreen: boolean;
@@ -74,6 +79,7 @@ export interface AppSettings extends BrowsePreferences {
   followImagesOnly?: boolean;
   ambientMode: boolean;
   miniplayer: boolean;
+  pictureInPictureMode: PictureInPictureMode;
   theaterMode: boolean;
   theme: string;
   groupCollapse: boolean;
@@ -100,7 +106,11 @@ export interface AppSettings extends BrowsePreferences {
   searchRecommendations: boolean;
   /** 新文件入库、下载完成时的 toast。 */
   ingestNotices: boolean;
+  ingestToasts: boolean;
+  browserNotices: boolean;
+  notificationLimits: NotificationLimits;
   showFeedbackButton: boolean;
+  topToolbar: TopToolbarPreferences;
   feedHideGroupCompilations: boolean;
   feedHideSoloCompilations: boolean;
   feedHideExcerpts: boolean;
@@ -119,6 +129,7 @@ export const DEFAULT_SETTINGS = {
   batchSize: 60, defaultSort: 'seed', defaultSortDirection: '', sortDefaultsVersion: 3, hoverDelaySeconds: 5, seekSeconds: 10, longSeekSeconds: 30,
   searchHistoryLimit: 10, relatedLimit: 20, feedLimit: 12, javLayout: 'big', homeLayout: 'small', javImage: 'cover',
   followLayout: 'default', followPageSize: 20, peopleLayout: 'big', photoSize: 'small', photoLayout: 'masonry', ambientMode: true, miniplayer: true,
+  pictureInPictureMode: 'auto',
   theaterMode: false, theme: 'system', groupCollapse: true, sidebarOrder: [...DEFAULT_SIDEBAR_ORDER], manageOrder: [...MANAGE_MENU_SECTIONS],
   homeGlow: DEFAULT_HOME_GLOW, accent: DEFAULT_ACCENT, performerNameLanguage: 'zh-CN', interfaceLanguage: 'auto', systemLanguage: null,
   navigationOrders: {},
@@ -142,6 +153,7 @@ export function normalizeAppSettings(raw: unknown): { settings: AppSettings; mig
   /* 迁移只碰默认值本身：把界面上已经不存在的键换成当前键，用户主动选过的排序不动。
      不迁移的话白名单会把它静默打回随机。 */
   let migrated = false;
+  if ('swipeMinutes' in settings) { delete settings.swipeMinutes; migrated = true }
   const version = +(settings.sortDefaultsVersion as number) || 0;
   if (version < 2 && settings.defaultSort === 'new') { settings.defaultSort = 'seed'; migrated = true }
   const alias = SORT_ALIASES[settings.defaultSort as string];
@@ -155,7 +167,7 @@ export function normalizeAppSettings(raw: unknown): { settings: AppSettings; mig
   const gestures = normalizeGestures(settings as Partial<GestureSettings>);
   settings.touchGestures = gestures.touchGestures;
   settings.holdRate = gestures.holdRate;
-  settings.swipeMinutes = gestures.swipeMinutes;
+  settings.swipeSeconds = gestures.swipeSeconds;
   settings.doubleTapPercent = gestures.doubleTapPercent;
   settings.autoFullscreen = gestures.autoFullscreen;
   settings.seekSeconds = boundedPreference(+(settings.seekSeconds as number), 1, 300, 10);
@@ -170,6 +182,7 @@ export function normalizeAppSettings(raw: unknown): { settings: AppSettings; mig
   settings.afterPlayback = allowedSetting(settings.afterPlayback, AFTER_PLAYBACK_CHOICES, 'next');
   settings.resumeRestartPercent = boundedPreference(+(settings.resumeRestartPercent as number), 0, 20, 5);
   settings.miniplayer = settings.miniplayer !== false;
+  settings.pictureInPictureMode = allowedSetting(settings.pictureInPictureMode, PICTURE_IN_PICTURE_MODES, 'auto');
   settings.uiSounds = settings.uiSounds !== false;
   settings.feedAutoScroll = settings.feedAutoScroll !== false;
   settings.feedNewRows = settings.feedNewRows !== false;
@@ -181,7 +194,17 @@ export function normalizeAppSettings(raw: unknown): { settings: AppSettings; mig
   settings.completionPrompt = settings.completionPrompt !== false;
   settings.searchRecommendations = settings.searchRecommendations !== false;
   settings.ingestNotices = settings.ingestNotices !== false;
+  settings.ingestToasts = saved.ingestToasts ?? settings.ingestNotices;
+  settings.ingestToasts = settings.ingestToasts !== false;
+  settings.browserNotices = saved.browserNotices === true;
+  const limits = saved.notificationLimits as Partial<NotificationLimits> | null | undefined;
+  const notificationLimits: NotificationLimits = { ...NOTIFICATION_DEFAULTS };
+  for (const key of Object.keys(NOTIFICATION_DEFAULTS) as (keyof NotificationLimits)[]) {
+    notificationLimits[key] = boundedPreference(limits?.[key] ?? NaN, 0, NOTIFICATION_LIMIT_MAX, NOTIFICATION_DEFAULTS[key]);
+  }
+  settings.notificationLimits = notificationLimits;
   settings.showFeedbackButton = settings.showFeedbackButton !== false;
+  settings.topToolbar = normalizeTopToolbar(settings.topToolbar);
   settings.feedHideGroupCompilations = settings.feedHideGroupCompilations !== false;
   settings.feedHideSoloCompilations = settings.feedHideSoloCompilations === true;
   settings.feedHideExcerpts = settings.feedHideExcerpts !== false;

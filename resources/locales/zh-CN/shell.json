@@ -1,4 +1,42 @@
 {
+  "notifications": {
+    "title": "通知中心",
+    "unread": "通知中心，{{count}} 条未读通知",
+    "readAll": "全部标为已读",
+    "markedRead": "已将 {{count, number}} 条通知标为已读",
+    "cardsHidden": "已隐藏 {{count, number}} 张卡片",
+    "readAndHidden": "已将 {{read, number}} 条通知标为已读，已隐藏 {{hidden, number}} 张卡片",
+    "actionNeeded": "待处理",
+    "settingsSuggestion": "设置建议",
+    "lanPassword": "局域网设备访问 Peach 时无需密码。设置访问密码后，连接时需要登录。",
+    "openNetwork": "打开访问设置",
+    "ingested": "已入库 · {{name}}",
+    "ingestedMany": "{{count, number}} 项已入库",
+    "empty": "此分类暂无通知。",
+    "partUnavailable": "部分结果未能加载。",
+    "all": "全部",
+    "updates": "更新",
+    "watch": "观看",
+    "categories": "通知分类",
+    "resume": "继续观看",
+    "playbackProgress": "播放进度",
+    "recommendation": "推荐",
+    "recommendationReason": "根据馆藏口味推荐",
+    "summary": "{{total}} · {{unread}}",
+    "totalCount": "{{count, number}} 条通知",
+    "unreadCount": "{{count, number}} 条未读",
+    "markItem": "将这条标为已读",
+    "hideItem": "隐藏这条",
+    "loading": "正在加载通知…",
+    "issuesUnavailable": "待处理事项未能加载",
+    "castByline": "{{name}} 等 {{count, number}} 人",
+    "ingestedState": "已入库",
+    "viewWork": "查看作品",
+    "viewTask": "查看任务",
+    "viewTasks": "打开任务中心",
+    "viewPost": "查看帖子",
+    "viewStartup": "查看诊断"
+  },
   "holdToConfirm": {
     "label": "按住{{action}}",
     "instruction": "按住鼠标、空格键或回车键 2 秒确认，提前松开取消。"
@@ -145,6 +183,7 @@
     "viewUpdate": "查看更新"
   },
   "codeBlock": {
+    "label": "代码块",
     "copyAll": "复制完整内容",
     "copyCode": "复制代码",
     "copyFailed": "复制失败，请选中文本复制。"
@@ -237,15 +276,15 @@
     "connectedTitle": "已连接 ChatGPT 订阅",
     "connectedHelp": "即将返回 AI 接入，你可以在那里选择模型。",
     "permissionTitle": "未授予订阅用量权限",
-    "permissionHelp": "即将返回 AI 接入，你可以重新授权。",
     "errorTitle": "ChatGPT 授权未完成",
-    "errorHelp": "即将返回 AI 接入，你可以重试。",
     "return": "返回 Peach"
   },
   "errorPage": {
     "conflict": "现在不能这样做",
     "forbidden": "这里不能打开",
     "generic": "页面无法打开",
+    "surfaceFailed": "页面有一部分未能显示。请刷新页面重试。",
+    "surfaceReload": "刷新页面",
     "goHome": "返回首页",
     "notFound": "四〇四"
   },
@@ -298,7 +337,7 @@
     "send": "发送",
     "sending": "发送中…",
     "sent": "反馈已发送。",
-    "signIn": "请从运行 Peach 的电脑提交，或登录后再试。",
+    "signIn": "反馈未发送。请重新打开 Peach 并输入访问密码后重试，也可以在运行 Peach 的电脑上提交。",
     "sendFailed": "未能确认反馈已发送。请检查连接后重试。",
     "issueTitle": "标题",
     "issueTitlePlaceholder": "一句话概括反馈",
@@ -355,7 +394,7 @@
   },
   "errorReport": {
     "appUnmounted": "应用已卸载",
-    "browserSnapshot": "浏览器环境快照",
+    "browserSnapshot": "浏览器环境信息",
     "cleanupIncomplete": "应用资源清理未全部完成",
     "hostMissing": "主界面宿主缺失",
     "mediaPlaybackFailed": "媒体播放失败（{{code}}）",
@@ -420,6 +459,14 @@
   },
   "glowPicker": {
     "title": "配色"
+  },
+  "browserNotice": {
+    "title": "Peach",
+    "download": "1 项下载已入库。",
+    "completed": "后台任务已完成。",
+    "failed": "后台任务失败，请打开 Peach 查看。",
+    "multiple": "{{count}} 项后台结果已就绪。",
+    "multipleFailed": "有 {{count}} 项后台结果，其中有任务需要处理。"
   },
   "ingestToast": {
     "burst": "{{count, number}} 部作品已入库",
@@ -602,7 +649,7 @@
     "badRequest": "提交内容有误，请检查输入后重试。",
     "clientTimeout": "等待服务响应超时，请检查连接后重试。",
     "conflict": "当前状态不允许此操作，请刷新后重试。",
-    "fallback": "操作未完成，请重试；持续失败时查看 Peach 运行日志。",
+    "fallback": "未取得具体原因。请重试，持续失败时查看 Peach 运行日志。",
     "forbidden": "当前设备没有执行此操作的权限，请在运行 Peach 的设备上操作。",
     "gatewayTimeout": "等待服务响应超时，请稍后重试。",
     "notFound": "请求的内容已不存在，请刷新列表。",
@@ -659,7 +706,7 @@
     "eyebrow": "设置完成",
     "importHistory": "导入浏览器历史记录",
     "installInSettings": "可在配置页「应用与维护」里安装。",
-    "librarySharingSaveFailed": "首次设置已完成。馆藏与偏好研究选项未能保存，可在「应用与维护 → Peach 共建计划」重新选择。",
+    "librarySharingSaveFailed": "首次设置已完成。馆藏与偏好研究设置未能保存，可在「应用与维护 → 可选遥测」重新确认。",
     "ready": "你的 Peach 已准备就绪。",
     "restored": "已连接已有数据目录。",
     "runtime": "运行信息",
@@ -1048,7 +1095,7 @@
     "relativePath": "目录内位置"
   },
   "bulkAction": {
-    "canUndo": "完成后可在回执里撤销。",
+    "canUndo": "完成后可在结果提示中撤销。",
     "cannotUndo": "不能撤销。"
   }
 }

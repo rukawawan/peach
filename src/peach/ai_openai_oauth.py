@@ -253,7 +253,7 @@ def start(state, model: str = DEFAULT_MODEL, *, result_url: str) -> dict:
         try:
             server = _CallbackServer(("127.0.0.1", 0), Callback)
         except OSError:
-            raise InferenceError("network") from None
+            raise InferenceError("oauthCallbackUnavailable") from None
         attempt = _Attempt(
             state=secrets.token_urlsafe(32), nonce=secrets.token_urlsafe(32),
             verifier=secrets.token_urlsafe(48), model=model, client_id=saved.get("client_id", _DYNAMIC_CLIENT),
@@ -602,14 +602,14 @@ def _events(response: httpx.Response, model: str, on_usage: UsageReporter | None
 
 def infer_oauth(state, *, system: str, text: str, image: bytes | None = None,
                 schema: dict | None = None, model: str | None = None, effort: str = "default",
-                on_usage: UsageReporter | None = None) -> InferenceResult:
+                on_usage: UsageReporter | None = None, image_media_type: str = "image/jpeg") -> InferenceResult:
     saved = _active(state)
     model = model or saved["model"]
     reasoning = validated_effort("openai-oauth", model, effort)
     content = [{"type": "input_text", "text": text}]
     if image is not None:
         content.append({"type": "input_image", "detail": "auto",
-                        "image_url": "data:image/jpeg;base64," + base64.b64encode(image).decode("ascii")})
+                        "image_url": f"data:{image_media_type};base64," + base64.b64encode(image).decode("ascii")})
     format_options = ({"type": "json_schema", "name": "peach_result", "strict": True, "schema": schema}
                       if schema is not None else {"type": "json_object"})
     body = {

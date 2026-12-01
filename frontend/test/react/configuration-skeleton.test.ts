@@ -16,9 +16,9 @@ const card = (root: ParentNode, name: string) => root.querySelector(`section[ari
 
 afterEach(() => localStorage.clear());
 
-it('AI 接入加载时三张服务卡各有一个文字标题和可访问名称', () => {
+it('AI 接入加载时四张服务卡各有一个文字标题和可访问名称', () => {
   const root = draw('AI 接入');
-  const names = ['Claude', 'OpenAI', 'DeepSeek'];
+  const names = ['Claude', 'OpenAI', 'DeepSeek', 'OpenCode'];
   expect(sections(root)).toEqual([...names, '任务与提示词', 'AI 用量']);
   for (const name of names) {
     expect(card(root, name).firstElementChild?.textContent).toBe(name);
@@ -117,7 +117,7 @@ describe('整页配置记下的结构', () => {
   it('从配置算出几块、哪种表单，不含任何值', () => {
     expect(downloadsShape(data)).toEqual({ cloud: true, has115: false, pikpak: true, pikpakRoots: true, pikpakLoggedIn: true, browserLogin: false, localDownload: true });
     expect(networkShape(data)).toEqual({ port: false, addresses: 0, networkEditable: false, lan: false,
-      proxyAddress: true, access: 'password', tunnelNamed: true, tunnelNamedMode: true, tunnelNote: false });
+      proxyAddress: true, access: 'password', tunnelNamed: true, tunnelNamedMode: true, tunnelNote: false, apiToken: false });
     expect(maintenanceShape(data)).toMatchObject({ facts: ['版本', 'FFmpeg'], reporting: false, uninstall: false, storageRows: 0 });
   });
 

@@ -109,6 +109,7 @@ describe('馆藏卡片与列表', () => {
         await page.mouse.down();
         await page.mouse.move(x + 24, y + 12, { steps: 4 });
         await page.locator('[data-card-selection-rectangle]').waitFor();
+        await cards.nth(1).and(page.locator('[data-rectangle-hit]')).waitFor();
       };
       const selected = page.locator('#grid [data-media-card][data-selected]');
       await move('[data-media-pic]');
@@ -535,7 +536,7 @@ describe('馆藏卡片与列表', () => {
         await page.locator('[data-sort-direction-menu] [data-filter-option="desc"]').click();
         await durationResponse;
         await page.waitForFunction(() => document.querySelector('[data-catalog-row]')?.getAttribute('data-id') === '9000');
-        assert.equal(await durationSort.getAttribute('aria-pressed'), 'true');
+        assert.equal(await durationSort.getAttribute('data-sort-current'), 'true');
         assert.equal(requests.at(-1)!.get('offset'), '0');
         const measured = await layout(page);
         assert.ok(measured.scrollWidth <= measured.viewportWidth + 1, JSON.stringify(measured));

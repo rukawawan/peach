@@ -22,8 +22,7 @@ import { LOC, fmtDur, fmtSize } from '@peach/legacy/core';
 
 import { Button } from '@/components/base/buttons/button';
 
-import { errorMessage } from '../../api';
-import { queueContentSkeletonHtml } from '../../queue-skeleton';
+import { qualityGoalsSkeleton } from '../../management-skeletons';
 import { CloudDownloadDialog, type DownloadPrefill } from '../activity/cloud-download-dialog';
 import type { QualityGoalsProps } from '../bundle';
 import { CardTags, Icon } from '../components/card-meta';
@@ -34,7 +33,7 @@ import { useQueueSort } from '../components/queue-sort';
 import { useCatalogView } from '../catalog-grid/catalog-view';
 import { CatalogViewToggle } from '../catalog-grid/catalog-view-toggle';
 import { SortKeys } from '../entity-filter/entity-filter-page';
-import { Note } from '../components/note';
+import { QueryErrorNote } from '../components/query-error-note';
 import { Page } from '../components/page';
 import { enterPageSelection, exitPageSelection, usePageSelection } from '../components/page-selection';
 import { SelectionDock } from '../components/selection-dock';
@@ -42,12 +41,11 @@ import { providerIcon } from '../components/source-label';
 import { useDense } from '../components/use-dense';
 import { useLibraryTints } from '../components/library-tint';
 import { ListLibrary } from '../catalog-grid/catalog-list-page';
-import { JavBatchResources } from '../jav/jav-batch-resources';
-import type { Discovery } from '../jav/jav';
+import { JavBatchResources, type BatchResourceWork } from '../jav/jav-batch-resources';
 import {
   fetchQualityGoals, previewUrl, QUALITY_GOALS_KEY, type QualityGoal,
 } from './quality-goals';
-import { t } from '../../i18n';
+import { joinList, t } from '../../i18n';
 import { useRectangleSelection } from '../components/rectangle-selection';
 import type { TableFilters } from '../components/use-table-filters';
 import { useWorkContextMenu, type WorkContextOperation } from '../components/work-context-menu';
@@ -130,7 +128,7 @@ export function QualityGoalsPage({ toast, ...props }: QualityGoalsProps) {
   const [download, setDownload] = useState<DownloadPrefill | null>(null);
   const [picked, setPicked] = useState<ReadonlyMap<number, QualityGoal>>(new Map());
   const selecting = usePageSelection(() => setPicked(new Map()));
-  const [resources, setResources] = useState<Discovery[] | null>(null);
+  const [resources, setResources] = useState<BatchResourceWork[] | null>(null);
   const view = useCatalogView();
   const [filters, setFilters] = useState<TableFilters>({});
   const encoded = JSON.stringify(filters);
@@ -151,13 +149,11 @@ export function QualityGoalsPage({ toast, ...props }: QualityGoalsProps) {
   };
   const rectangle = useRectangleSelection(!goals.isFetching && !goals.isError
     ? (keys, add) => selectRectangle(keys.map(Number), add) : undefined, { selecting });
-  if (goals.isPending) return <Page><div dangerouslySetInnerHTML={{
-    __html: queueContentSkeletonHtml('quality-goals', t('shell:spinner.loading'), ['w-20', 'w-24']),
-  }} /></Page>;
+  if (goals.isPending) return <Page><div inert dangerouslySetInnerHTML={{ __html: qualityGoalsSkeleton(t('shell:spinner.loading')) }} /></Page>;
   if (!data) {
     return (
       <Page>
-        <Note tone="error" title={t('manage:hdUpgrades.loadFailed')}>{goals.error ? errorMessage(goals.error) : t('manage:hdUpgrades.notFound')}</Note>
+        <QueryErrorNote titleKey="manage:hdUpgrades.loadFailed" query={goals} />
       </Page>
     );
   }
@@ -244,12 +240,15 @@ export function QualityGoalsPage({ toast, ...props }: QualityGoalsProps) {
           </div>}
       <SelectionDock visible={chosen.length > 0} label={t('manage:hdUpgrades.dockLabel')} count={t('manage:hdUpgrades.selectedCount', { count: chosen.length })}
         actions={[]}>
-        <Button size="small" variant="secondary" disabled={!searchable.length} onClick={() => setResources(searchable.map((item) => ({ id: item.id, code: item.code!,
-          title: props.javDisplayName(item), release_date: undefined }) as unknown as Discovery))}>{t('manage:resourceSearch.searchTorrents')}</Button>
+        <Button size="small" variant="secondary" disabled={!searchable.length} onClick={() => setResources(searchable.map(item => ({
+          id: item.id, code: item.code!, title: props.javDisplayName(item), studio: item.studio, release_date: item.release_date,
+          performers: item.performers?.length ? joinList(item.performers) : undefined,
+          cover: item.has_cover || item.has_thumb ? previewUrl(item) : undefined,
+        })))}>{t('manage:resourceSearch.searchTorrents')}</Button>
         <Button size="small" variant="ghost" onClick={exitPageSelection}>{t('manage:hdUpgrades.clearSelection')}</Button>
       </SelectionDock>
       <JavBatchResources items={resources} close={() => setResources(null)} readOnly={false} receipt={toast} />
-      {goals.isError ? <Note tone="error">{errorMessage(goals.error)}</Note> : null}
+      {goals.isError ? <QueryErrorNote titleKey="manage:hdUpgrades.loadFailed" query={goals} /> : null}
       {/* 列表只取前 200 部；总数比这多时说清楚这一页不是全部。 */}
       {Number(data.total || 0) > items.length
         ? <p className="mt-6 text-center text-caption-1-regular text-text-secondary">

@@ -1,4 +1,5 @@
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react';
+import { ImageWithFallback } from '../components/image-with-fallback';
 import { VisuallyHidden } from 'react-aria-components';
 import { attachOverlayScrollbar, revealTexts, spinnerHtml, wireHorizontalScroller } from '@peach/legacy/ui';
 import { Button, ButtonLink } from '@/components/base/buttons/button';
@@ -9,11 +10,11 @@ import { errorMessage } from '../../api';
 import { entityDisplayName } from '../../core/entity-names';
 import { useEntityNames } from '../use-entity-names';
 import { ModalFrame } from '../components/modal-frame';
+import { SettingsDialogClose } from '../components/settings-dialog-close';
 import { Note } from '../components/note';
 import { FilterIconButton } from '../components/filter-glass';
 import { EmptyState } from '../components/empty-state';
 import { spriteGlyph } from '../components/sprite-glyph';
-import { SettingsDialogClose } from '../components/settings-dialog-close';
 import { useViewGlide } from '../components/use-view-glide';
 import { NavigationDropLine, NavigationOrderMenu, useNavigationOrder } from '../components/navigation-order';
 import { useSidebarReorder } from '../sidebar/use-sidebar-reorder';
@@ -22,6 +23,7 @@ import { ShellActionsContext } from '../router/router';
 import { favoriteHref, isFavorite, useShortcuts, useShortcutWrite, type Favorite, type SavedFilter } from './library-shortcuts';
 import { t } from '../../i18n';
 import { codedText } from '../../core/server-text';
+import { DetailEditControl } from '../components/detail-title';
 import './shortcuts.css';
 
 const Star = spriteGlyph('star');
@@ -36,6 +38,11 @@ const SCOPES = [['all', t('settings:shared.all')], ...Object.entries(LABELS), ['
 /** 实体行内的图标动作，共用收藏按钮的尺寸、悬停与焦点反馈。 */
 export function EntityActionButton({ label, children, ...props }: ComponentProps<'button'> & { label: string }) {
   return <button type="button" {...props} data-entity-action="" aria-label={label} title={props.title || label}>{children}</button>;
+}
+
+export function ProfileEditButton({ label = t('catalog:profileEditor.title'), ...props }:
+  Omit<ComponentProps<typeof DetailEditControl>, 'children' | 'label'> & { label?: string | undefined }) {
+  return <DetailEditControl {...props} data-profile-edit-open="" label={label} />;
 }
 
 export function FavoriteButton({ item }: { item: Favorite }) {
@@ -142,8 +149,8 @@ function ShortcutContents({ currentHref, kind, close }: { currentHref?: () => st
     && (row.name.toLocaleLowerCase().includes(searchName)
       || entityDisplayName(row.kind, row.name, row.entity_id).toLocaleLowerCase().includes(searchName)));
   return <div data-shortcuts-panel="">
-    <div ref={head} data-shortcuts-head="">
-      <h2 className="text-title-2-semibold text-text-primary">{label}</h2>
+    <div ref={head} data-shortcuts-head="" data-modal-header="">
+      <h2 data-modal-title="">{label}</h2>
       <SettingsDialogClose label={t('settings:favoritesPanel.close')} onPress={close} />
     </div>
       <aside data-shortcuts-sidebar="" data-settings-nav="" data-glass-pane={narrow ? undefined : ''}>
@@ -177,7 +184,7 @@ function ShortcutContents({ currentHref, kind, close }: { currentHref?: () => st
         <a href="/watch-later" onClick={close}><Bookmark aria-hidden />{t('settings:favoritesPanel.watchLater')}<ChevronRight aria-hidden /></a>
       </nav>
       </aside>
-      <div ref={content} data-shortcuts-content="" role="tabpanel" id={`${id}-content`} aria-labelledby={`${id}-${scope}`} tabIndex={0} className="flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto overscroll-contain">
+      <div ref={content} data-shortcuts-content="" data-modal-body="" role="tabpanel" id={`${id}-content`} aria-labelledby={`${id}-${scope}`} tabIndex={0} className="flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto overscroll-contain">
     {query.isPending ? <div aria-busy="true" data-skeleton="" className="relative h-12 rounded-lg skeleton-sheen" /> : null}
     {query.isError ? <Note tone="error" action={<Button variant="secondary" onClick={() => void query.refetch()}>{t('settings:shared.retryNow')}</Button>}>{errorMessage(query.error)}</Note> : null}
     {write.isError ? <Note tone="error">{errorMessage(write.error)}</Note> : null}
@@ -208,7 +215,7 @@ function ShortcutContents({ currentHref, kind, close }: { currentHref?: () => st
           ? <Button variant="secondary" size="small" onClick={() => setSorting(true)}>{t('settings:favoritesPanel.reorderFilters')}</Button> : null}
         columns={[
           { id: 'name', label: t('settings:favoritesPanel.filterName'), value: row => row.name, width: 128, min: 96,
-            render: row => <a href={row.href} onClick={close} className="block min-w-0 wrap-anywhere text-body-regular text-text-primary underline">{row.name}</a> },
+            render: row => <a href={row.href} onClick={close} data-inline-action="" className="block min-w-0 wrap-anywhere text-body-regular text-text-primary">{row.name}</a> },
           { id: 'actions', label: t('settings:favoritesPanel.filterActions'), width: 156, min: 126, required: true,
             render: row => <div className="flex flex-wrap items-center gap-1.5">
               {actions ? <Button variant="secondary" size="small" aria-label={t('settings:favoritesPanel.playFilterLabel', { name: row.name })}
@@ -230,8 +237,8 @@ function ShortcutContents({ currentHref, kind, close }: { currentHref?: () => st
 function FavoriteAvatar({ item }: { item: Favorite }) {
   const Glyph = GLYPHS[item.kind as keyof typeof GLYPHS] || Star;
   return <span data-shortcuts-avatar="" title={codedText(item, 'image_label') || item.name}>
-    {item.image_url ? <img src={item.image_url} alt="" loading="lazy" decoding="async"
-      data-drop="self" data-fallbacks={item.image_fallbacks?.join('|') || undefined} /> : null}
+    {item.image_url ? <ImageWithFallback src={item.image_url} alt="" loading="lazy" decoding="async"
+      fallbacks={item.image_fallbacks} /> : null}
     <Glyph aria-hidden className="size-5" />
   </span>;
 }

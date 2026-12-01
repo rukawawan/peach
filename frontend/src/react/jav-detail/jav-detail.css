@@ -25,7 +25,7 @@
 .peach-react [data-jav-detail] [data-jav-actions] { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 18px; }
 .peach-react [data-jav-video] { width: 100%; position: relative; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .peach-react [data-jav-video] > [class~="video-js"] { width: 100%; height: auto; max-height: calc(76vh - 112px); aspect-ratio: 16 / 9; }
-.peach-react [data-jav-video] > [role="note"] { box-sizing: border-box; width: calc(100% - 32px); max-width: 32rem; margin: 16px; }
+.peach-react [data-jav-video] > [role="alert"] { box-sizing: border-box; width: calc(100% - 32px); max-width: 32rem; margin: 16px; }
 .peach-react [data-jav-preview-toggle] { box-sizing: border-box; position: absolute; z-index: 5; top: 11px; left: 11px; height: 40px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border: 0; border-radius: var(--pill-radius); background: rgba(0, 0, 0, .6); color: #fff; font-size: var(--fs-xs); line-height: 1; white-space: nowrap; cursor: pointer; }
 .peach-react [data-jav-preview-toggle]:hover { background: rgba(0, 0, 0, .78); }
 /* 预告没取到：同一位置、同一形状，字色压暗，表明这里本该有预告、点了是重取。 */
@@ -34,7 +34,7 @@
 .peach-react [data-jav-preview-toggle] svg { width: var(--icon-inline); height: var(--icon-inline); stroke: currentColor; fill: none; stroke-width: 2; }
 .peach-react [data-jav-art][data-jav-playing] { flex-direction: column; }
 .peach-react [data-jav-reviews], .peach-react [data-jav-resources] { display: flex; flex-direction: column; gap: 12px; margin-bottom: 18px; }
-.peach-react :is([data-jav-reviews], [data-jav-resources]) summary { min-height: var(--control-h); width: 100%; gap: 8px; font-size: var(--fs-md); font-weight: 600; }
+.peach-react :is([data-jav-reviews], [data-jav-resources]) summary { @apply text-body-medium; min-height: var(--control-h); width: 100%; gap: 8px; }
 .peach-react :is([data-jav-reviews], [data-jav-resources]) summary svg { width: var(--icon-inline); height: var(--icon-inline); flex: none; }
 .peach-react :is([data-jav-reviews], [data-jav-resources]) summary .contents svg { stroke: currentColor; fill: none; stroke-width: 2; }
 .peach-react [data-jav-review] { padding-top: 12px; border-top: 1px solid var(--line-soft); font-size: var(--fs-sm); }

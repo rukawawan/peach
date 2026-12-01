@@ -53,11 +53,7 @@ export interface TunnelState {
 export interface AccessSettingsProps {
   initial: AccessState;
   receipt(message: string): void;
-  /** 需要登录时紧跟在密码分区下面的设备列表；改密码后拿到新 `revision` 重新画。 */
-  devices?(state: AccessState): import('react').ReactNode;
-  /** 不论访问方式都跟在后面的分区（访问口令）；确认文案随当前访问方式变。 */
-  after?(state: AccessState): import('react').ReactNode;
-  /** 保存成功后报新的访问状态：远程访问卡按它判断能不能开。 */
+  /** 保存后更新设备、访问口令和远程访问分区。 */
   onSaved?(state: AccessState): void;
 }
 
@@ -117,7 +113,7 @@ export interface StoragePolicy {
   external_cache_max_gib: number;
 }
 
-export interface PeachProxyState { mode: string; proxy_saved: boolean; needs_selection: boolean }
+export interface PeachProxyState { mode: string; website_mode?: string; proxy_saved: boolean; needs_selection: boolean }
 
 /** 一个能换镜像域名的外部入口站点。`host` 为空串就是没换过，走 `default_host`。 */
 export interface EntryLinkSite {
@@ -593,7 +589,7 @@ export interface CoverCropProps {
   /** 封面原图的地址（`/cover?code=`）。框量的是这张图的像素。 */
   coverUrl: string;
   /** 当前生效的取景框，没有就是 null。形状同接口的 `poster_box`。 */
-  box: { x0: number; y0: number; x1: number; y1: number; px: number[] } | null;
+  box: { x0: number; y0: number; x1: number; y1: number; px: number[]; method?: string } | null;
   /** 存好之后让宿主重画封面，`box` 是写端点回的新框（形状同 `box`）：作品详情重取这一条，
    *  背后网格里同一番号的卡就地换上它。 */
   onSaved(box: CoverCropProps['box']): void;

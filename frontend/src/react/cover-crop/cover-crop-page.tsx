@@ -9,12 +9,9 @@
  * 只是折痕落在哪一列。比例可以解锁，因为版式不规整的封套确实存在。
  */
 import { useState } from 'react';
-import { RiCloseLine } from '@remixicon/react';
 import { useMutation } from '@tanstack/react-query';
-import { Heading } from 'react-aria-components';
 
 import { Button } from '@/components/base/buttons/button';
-import { IconButton } from '@/components/base/buttons/icon-button';
 import { Switch } from '@/components/base/switch/switch';
 
 import { errorMessage } from '../../api';
@@ -23,7 +20,7 @@ import {
 } from '../../crop-geometry';
 import { PANEL_ASPECT } from '../../jav-artwork';
 import type { CoverCropProps } from '../bundle';
-import { ModalFrame, ModalGlyph } from '../components/modal-frame';
+import { ModalFrame, ModalHeader } from '../components/modal-frame';
 import { Note } from '../components/note';
 import { useOverlayScrollbar } from '../components/overlay-scrollbar';
 import { CropFrame } from '../crop/crop-frame';
@@ -42,17 +39,19 @@ function CropIcon({ className }: { className: string }) {
   );
 }
 
-export function CoverCrop({ code, coverUrl, box, onSaved }: CoverCropProps) {
+export function CoverCrop({ code, coverUrl, box, onSaved, labelled = false }: CoverCropProps & { labelled?: boolean }) {
   const [open, setOpen] = useState(false);
+  const trigger = { type: 'button' as const, 'aria-haspopup': 'dialog' as const, 'data-cover-crop': '',
+    'aria-label': t('catalog:coverCrop.cropFor', { code }), title: t('catalog:coverCrop.buttonTip'),
+    onClick: () => setOpen(true) };
   return (
     <>
-      <button type="button" aria-haspopup="dialog" data-cover-crop
-        aria-label={t('catalog:coverCrop.cropFor', { code })} title={t('catalog:coverCrop.buttonTip')}
-        onClick={() => setOpen(true)}
+      {labelled ? <Button variant="secondary" size="small" {...trigger}>
+        <span data-copy-key="catalog.coverCrop.title">{t('catalog:coverCrop.title')}</span>
+      </Button> : <button {...trigger}
         className="flex size-7 cursor-pointer items-center justify-center rounded-lg text-foreground-icon-secondary outline-none transition-colors hover:bg-background-primary-hover hover:text-foreground-icon-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring">
         <CropIcon className="size-3.75" />
-      </button>
-      {/* 详情浮窗是顶层的原生 dialog，弹层由舞台统一挂进同一层（`stage.tsx`）。 */}
+      </button>}
       <ModalFrame isOpen={open} onOpenChange={setOpen} width="cover-crop" label={t('catalog:coverCrop.title')}>
         <CropBody code={code} coverUrl={coverUrl} box={box} onSaved={onSaved}
           close={() => setOpen(false)} />
@@ -85,24 +84,15 @@ function CropBody({ code, coverUrl, box: saved, onSaved, close }: CoverCropProps
   const busy = submit.isPending;
   return (
     <>
-      <div className="flex shrink-0 items-start gap-4 p-5">
-        <ModalGlyph><CropIcon className="size-6" /></ModalGlyph>
-        <div className="flex min-w-0 flex-1 flex-col gap-2">
-          <Heading slot="title" className="text-title-3-semibold text-text-primary">{t('catalog:coverCrop.title')}</Heading>
-          <p className="text-body-2-regular text-text-secondary">
-            {code}{t('catalog:coverCrop.hint')}
-          </p>
-          {submit.error ? <Note tone="error">{errorMessage(submit.error)}</Note> : null}
-        </div>
-        <IconButton icon={RiCloseLine} size="small" aria-label={t('catalog:shared.close')} onClick={close} />
-      </div>
-      <div ref={frame} className="flex min-h-0 flex-1 flex-col items-center gap-4 overflow-y-auto border-t border-separator-border px-5 py-4">
+      <ModalHeader title={t('catalog:coverCrop.title')} description={<>{code}{t('catalog:coverCrop.hint')}</>} onClose={close} />
+      <div ref={frame} data-modal-body="footer" data-modal-content="" className="flex flex-1 flex-col items-center gap-4 overflow-y-auto">
+        {submit.error ? <Note tone="error">{errorMessage(submit.error)}</Note> : null}
         <CropFrame src={coverUrl} aspect={locked ? PANEL_ASPECT : null} box={box} size={size}
           label={t('catalog:coverCrop.frameLabel', { code })}
           onSize={(next) => { if (isUsableSize(next)) ready(next) }}
           onBox={setBox} />
       </div>
-      <div className="flex shrink-0 flex-wrap items-center gap-3 border-t border-separator-border p-5">
+      <footer data-modal-footer="spread">
         <Switch isSelected={locked} onChange={(next) => {
           setLocked(next);
           if (next && box && size) setBox(clampBox(box, size, PANEL_ASPECT));
@@ -115,7 +105,7 @@ function CropBody({ code, coverUrl, box: saved, onSaved, close }: CoverCropProps
           <Button disabled={!box || !size} {...busyProps(busy)}
             onClick={() => { if (box && !busy) submit.mutate(box) }}>{t('catalog:avatarPicker.useArea')}</Button>
         </div>
-      </div>
+      </footer>
     </>
   );
 }

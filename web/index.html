@@ -36,7 +36,7 @@ if(location.pathname==='/wall')document.documentElement.setAttribute('data-wall-
 </head>
 <body>
 <a class="skiplink" href="#main" data-i18n="shell:chrome.skipToContent">跳到正文</a>
-<!-- Lucide static 1.79.0, ISC. Local pinned subset; no CDN/runtime dependency.
+<!-- Lucide static 1.84.0, ISC. Local pinned subset; no CDN/runtime dependency.
      Climax uses Health Icons 3.1.0 sperm outline-24px, CC0/public domain.
      Phosphor 2.1.1 regular, MIT: filled glyphs where a stroked icon cannot say it. -->
 <svg aria-hidden="true" width="0" height="0" style="position:absolute;overflow:hidden">
@@ -85,6 +85,7 @@ if(location.pathname==='/wall')document.documentElement.setAttribute('data-wall-
   <symbol id="i-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34" /><circle cx="11" cy="11" r="8" /></symbol>
   <symbol id="i-columns-2" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" /><path d="M12 3v18" /></symbol>
   <symbol id="i-layout-grid" viewBox="0 0 24 24"><rect width="7" height="7" x="3" y="3" rx="1" /><rect width="7" height="7" x="14" y="3" rx="1" /><rect width="7" height="7" x="14" y="14" rx="1" /><rect width="7" height="7" x="3" y="14" rx="1" /></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M10.268 21a2 2 0 0 0 3.464 0" /><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" /></symbol>
   <symbol id="i-gallery-thumbnails" viewBox="0 0 24 24"><rect width="18" height="14" x="3" y="3" rx="2" /><path d="M4 21h1" /><path d="M9 21h1" /><path d="M14 21h1" /><path d="M19 21h1" /></symbol>
   <!-- Lucide captions-off（lucide-static 1.40.0）：关注图片墙上「仅显示图片」开关的字形——收起说明、徽标、状态，只留图。 -->
   <symbol id="i-captions-off" viewBox="0 0 24 24"><path d="M10.5 5H19a2 2 0 0 1 2 2v8.5" /><path d="M17 11h-.5" /><path d="M19 19H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2" /><path d="m2 2 20 20" /><path d="M7 11h4" /><path d="M7 15h2.5" /></symbol>
@@ -154,6 +155,9 @@ if(location.pathname==='/wall')document.documentElement.setAttribute('data-wall-
   <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M10 11v6" /><path d="M14 11v6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M3 6h18" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14" /><path d="M12 5v14" /></symbol>
+  <symbol id="i-video-add" viewBox="0 0 24 24"><path d="M13 7H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3m0 2 5 3v-5M19 3v6m-3-3h6" /></symbol>
+  <symbol id="i-user-add" viewBox="0 0 24 24"><circle cx="9" cy="7" r="4" /><path d="M2 21v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1m3-11v6m-3-3h6" /></symbol>
+  <symbol id="i-file-add" viewBox="0 0 24 24"><path d="M12 22H5a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7l5 5v5m-5-10v5h5m2 7v7m-3.5-3.5h7" /></symbol>
   <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14" /></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></symbol>
   <symbol id="i-check-check" viewBox="0 0 24 24"><path d="M18 6 7 17l-5-5" /><path d="m22 10-7.5 7.5L13 16" /></symbol>
@@ -164,6 +168,9 @@ if(location.pathname==='/wall')document.documentElement.setAttribute('data-wall-
   <symbol id="i-picture-in-picture-2" viewBox="0 0 24 24"><path d="M21 9V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10c0 1.1.9 2 2 2h4" /><rect width="10" height="7" x="12" y="13" rx="2" /></symbol>
   <symbol id="i-maximize-2" viewBox="0 0 24 24"><path d="M15 3h6v6" /><path d="m21 3-7 7" /><path d="m3 21 7-7" /><path d="M9 21H3v-6" /></symbol>
   <symbol id="i-repeat" viewBox="0 0 24 24"><path d="m17 2 4 4-4 4" /><path d="M3 11v-1a4 4 0 0 1 4-4h14" /><path d="m7 22-4-4 4-4" /><path d="M21 13v1a4 4 0 0 1-4 4H3" /></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" /></symbol>
+  <symbol id="i-skip-forward" viewBox="0 0 24 24"><path d="M5 5.5v13l10-6.5-10-6.5ZM19 5v14" /></symbol>
+  <symbol id="i-repeat-one" viewBox="0 0 24 24"><use href="#i-repeat" /><path d="m10 10 2-1v6" /></symbol>
   <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" /><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" /></symbol>
   <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" /></symbol>
   <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></symbol>
@@ -236,6 +243,7 @@ if(location.pathname==='/wall')document.documentElement.setAttribute('data-wall-
   <button class="ib" id="wallBtn" title="播放墙" aria-label="进入播放墙" data-i18n-title="shell:routeTitle.videoWall" data-i18n-aria-label="shell:chrome.openWall"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-gallery-thumbnails"/></svg><span data-glass-drift aria-hidden="true"><span data-drift="b"><span></span></span><span data-drift="a"><span></span></span></span></button>
   <button class="ib" id="selectMode" title="多选（Ctrl 单项，Shift 连续）" aria-label="多选模式" data-i18n-title="shell:chrome.selectTitle" data-i18n-aria-label="shell:chrome.selectMode" aria-pressed="false" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-square-check-big"/></svg><span data-glass-drift aria-hidden="true"><span data-drift="b"><span></span></span><span data-drift="a"><span></span></span></span></button>
   <button class="ib" id="density" aria-label="切换卡片密度" data-i18n-aria-label="shell:chrome.densityToggle"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-layout-grid"/></svg><span data-glass-drift aria-hidden="true"><span data-drift="b"><span></span></span><span data-drift="a"><span></span></span></span></button>
+  <button type="button" class="ib" id="notificationCenter" disabled aria-haspopup="dialog" aria-expanded="false" aria-label="通知中心" title="通知中心" data-i18n-aria-label="shell:notifications.title" data-i18n-title="shell:notifications.title"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bell"/></svg><span data-glass-drift aria-hidden="true"><span data-drift="b"><span></span></span><span data-drift="a"><span></span></span></span></button>
   <button class="ib" id="settingsBtn" title="设置" aria-label="打开设置" data-i18n-title="shell:routeTitle.preferences" data-i18n-aria-label="shell:chrome.openPreferences"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-settings"/></svg><span data-glass-drift aria-hidden="true"><span data-drift="b"><span></span></span><span data-drift="a"><span></span></span></span></button>
 
 <button class="ib" id="tutorialBtn" title="新手教程" aria-label="打开新手教程" data-i18n-title="onboarding:tutorialCenter.title" data-i18n-aria-label="shell:chrome.openTutorial"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-compass"/></svg></button>

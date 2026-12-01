@@ -22,10 +22,11 @@ import { codedText } from '../../core/server-text';
 import { EDITION_TONE } from '../../core/jav-title';
 import { Button } from '@/components/base/buttons/button';
 import { Note } from '../components/note';
-import { RiArrowDownSLine, RiPlayLine, RiSubtractLine } from '@remixicon/react';
+import { RiPlayLine, RiSubtractLine } from '@remixicon/react';
+import { CastPopover } from '../components/cast-popover';
 import type { WorkContextOperation } from '../components/work-context-menu';
 import { CatalogGridPage } from '../catalog-grid/catalog-grid-page';
-import { patchCatalogItems, replaceCatalogItem } from '../catalog-grid/catalog-grid';
+import { replaceCatalogItem } from '../catalog-grid/catalog-grid';
 import type { MediaItem } from '../catalog-grid/types';
 import { DetailFailure } from '../components/detail-failure';
 import { PendingWork, pendingRefetch, usePendingWorkRefetch } from '../components/pending-work';
@@ -42,13 +43,13 @@ import { IdentityCell, IdentitySeries } from '../components/identity-cell';
 import { MediaCarousel } from '../components/media-carousel';
 import { CatalogPicture } from './catalog-picture';
 import { LibraryAIPanel } from './library-ai-panel';
+import { ModalClose } from '../components/modal-frame';
 import { fetchJavDetail, javDetailKey } from '../jav-detail/jav-detail';
 import { busyProps } from '../settings/use-action';
 import { LIBRARY_PROCESSING_URL } from '../library-processing/library-processing';
 import { ExternalPlayback } from './external-playback';
 import { DetailFileActions } from './detail-file-actions';
 import { isPlayerGuidePreview } from '../../player/guide-preview';
-import { CoverCrop } from '../cover-crop/cover-crop-page';
 import { queryClient } from '../query';
 import { LibraryCompletionPrompt, missingPreviewIds } from '../library-processing/library-completion';
 import {
@@ -60,7 +61,7 @@ import {
   type DetailEntityRef, type DetailItem, type DetailQueue, type ItemDetailActions,
   type ItemDetailHelpers, type ItemDetailProps, type MediaGate, type PlaylistPayload,
 } from './item-detail';
-import { ItemEditButton, applySavedItem } from './item-edit';
+import { ItemCoverCrop, ItemEditButton, applySavedItem } from './item-edit';
 import { t } from '../../i18n';
 
 /** 字形原样取壳那一份 `icon()`：骨架与遗留详情画的就是它，换成别的字形接管那一拍会跳。 */
@@ -114,8 +115,7 @@ export function ItemDetailPage(props: ItemDetailProps) {
 
 /** 关闭键。`id` 留着：Escape、点浮窗外面与壳的兜底都按 `#closeStage` 找它再点一下。 */
 const CloseStage = ({ onClose }: { onClose(): void }) => (
-  <button type="button" data-stage-close="" id="closeStage" title={t('catalog:shared.close')} aria-label={t('catalog:shared.close')} onClick={onClose}
-    dangerouslySetInnerHTML={{ __html: icon('x') }} />
+  <ModalClose data-stage-close="" id="closeStage" title={t('catalog:shared.close')} onClick={onClose} />
 );
 
 function Detail(props: ItemDetailProps & { item: DetailItem; queue: DetailQueue | null }) {
@@ -196,15 +196,10 @@ function MediaFrame({ item, gate, helpers, actions, autoplay, onEnded }: {
     if (!node || !started) return;
     const complete = (event: Event) =>
       ended.current(event.target instanceof HTMLVideoElement ? event.target : node.querySelector('video'));
-    /* 单片循环交给 `<video loop>`：播放器菜单里的「循环播放」读写的是同一个属性，两处对得上。 */
-    const loop = (event: Event) => {
-      if (event.target instanceof HTMLVideoElement && appSettingsStore().value.afterPlayback === 'repeat-one') event.target.loop = true;
-    };
     node.addEventListener('ended', complete, true);
-    node.addEventListener('loadedmetadata', loop, true);
     const unmount = actions.mountPlayer(node, mounting.current, null,
       started === 'clicked' || autoplay ? { autoplay: true } : undefined);
-    return () => { node.removeEventListener('ended', complete, true); node.removeEventListener('loadedmetadata', loop, true); unmount() };
+    return () => { node.removeEventListener('ended', complete, true); unmount() };
   }, [actions, started]);
   const badge = helpers.badgeHtml(item.location || '', item.cost || '', 'srcbig');
   return (
@@ -261,13 +256,22 @@ function OfflineGate({ item, badge, helpers, actions }: {
 }) {
   const [checking, setChecking] = useState(false);
   const [still, setStill] = useState(false);
+  const [problem, setProblem] = useState('');
   const source = String(item.root_id || item.location || '');
   const retry = async () => {
     setChecking(true);
-    const online = await actions.checkSource(source).catch(() => false);
-    setChecking(false);
-    if (online) actions.reopen();
-    else setStill(true);
+    setProblem('');
+    setStill(false);
+    try {
+      const online = await actions.checkSource(source);
+      if (online === true) actions.reopen();
+      else if (online === false) setStill(true);
+      else setProblem(t('catalog:detailGate.sourceStatusUnknown'));
+    } catch (error) {
+      setProblem(requestErrorMessage(error));
+    } finally {
+      setChecking(false);
+    }
   };
   return (
     <div id="offlineGate" role="status" data-item-gate="offline">
@@ -277,6 +281,9 @@ function OfflineGate({ item, badge, helpers, actions }: {
       <button className="chip" id="offlineRetry" type="button" disabled={checking} onClick={() => void retry()}>
         {still ? t('catalog:detailGate.stillUnavailable') : t('catalog:detailGate.refreshStatus')}
       </button>
+      {problem ? <Note tone="error" className="w-full max-w-md" title={
+        <span data-copy-key="catalog.detailGate.sourceStatusFailed">{t('catalog:detailGate.sourceStatusFailed')}</span>
+      }>{problem}</Note> : null}
     </div>
   );
 }
@@ -356,7 +363,7 @@ function Queue({ queue, itemId, helpers, actions }: {
                   onClick={remove}><Glyph name="x" /></button>
               </span>
             ) : null}>
-            <span data-queue-head="">{edition}<b data-middle-truncate="">{helpers.displayName(row)}</b></span>
+            <span data-queue-head="">{edition}<b className="text-body-medium" data-middle-truncate="">{helpers.displayName(row)}</b></span>
             <span data-truncate-end="">{gone ? t('catalog:detailQueue.gone')
               : queue.kind === 'parts' || (queue.kind === 'editions' && row.part_label)
                 ? partLabel(row) : mixLabel(row, helpers.tagLabel)}</span>
@@ -512,24 +519,18 @@ function ItemTitle({ item, queue, helpers, actions, onStatus, deleteAction }: {
   return (
     <DetailTitle textKey={String(item.title || item.name || '')} html={html} tools={
         <>
-          {/* 取景框存的是坐标不是图片：存完重取这一条，封面地址没变，变的是接口给的 `poster_box`。
-              背后网格里同一番号的卡不重取，就地换上新框，关掉详情看到的就是框过的样子。 */}
           {item.has_cover && (item.cover_key || item.code) ? (
             <span data-cover-crop-host="">
-              <CoverCrop code={item.cover_key || item.code || ''} coverUrl={coverUrl(item)} box={item.poster_box || null}
-                onSaved={(box) => {
-                  void queryClient.invalidateQueries({ queryKey: itemKey(item.id), exact: true });
-                  patchCatalogItems((one) => (one.cover_key || one.code) === (item.cover_key || item.code), { poster_box: box });
-                }} />
+              <ItemCoverCrop item={item} />
             </span>
           ) : null}
           {item.location === 'online' ? null : <SourceTools id={item.id} code={item.code || ''} actions={actions} onStatus={onStatus} />}
+          {!item.disposal && (item.medium || 'video') === 'video' ? <LibraryAIPanel key={item.id} id={item.id} code={item.code}
+            cover={coverUrl(item, 2)} onSaved={() => { void queryClient.invalidateQueries({ queryKey: itemKey(item.id) }); }} /> : null}
           <ItemEditButton item={item} helpers={helpers} onSaved={(saved) => {
             applySavedItem(saved);
             actions.toast(t('catalog:itemEdit.saved'));
           }} />
-          {!item.disposal && (item.medium || 'video') === 'video' ? <LibraryAIPanel key={item.id} id={item.id} code={item.code}
-            cover={coverUrl(item, 2)} onSaved={() => { void queryClient.invalidateQueries({ queryKey: itemKey(item.id) }); }} /> : null}
           {deleteAction}
         </>
     } />
@@ -609,17 +610,13 @@ function Rating({ item, write }: { item: DetailItem; write: DetailWrite }) {
    撑满。一个都没有时，「未归属」就是这条作品所属的那一类，和女优、厂牌并列：点进去看得到全部。 */
 function Identity({ item, actions }: { item: DetailItem; helpers: ItemDetailHelpers; actions: ItemDetailActions }) {
   const groups = useMemo(() => identityGroups(item), [item]);
-  const [castOpen, setCastOpen] = useState(false);
   const overflow = Math.max(0, groups.cast.length - CAST_SHOWN);
-  const cell = (kind: string, ref: DetailEntityRef, index: number) => {
-    const hide = kind === 'performer' && index >= CAST_SHOWN && !castOpen;
-    return <IdentityCell key={`${kind}:${ref.name}`} kind={kind} person={ref} onOpen={actions.openEntity}
-      hidden={hide} overflow={kind === 'performer' && index >= CAST_SHOWN} />;
-  };
+  const cell = (kind: string, ref: DetailEntityRef) =>
+    <IdentityCell key={`${kind}:${ref.name}`} kind={kind} person={ref} onOpen={actions.openEntity} />;
   const group = (label: string, kind: string, list: DetailEntityRef[], extra: ReactNode = null) => (list.length ? (
     <section key={`${kind}:${label}`} data-id-group={kind}>
       <h5 data-id-label="">{label}</h5>
-      <div data-id-row="">{list.map((ref, index) => cell(kind, ref, index))}{extra}</div>
+      <div data-id-row="">{list.map(ref => cell(kind, ref))}{extra}</div>
     </section>
   ) : null);
   const primary = [
@@ -633,9 +630,9 @@ function Identity({ item, actions }: { item: DetailItem; helpers: ItemDetailHelp
           </button>
         </div>
       </section>
-    ) : group(performerLabel(item), 'performer', groups.cast, overflow && !castOpen
-      ? <Button variant="secondary" size="small" id="castMore" data-cast-more="" trailingIcon={RiArrowDownSLine}
-        aria-expanded={false} onClick={() => setCastOpen(true)}>{t('catalog:detailCredit.showMore', { count: overflow })}</Button> : null),
+    ) : group(performerLabel(item), 'performer', groups.cast.slice(0, CAST_SHOWN), overflow
+      ? <CastPopover people={groups.cast} label={t('catalog:detailCredit.showMore', { count: overflow })} subscribe={item.is_jav} triggerButton
+        onOpenPerson={person => actions.openEntity('performer', person.name)} /> : null),
     group(t('catalog:shared.label'), 'studio', groups.studios),
     group(t('catalog:entityHero.studio'), 'studio', groups.makers),
     group(t('catalog:shared.sellers'), 'creator', groups.creators.filter(ref => ref.identity_categories?.includes('seller'))),

@@ -696,6 +696,7 @@
     "missingVariables": "The release build is missing CI variables: {{names}}",
     "badDsn": "PEACH_SENTRY_DSN is not a public DSN of the hosted Sentry service",
     "badLibraryDsn": "PEACH_LIBRARY_SENTRY_DSN is not a public DSN, or it points at the same Sentry project as error diagnostics",
+    "badPosthog": "Configure both a valid POSTHOG_PROJECT_TOKEN and a PostHog Cloud ingestion URL in POSTHOG_HOST",
     "requireHelp": "Release build: both DSNs must be present and valid"
   },
   "scrub_avatar_watermarks": {
@@ -1921,6 +1922,13 @@
     "activeLock": "The worktree is locked by an active task",
     "notMerged": "Branch not merged into {{branch}}",
     "uncommittedChanges": "The working tree has uncommitted changes",
+    "worktreeStatusUnknown": "Could not verify worktree status ({{reason}})",
+    "worktreeLocationMismatch": "Git reported a different checkout or repository",
+    "pruneBusy": "Another worktree cleanup is running",
+    "pruneBranchNotUnique": "Branch {{branch}} must identify exactly one registered worktree",
+    "pruneCurrentWorktree": "Switch to another checkout before cleaning up this worktree",
+    "pruneLinkedArchive": "The build or archive path points outside its expected directory",
+    "helpPruneBranch": "Only check the worktree on this branch and archive its session files when applying",
     "helpCiRun": "Reuse a trusted GitHub Test run of the same commit",
     "helpApply": "Actually reclaim; without this flag it only reports",
     "helpProcesses": "List processes still alive under the two worktree roots; report only, do not stop them"

@@ -11,7 +11,7 @@ import time
 import unittest
 from contextlib import ExitStack, closing, contextmanager
 from dataclasses import replace
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -68,6 +68,24 @@ class WebDataTests(unittest.TestCase):
         result = rm_web.dispatch_api_get(self.contract, '/api/facets', {
             **query, 'column_filters': '{"rating":["4"]}'})
         self.assertEqual(set(result['date_values']), {'2012-02-29'})
+
+    def test_catalog_uses_the_same_instant_for_legacy_added_dates_and_zoned_rows(self):
+        legacy = '2026-11-28 16:56:25'
+        instant = datetime.fromisoformat(legacy).astimezone(timezone.utc)
+        earlier = (instant - timedelta(minutes=1)).isoformat(timespec='seconds')
+        with self.contract.write_transaction() as connection:
+            connection.executemany("UPDATE asset SET first_seen=? WHERE id=?", [(legacy, 1), (earlier, 2)])
+        newest = q_items(self.contract, {'sort': 'new'})['items']
+        self.assertEqual([row['id'] for row in newest], [1, 2])
+        self.assertEqual(newest[0]['first_seen'], instant.strftime('%Y-%m-%dT%H:%M:%SZ'))
+        self.assertEqual(newest[1]['first_seen'], earlier)
+        timestamp = int(instant.timestamp())
+        selected = json.dumps({'new': {'range': {'min': timestamp, 'max': timestamp + 1}}})
+        self.assertEqual(q_items(self.contract, {'column_filters': selected})['total'], 1)
+        facets = rm_web.dispatch_api_get(self.contract, '/api/facets', {'column': 'new'})
+        self.assertEqual(set(facets['date_values']), {timestamp - 60, timestamp})
+        with self.contract.read_connection() as connection:
+            self.assertEqual(connection.execute('SELECT first_seen FROM asset WHERE id=1').fetchone()[0], legacy)
 
     def test_queue_facets_intersect_columns_and_count_each_row_once(self):
         from peach.table_filters import filter_rows
@@ -211,6 +229,27 @@ class WebDataTests(unittest.TestCase):
                 connection.execute('UPDATE asset SET release_date=? WHERE id=1', (date,))
             self.assertIn(1, [r['id'] for r in q_items(self.contract, {'year':'none'})['items']])
             self.assertEqual(q_items(self.contract, {'year':'2026'})['total'], 0)
+
+    def test_assistant_search_matches_any_value_per_group_and_intersects_groups(self):
+        with self.contract.write_transaction() as connection:
+            connection.execute("UPDATE asset SET name='QX.mp4',release_date='2024-03-05',play_count=1 WHERE id=1")
+            connection.execute("UPDATE asset SET name='WZ.mp4',release_date='2023-01-01',play_count=0 WHERE id=2")
+            connection.executemany(
+                "INSERT INTO asset_content_translation(asset_id,language,title,summary,source_digest,provider,model,quality) "
+                "VALUES(?,?,?,'','fixture','fixture','fixture','human')", [(1, 'en', 'One'), (2, 'zh-CN', 'Two')],
+            )
+
+        def matches(**filters):
+            return {row['id'] for row in q_items(self.contract, filters)['items']}
+
+        self.assertEqual(matches(q='QX'), {1})
+        self.assertEqual(matches(q_any='QX,WZ', state_any='fresh,played', year='2023,2024'), {1, 2})
+        self.assertEqual(matches(q_any='QX,WZ', performer_any='Missing,Canonical Alice',
+                                 studio_any='Canonical Studio,Missing'), {1})
+        self.assertEqual(matches(q_any='QX,WZ', translation_missing_any='en,zh-CN'), {1, 2})
+        self.assertEqual(matches(q_any='QX,WZ', translation_missing='en'), {2})
+        self.assertEqual(matches(q_any='QX,WZ', tag='足交,竖屏'), set())
+        self.assertEqual(matches(year='2023,2024', column_filters='{"release":{"range":{"min":"2024-03-05"}}}'), {1})
 
     def test_series_index_search_and_pagination_preserve_canonical_identity(self):
         self.assertEqual(rm_web.q_index(self.contract, 'series')['items'], [])
@@ -1580,14 +1619,20 @@ class WebDataTests(unittest.TestCase):
         """
         con = sqlite3.connect(self.db_path)
         con.execute("UPDATE asset SET disposal='trash' WHERE id IN (2,3)")
+        con.execute("UPDATE asset SET location='mounted' WHERE id=3")
         con.commit()
         con.close()
         trash = rm_web.q_items(self.contract, {"state": "trash", "limit": "10"})
         self.assertEqual(trash["total"], 2)
         self.assertEqual(trash["bytes"], 210, "回收站里是 200 和 10 两条")
+        mounted = rm_web.q_items(self.contract, {"state": "trash", "loc": "mounted", "limit": "10"})
+        self.assertEqual([item["id"] for item in mounted["items"]], [3])
         live = rm_web.q_items(self.contract, {"limit": "10"})
         self.assertEqual(live["total"], 1)
         self.assertEqual(live["bytes"], 100, "体积口径必须跟着同一条筛选走")
+        rm_web.w_batch(self.contract, {"ids": [3], "operation": "restore"})
+        trash = rm_web.q_items(self.contract, {"state": "trash", "limit": "10"})
+        self.assertEqual([item["id"] for item in trash["items"]], [2])
 
     def test_vanished_rows_stay_out_of_lists_search_stats_and_feed_landing(self):
         """标「已消失」的行文件不在盘上：列表、搜索、补全、统计与 Feed 落地都不认它。"""
@@ -1924,6 +1969,7 @@ class WebDataTests(unittest.TestCase):
             "/api/scraping/check-all",
             "/api/items", "/api/item", "/api/entity", "/api/entity-merge", "/api/entity/shapes", "/api/entity/latest", "/api/photos", "/api/photo-set",
             "/api/index", "/api/parts", "/api/editions", "/api/duplicates", "/api/quality-goals",
+            "/api/catalog-membership/videos",
             "/api/stats", "/api/tops", "/api/ads", "/api/related", "/api/facets",
             "/api/suggest",
             "/api/search-history", "/api/search/recommendations", "/api/review", "/api/review/auto-landings",
@@ -1964,6 +2010,7 @@ class WebDataTests(unittest.TestCase):
             "/api/library-shortcuts", "/api/folders/preview", "/api/folders/rule", "/api/media-directory",
             "/api/custom-metadata",
             "/api/preference", "/api/quality-goal", "/api/item-tag", "/api/item-edit", "/api/batch",
+            "/api/catalog-membership", "/api/catalog-membership/preview",
             "/api/ads/dispose-all", "/api/ads/restore-all", "/api/search-history", "/api/trash/empty",
             "/api/review/decision", "/api/review/genre", "/api/review/auto-landings/revert",
             "/api/purge-missing", "/api/orphan-records/attach",

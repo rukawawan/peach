@@ -10,7 +10,7 @@ from .migrations import sqlite_backup
 from .tag_management import apply_plan, duplicate_groups, preview, tag_rows
 from .user_messages import UserValueError
 from . import online_tag_management
-from .web_follow import FOLLOW_GROUP_TABLES, online_tag_inventory
+from .web_follow import FOLLOW_GROUP_TABLES, _sort_index_rows, online_tag_inventory
 
 
 def _online(body):
@@ -58,7 +58,7 @@ def _tag_page(inventory, args):
         offset = 0
     query = _name_key(args.get('q') or '')
     rows = [row for row in inventory['items']
-            if _tag_state(row) == state and (not query or any(
+            if _matches_state(row, state) and (not query or any(
                 query in _name_key(name) for name in [row['k'], *row.get('aliases', [])]))]
     categories: dict[str, int] = {}
     for row in rows:
@@ -70,13 +70,14 @@ def _tag_page(inventory, args):
         name = (_name_key(row['k']), row['k'], str(row.get('entity_id', row.get('id'))))
         return (-row['n'], *name) if view == 'cloud' else name
     rows.sort(key=order)
+    _sort_index_rows(rows, args.get('sort'))
     return {'items': deepcopy(rows[offset:offset + limit]), 'total': len(rows),
             'has_more': offset + limit < len(rows), 'limit': limit, 'offset': offset,
             'categories': categories, 'duplicate_groups': deepcopy(inventory['duplicate_groups'])}
 
 
-def _tag_state(row):
-    return 'blocked' if row.get('blocked') else 'hidden' if row.get('hidden') else 'active'
+def _matches_state(row, state):
+    return row.get(state) if state != 'active' else not (row.get('blocked') or row.get('hidden'))
 
 
 def w_tag_preview(contract, body):

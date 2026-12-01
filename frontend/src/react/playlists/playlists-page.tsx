@@ -9,7 +9,7 @@
  * 写完让列表键重取，不重挂整页。壳在这一页上要求重读时把 `revision` 加一，页面同样只重取。 */
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Heading, Popover } from 'react-aria-components';
+import { Popover } from 'react-aria-components';
 import { MenuDialog as Dialog } from '../components/menu-dialog';
 import { confirmModal } from '@peach/legacy/ui';
 
@@ -26,7 +26,7 @@ import { EmptyState, EmptyFocusButton } from '../components/empty-state';
 import { RetryNote } from '../components/grid-reveal';
 import { MixCard } from '../components/mix-card';
 import type { WorkContextOperation } from '../components/work-context-menu';
-import { ModalFrame } from '../components/modal-frame';
+import { ModalFrame, ModalHeader } from '../components/modal-frame';
 import { ObjectOrderDialog } from '../components/object-order-dialog';
 import { spriteGlyph } from '../components/sprite-glyph';
 import { busyProps } from '../settings/use-action';
@@ -119,16 +119,16 @@ function RenameDialog({ target, close, toast }: { target: PlaylistRow | null; cl
   return (
     <ModalFrame isOpen={Boolean(target)} onOpenChange={(open) => { if (!open) close() }} width="form">
       <form data-playlist-rename="" onSubmit={submit} className="flex min-h-0 flex-col">
-        <div className="flex flex-col gap-4 p-5">
-          <Heading slot="title" className="text-title-2-semibold text-text-primary">{t('catalog:playlistsPage.editName')}</Heading>
+        <ModalHeader title={t('catalog:playlistsPage.editName')} onClose={close} />
+        <div data-modal-body="footer" data-modal-content="" className="overflow-y-auto">
           <Input ref={input} label={t('catalog:catalogList.sortName')} placeholder={t('catalog:playlistsPage.enterName')} maxLength={80} value={name}
             onChange={(value) => { setName(value); setProblem('') }}
             validationBehavior="aria" isInvalid={Boolean(problem)} hint={problem || undefined} />
         </div>
-        <div className="flex justify-between gap-4 p-3">
+        <footer data-modal-footer="actions">
           <Button variant="secondary" onClick={close}>{t('catalog:shared.cancel')}</Button>
           <Button type="submit" {...busyProps(rename.isPending)}>{t('catalog:playlistsPage.saveName')}</Button>
-        </div>
+        </footer>
       </form>
     </ModalFrame>
   );
@@ -268,13 +268,12 @@ function PlaylistOrder({ row, close, toast }: { row: PlaylistRow; close(): void;
   const query = useQuery({ queryKey: ['playlist-order', row.id], queryFn: ({ signal }) => fetchPlaylist(row.id, signal),
     staleTime: 0, refetchOnWindowFocus: false, refetchOnReconnect: false });
   const data = query.data;
-  if (!data || query.isFetching) return <ModalFrame isOpen onOpenChange={open => { if (!open) close() }} width="form" label={t('catalog:playlistOrder.reorder')}>
-    <div className="p-5">{query.isError ? <RetryNote message={errorMessage(query.error)} onRetry={() => void query.refetch()} /> : <p role="status">{t('catalog:playlistOrder.loading')}</p>}
-      <Button variant="secondary" onClick={close}>{t('catalog:shared.cancel')}</Button></div>
-  </ModalFrame>;
   return <ObjectOrderDialog dropOnRow title={t('catalog:playlistOrder.dialogTitle', { name: row.name })} close={close}
-    items={data.items.map(item => ({ id: String(item.id), name: item.title || item.name || t('catalog:playlistOrder.fallbackName', { id: item.id }) }))}
+    pending={query.isFetching || query.isPending}
+    loadFailure={query.isError ? <RetryNote message={errorMessage(query.error)} onRetry={() => void query.refetch()} /> : null}
+    items={(data?.items || []).map(item => ({ id: String(item.id), name: item.title || item.name || t('catalog:playlistOrder.fallbackName', { id: item.id }) }))}
     save={async keys => {
+      if (!data) return;
       await reorderPlaylist(row.id, keys.map(Number));
       void refreshPlaylists();
       toast(t('catalog:playlistOrder.saved'), { undo: undoing(() => reorderPlaylist(row.id, data.items.map(item => item.id))) });

@@ -1,4 +1,49 @@
 {
+  "notifications": {
+    "title": "Notifications",
+    "unread_one": "Notifications, {{count}} unread notification",
+    "unread_other": "Notifications, {{count}} unread notifications",
+    "readAll": "Mark all as read",
+    "markedRead_one": "Marked {{count, number}} notification as read",
+    "markedRead_other": "Marked {{count, number}} notifications as read",
+    "cardsHidden_one": "Hid {{count, number}} card",
+    "cardsHidden_other": "Hid {{count, number}} cards",
+    "readAndHidden": "Marked {{read, number}} as read and hid {{hidden, number}}",
+    "actionNeeded": "Needs attention",
+    "settingsSuggestion": "Settings suggestion",
+    "lanPassword": "Devices on your local network can access Peach without a password. Set a password to require sign-in.",
+    "openNetwork": "Open access settings",
+    "ingested": "Added to the library · {{name}}",
+    "ingestedMany_one": "{{count, number}} item added to your library",
+    "ingestedMany_other": "{{count, number}} items added to your library",
+    "empty": "No notifications in this category.",
+    "partUnavailable": "Some updates could not be loaded.",
+    "all": "All",
+    "updates": "Updates",
+    "watch": "Watch",
+    "categories": "Notification categories",
+    "resume": "Resume",
+    "playbackProgress": "Playback progress",
+    "recommendation": "Recommended",
+    "recommendationReason": "Based on your library",
+    "summary": "{{total}} · {{unread}}",
+    "totalCount_one": "{{count, number}} notification",
+    "totalCount_other": "{{count, number}} notifications",
+    "unreadCount_one": "{{count, number}} unread",
+    "unreadCount_other": "{{count, number}} unread",
+    "markItem": "Mark this as read",
+    "hideItem": "Hide this card",
+    "loading": "Loading notifications…",
+    "issuesUnavailable": "Could not load issues",
+    "castByline_one": "{{name}}",
+    "castByline_other": "{{name}} and cast ({{count, number}})",
+    "ingestedState": "Added to the library",
+    "viewWork": "View work",
+    "viewTask": "View task",
+    "viewTasks": "Open tasks",
+    "viewPost": "View post",
+    "viewStartup": "View diagnostics"
+  },
   "holdToConfirm": {
     "label": "Hold to {{action}}",
     "instruction": "Hold the mouse button, Space or Enter for 2 seconds to confirm. Release early to cancel."
@@ -173,6 +218,7 @@
     "viewUpdate": "View update"
   },
   "codeBlock": {
+    "label": "Code block",
     "copyAll": "Copy full content",
     "copyCode": "Copy code",
     "copyFailed": "Copy failed. Select the text and copy it manually."
@@ -271,15 +317,15 @@
     "connectedTitle": "ChatGPT plan connected",
     "connectedHelp": "Returning to AI Connections, where you can choose a model.",
     "permissionTitle": "ChatGPT plan usage permission needed",
-    "permissionHelp": "Returning to AI Connections, where you can grant permission.",
     "errorTitle": "ChatGPT authorization incomplete",
-    "errorHelp": "Returning to AI Connections, where you can try again.",
     "return": "Back to AI Connections"
   },
   "errorPage": {
     "conflict": "Can't do that right now",
     "forbidden": "Can't open this page",
     "generic": "Something went wrong",
+    "surfaceFailed": "Part of this page could not be displayed. Reload the page to try again.",
+    "surfaceReload": "Reload page",
     "goHome": "Back to Home",
     "notFound": "404"
   },
@@ -332,7 +378,7 @@
     "send": "Send",
     "sending": "Sending…",
     "sent": "Feedback sent.",
-    "signIn": "Send feedback from the computer running Peach or sign in and try again.",
+    "signIn": "Feedback was not sent. Reopen Peach, enter the access password, and try again. You can also send feedback from the device running Peach.",
     "sendFailed": "Couldn't confirm your feedback was sent. Check your connection and try again.",
     "issueTitle": "Title",
     "issueTitlePlaceholder": "Summarize your feedback in one line",
@@ -389,7 +435,7 @@
   },
   "errorReport": {
     "appUnmounted": "App unmounted",
-    "browserSnapshot": "Browser environment snapshot",
+    "browserSnapshot": "Browser environment details",
     "cleanupIncomplete": "Some app resources weren't cleaned up",
     "hostMissing": "Main view host element is missing",
     "mediaPlaybackFailed": "Media playback failed ({{code}})",
@@ -458,6 +504,14 @@
   },
   "glowPicker": {
     "title": "Glow colors"
+  },
+  "browserNotice": {
+    "title": "Peach",
+    "download": "A download was added to your library.",
+    "completed": "A background task completed.",
+    "failed": "A background task failed. Open Peach for details.",
+    "multiple": "{{count}} background results are ready.",
+    "multipleFailed": "{{count}} background results are ready. A task needs attention."
   },
   "ingestToast": {
     "burst_one": "{{count, number}} video imported",
@@ -656,7 +710,7 @@
     "badRequest": "The submitted data is invalid. Check your input and try again.",
     "clientTimeout": "Timed out waiting for the service. Check your connection and try again.",
     "conflict": "This action isn't allowed right now. Refresh and try again.",
-    "fallback": "The action didn't finish. Try again; if it keeps failing, check the Peach log.",
+    "fallback": "No specific cause was reported. Try again. If it keeps failing, check the Peach log.",
     "forbidden": "This device isn't allowed to do this. Use the device running Peach.",
     "gatewayTimeout": "Timed out waiting for the service. Try again later.",
     "notFound": "The requested item no longer exists. Refresh the list.",
@@ -713,7 +767,7 @@
     "eyebrow": "Setup complete",
     "importHistory": "Import browser history",
     "installInSettings": "Install it in Settings > Maintenance.",
-    "librarySharingSaveFailed": "Setup is complete. The study participation setting could not be saved. You can choose again under Maintenance > Contribute to Peach.",
+    "librarySharingSaveFailed": "Setup is complete. The study setting could not be saved. Review it under Maintenance > Optional telemetry.",
     "ready": "Your Peach is ready.",
     "restored": "Connected to your existing data directory.",
     "runtime": "Runtime",
@@ -1116,7 +1170,7 @@
     "relativePath": "Location in the directory"
   },
   "bulkAction": {
-    "canUndo": " You can undo this from the receipt.",
+    "canUndo": " You can undo this in the completion notification.",
     "cannotUndo": " This can't be undone."
   }
 }

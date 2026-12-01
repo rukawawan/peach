@@ -8,6 +8,57 @@ describe('标签管理的完整操作', () => {
   let browser: Browser;
   before(async () => { browser = await launch() });
   after(async () => { await browser?.close() });
+  it('同一在线标签规则入口支持隐藏标签和按范围屏蔽内容', async () => {
+    const opened = await visit(browser, '/tags?scope=online', VIEWPORTS[0]);
+    const { page } = opened;
+    const origin = requiredEnv('PEACH_E2E_ORIGIN');
+    const name = `scope-${randomUUID().slice(0, 8)}`;
+    try {
+      const dialog = page.locator('dialog[open]');
+      const enterName = async () => {
+        await page.getByRole('button', { name: '添加标签规则', exact: true }).click();
+        const tagName = dialog.getByRole('combobox', { name: '标签名称' });
+        await tagName.fill(name);
+        await tagName.press('Tab');
+      };
+      const fetchRules = async (state: 'hidden' | 'blocked') => (await page.request.get(
+        `${origin}/api/tag-management?scope=online&state=${state}&limit=10&q=${name}`)).json();
+      await enterName();
+      await dialog.getByText('隐藏标签', { exact: true }).click();
+      assert.equal(await dialog.getByRole('checkbox', { name: 'JAV 新作' }).count(), 0);
+      await dialog.getByRole('button', { name: '预览影响范围' }).click();
+      await dialog.getByText(new RegExp(`隐藏.*${name}.*相关作品仍会显示`)).waitFor();
+      await dialog.getByRole('button', { name: '隐藏标签', exact: true }).click();
+      await dialog.waitFor({ state: 'detached' });
+      assert.equal((await fetchRules('hidden')).total, 1);
+      assert.equal((await fetchRules('blocked')).total, 0);
+      await page.getByRole('button', { name: '撤销', exact: true }).click();
+      await page.getByText('已撤销', { exact: true }).waitFor();
+      assert.equal((await fetchRules('hidden')).total, 0);
+
+      await enterName();
+      await dialog.getByText('隐藏标签', { exact: true }).click();
+      await dialog.getByText('屏蔽带此标签的内容', { exact: true }).click();
+      await dialog.getByText('关注动态', { exact: true }).click();
+      assert.equal(await dialog.getByRole('button', { name: '预览影响范围' }).isDisabled(), true);
+      await dialog.getByText('JAV 新作', { exact: true }).click();
+      await dialog.getByRole('button', { name: '预览影响范围' }).click();
+      await dialog.getByText(new RegExp(`隐藏.*${name}.*在JAV 新作中屏蔽`)).waitFor();
+      await dialog.getByRole('button', { name: '隐藏标签并屏蔽内容', exact: true }).click();
+      await dialog.waitFor({ state: 'detached' });
+      const beforeUndo = await fetchRules('blocked');
+      assert.deepEqual(beforeUndo.items.map((tag: { block_scopes: string[] }) => tag.block_scopes), [['jav_releases']]);
+      assert.equal((await fetchRules('hidden')).total, 1);
+      const undoResponse = page.waitForResponse(response => response.url() === `${origin}/api/tag-management`
+        && response.request().method() === 'POST' && response.request().postDataJSON()?.operation === 'unblock');
+      await page.getByRole('button', { name: '撤销', exact: true }).click();
+      assert.ok((await undoResponse).ok());
+      assert.equal((await fetchRules('blocked')).total, 0);
+      assert.equal((await fetchRules('hidden')).total, 0);
+    } finally {
+      await opened.close();
+    }
+  });
   for (const viewport of VIEWPORTS) it(viewport.name, async () => {
     const { page } = await visit(browser, '/tags?view=cloud', viewport);
     try {
@@ -30,11 +81,23 @@ describe('标签管理的完整操作', () => {
       await page.getByRole('button', { name: '返回标签浏览', exact: true }).click();
       assert.equal(await page.getByRole('button', { name: `编辑标签 ${first}`, exact: true }).count(), 0);
       await page.getByRole('button', { name: '管理标签', exact: true }).click();
-      await page.getByRole('button', { name: `编辑标签 ${first}`, exact: true }).click();
-      const editorClass = await page.locator('dialog[open]').getAttribute('class');
-      await page.getByRole('button', { name: '取消', exact: true }).click();
+      const firstToken = page.locator('[data-tag-manager] [data-tag-token]').filter({ has: page.locator(`[data-tag-chip][data-k="${first}"]`) });
+      await firstToken.getByRole('button', { name: `编辑标签 ${first}`, exact: true }).click();
+      const profile = page.locator('[data-profile-editor="tag"]');
+      await profile.locator('input[type="text"]').waitFor();
+      await profile.getByRole('dialog').getByRole('button', { name: '取消', exact: true }).click();
+      const chooseView = (name: string) => page.locator('label[data-glass-segment]')
+        .filter({ has: page.getByRole('radio', { name, exact: true }) }).click();
+      await chooseView('列表');
+      const table = page.locator('[data-tag-manager] table[data-index-list][role="grid"]');
+      await table.getByRole('button', { name: first, exact: true }).waitFor();
+      await table.getByRole('button', { name: first, exact: true }).click();
+      assert.equal(await table.getByRole('button', { name: first, exact: true }).getAttribute('aria-pressed'), 'true');
+      assert.equal(new URL(page.url()).searchParams.get('view'), 'list');
+      await chooseView('标签云');
       const chip = (name: string) => page.locator(`[data-tag-manager] [data-tag-chip][data-k="${name}"]`);
       await page.getByRole('button', { name: '重命名', exact: true }).click();
+      const editorClass = await page.locator('dialog[open]').getAttribute('class');
       await page.getByRole('textbox', { name: '标签名称', exact: true }).fill(renamed);
       await page.getByRole('button', { name: '预览影响范围', exact: true }).click();
       assert.equal(await page.locator('dialog[open]').getAttribute('class'), editorClass);

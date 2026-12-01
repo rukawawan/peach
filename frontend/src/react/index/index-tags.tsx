@@ -4,7 +4,7 @@
  * 点开回目录按它筛选，选择模式下拼成多标签筛选；在线是关注来源上的 booru 标签，按上游
  * tag_type 着色，点开去「关注 · 这个标签」；选择模式下做隐藏与屏蔽，不拼目录筛选——拿在线标签
  * 去筛目录必然一条不中。 */
-import { Radio, RadioGroup } from 'react-aria-components';
+import { Radio } from 'react-aria-components';
 import type { ReactNode } from 'react';
 import { RiPencilLine, RiSearchLine, RiStarLine } from '@remixicon/react';
 
@@ -14,7 +14,10 @@ import { Checkbox } from '@/components/base/checkbox/checkbox';
 import { AsyncText } from '../components/async-text';
 import { TabCount } from '../components/board-tabs';
 import { cardClass } from '../components/card';
-import { FilterGlassRows, FilterPill, FilterSearch, FilterToolbarControls } from '../components/filter-glass';
+import { FilterGlassRows, FilterSearch, FilterToolbarControls, useFilterScope } from '../components/filter-glass';
+import { GlassSegmentGroup } from '../components/glass-segments';
+import { filterAlphabetSkeletonHtml } from '../../filter-controls-skeleton';
+import { TAG_VIEWS } from '../../index-skeleton';
 import { SUGGEST_KIND_OF, librarySuggest } from '../search/library-suggest';
 import { FilterDropdown } from '../components/filter-dropdown';
 import { SEGMENTED_GLASS_TRACK, SEGMENT_GLASS } from '../components/segmented';
@@ -27,6 +30,8 @@ import { tagColorKey, type IndexTag, type TagView } from './index-data';
 import { t } from '../../i18n';
 import { useWorkContextMenu, type WorkContextOperation } from '../components/work-context-menu';
 import { useRectangleSelection, type RectangleCommit } from '../components/rectangle-selection';
+import { IndexList, type IndexListSorting } from './index-list';
+import { IndexProfileEdit } from './index-profile-edit';
 
 export interface TagEntry extends IndexTag {
   label: string;
@@ -37,6 +42,7 @@ export interface TagActions {
   online: boolean;
   favorites?: boolean;
   edit?(tag: string): void;
+  editProfile?: boolean;
   picked: ReadonlySet<string>;
   press(tag: string): void;
   selecting?: boolean;
@@ -48,13 +54,20 @@ const Pencil = spriteGlyph('pencil');
 const tagFavorite = (tag: TagEntry, online: boolean): Favorite => ({ kind: 'tag', name: tag.k, favorite: tag.favorite,
   ...(online ? { scope: 'online', tag_id: tag.id || tag.k } : { entity_id: tag.entity_id }) });
 
+function tagEditControl(tag: TagEntry, actions: TagActions) {
+  const label = t('catalog:tagFilters.editTag', { name: tag.label });
+  if (actions.editProfile && tag.entity_id) return <IndexProfileEdit kind="tag" id={tag.entity_id} name={tag.label} label={label} />;
+  return actions.edit ? <EntityActionButton label={label}
+    data-rectangle-ignore="" onClick={() => actions.edit?.(tag.k)}><Pencil /></EntityActionButton> : null;
+}
+
 function useTagContext() {
   const menu = useWorkContextMenu();
   const context = (anchor: HTMLElement, tag: TagEntry, actions: TagActions) => {
     const operations: WorkContextOperation[] = [
       { id: 'open', label: t('catalog:tagFilters.showResults'), icon: RiSearchLine, run: () => actions.press(tag.k) },
     ];
-    const favorite = anchor.querySelector<HTMLButtonElement>('[data-favorite]');
+    const favorite = (anchor.closest('tr') ?? anchor).querySelector<HTMLButtonElement>('[data-favorite]');
     if (favorite?.title) operations.push({ id: 'favorite', label: favorite.title, icon: RiStarLine,
       disabled: favorite.getAttribute('aria-busy') === 'true', run: () => favorite.click() });
     if (actions.edit) operations.push({ id: 'edit', label: t('catalog:tagFilters.editTag', { name: tag.label }),
@@ -85,7 +98,7 @@ function AlphaTag({ tag, actions }: { tag: TagEntry; actions: TagActions }) {
       <span className="flex-none text-caption-1-regular text-text-secondary">{tag.n.toLocaleString()}</span>
     </button>
     {actions.favorites !== false ? <FavoriteButton item={tagFavorite(tag, actions.online)} /> : null}
-    {actions.edit ? <EntityActionButton label={t('catalog:tagFilters.editTag', { name: tag.label })} onClick={() => actions.edit?.(tag.k)}><Pencil /></EntityActionButton> : null}
+    {tagEditControl(tag, actions)}
     </div>
   );
 }
@@ -126,15 +139,15 @@ export function TagCloud({ tags, actions }: { tags: TagEntry[]; actions: TagActi
         <span key={tag.k} data-tag-token="" data-rectangle-key={tag.k} data-tag-cat={tagColorKey(actions.online, tag.cat)} {...context.events(tag, actions)}
           className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-lg border p-1">
         <button type="button" data-tag-chip="" data-rectangle-trigger="" data-k={tag.k}
-          data-tag-cat={tagColorKey(actions.online, tag.cat)} aria-pressed={actions.picked.has(tag.k)}
+          data-tag-cat={tagColorKey(actions.online, tag.cat)} aria-pressed={actions.picked.has(tag.k)} title={tag.label}
           onClick={() => actions.press(tag.k)}
           className="inline-flex max-w-full min-w-0 cursor-pointer items-center rounded-lg px-2 py-0.5 text-body-2-regular text-text-secondary outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring">
           <span className="min-w-0 truncate">{tag.label + NBSP}</span>
           <span data-tag-n="" className="text-caption-1-regular opacity-60">{tag.n.toLocaleString()}</span>
         </button>
-        {actions.favorites !== false || actions.edit ? <span data-tag-actions="" className="inline-flex flex-none items-center gap-1">
+        {actions.favorites !== false || actions.edit || actions.editProfile ? <span data-tag-actions="" className="inline-flex flex-none items-center gap-1">
           {actions.favorites !== false ? <FavoriteButton item={tagFavorite(tag, actions.online)} /> : null}
-          {actions.edit ? <EntityActionButton label={t('catalog:tagFilters.editTag', { name: tag.label })} onClick={() => actions.edit?.(tag.k)}><Pencil /></EntityActionButton> : null}
+          {tagEditControl(tag, actions)}
         </span> : null}
         </span>
       ))}
@@ -142,9 +155,28 @@ export function TagCloud({ tags, actions }: { tags: TagEntry[]; actions: TagActi
   );
 }
 
-const VIEWS: readonly (readonly [TagView, string, string])[] = [
-  ['cloud', t('catalog:peopleIndex.tagCloud'), 'tags'], ['alphabet', t('catalog:peopleIndex.alphabetical'), 'text-aa'],
-];
+export function TagList({ tags, actions, sorting, managed = false }:
+  { tags: TagEntry[]; actions: TagActions; sorting?: IndexListSorting | undefined; managed?: boolean }) {
+  const context = useTagContext();
+  const hasActions = actions.favorites !== false || Boolean(actions.edit || actions.editProfile);
+  const selecting = Boolean(actions.selecting);
+  return <div data-tag-index-list="">
+    {context.menu}
+    <IndexList preferenceId={`index-${managed ? 'managed-' : ''}${actions.online ? 'online-' : ''}tags`}
+      label={t('catalog:shared.tags')} summary="columnCount" actions={hasActions}
+      sorting={sorting} selecting={selecting} onRectangle={actions.rectangle}
+      rows={tags.map(tag => ({
+        id: tag.k, name: tag.label, count: tag.n, attrs: { 'data-k': tag.k, 'data-rectangle-key': tag.k },
+        selected: selecting ? actions.picked.has(tag.k) : undefined, onPress: () => actions.press(tag.k), ...context.events(tag, actions),
+        identity: <span className="inline-flex" data-tag-cat={tagColorKey(actions.online, tag.cat)}><Dot /></span>,
+        summary: <span className="tabular-nums">{tag.n.toLocaleString()}</span>,
+        actions: hasActions ? <div className="flex items-center justify-end gap-1">
+          {actions.favorites !== false ? <FavoriteButton item={tagFavorite(tag, actions.online)} /> : null}
+          {tagEditControl(tag, actions)}
+        </div> : null,
+      }))} />
+  </div>;
+}
 
 /** 状态药丸上的字：不带数量就是名字；数量在取时名字后面跟一小块骨架，取到了换成带数量的那句。 */
 function statusLabel(name: string, count: number | null | undefined, counted: (count: number) => string): ReactNode {
@@ -178,16 +210,18 @@ export function TagFilters(
   },
 ) {
   const alphaScroll = useHorizontalScroller<HTMLElement>();
+  const scope = useFilterScope<'active' | 'hidden' | 'blocked'>(status?.blocked ? 'blocked' : status?.hidden ? 'hidden' : 'active');
+  const pending = readout === undefined;
   return (
-    <FilterGlassRows label={t('catalog:tagFilters.label')} topLabel={t('catalog:tagFilters.tagStatus')}
-      top={status ? <div className="flex flex-none items-center gap-1.75">
-          {([[false, t('catalog:tagFilters.inUse')], [true, statusLabel(t('catalog:tagFilters.hidden'), status.hiddenCount,
-            (count) => t('catalog:tagFilters.hiddenCount', { count }))]] as const).map(([hidden, label]) => <FilterPill key={String(hidden)}
-            data-tag-pill="" data-tag-cat="all" pressed={!status.blocked && status.hidden === hidden} onPress={() => status.onChange(Boolean(hidden))}>{label}</FilterPill>)}
-          {status.onBlocked ? <FilterPill data-tag-pill="" data-tag-cat="all" pressed={!!status.blocked}
-            onPress={status.onBlocked}>{statusLabel(t('catalog:tagFilters.blockedContent'), status.blockedCount,
-              (count) => t('catalog:tagFilters.blockedCount', { count }))}</FilterPill> : null}
-        </div> : null}
+    <FilterGlassRows label={t('catalog:tagFilters.label')} topLabel={t('catalog:tagFilters.tagStatus')} busy={pending}
+      panes={scope.pane}
+      top={status ? scope.choices(t('catalog:tagFilters.tagStatus'), [
+        { key: 'active', label: <span data-copy-key="catalog.tagFilters.inUse">{t('catalog:tagFilters.inUse')}</span>, attrs: { 'data-tag-status': 'active' } },
+        { key: 'hidden', label: statusLabel(t('catalog:tagFilters.hidden'), status.hiddenCount,
+          count => t('catalog:tagFilters.hiddenCount', { count })), attrs: { 'data-tag-status': 'hidden' } },
+        ...(status.onBlocked ? [{ key: 'blocked' as const, label: statusLabel(t('catalog:tagFilters.blockedContent'), status.blockedCount,
+          count => t('catalog:tagFilters.blockedCount', { count })), attrs: { 'data-tag-status': 'blocked' } }] : []),
+      ], key => key === 'blocked' ? status.onBlocked?.() : status.onChange(key === 'hidden'), false) : null}
       bottom={<>
         <span data-index-readout="" className="flex-none text-caption-1-regular leading-5 whitespace-nowrap text-text-secondary tabular-nums">
           <AsyncText text={readout} busy={readout === undefined}
@@ -206,10 +240,10 @@ export function TagFilters(
               </button>
             ))}
           </nav>
-        ) : null}
-        <FilterToolbarControls tools={<RadioGroup aria-label={t('catalog:tagFilters.tagView')} orientation="horizontal" value={view}
+        ) : pending && view === 'alphabet' ? <span className="contents" dangerouslySetInnerHTML={{ __html: filterAlphabetSkeletonHtml() }} /> : null}
+        <FilterToolbarControls tools={<GlassSegmentGroup aria-label={t('catalog:tagFilters.tagView')} orientation="horizontal" value={view}
           onChange={(next) => onView(next as TagView)} className={SEGMENTED_GLASS_TRACK}>
-          {VIEWS.map(([value, label, symbol]) => {
+          {TAG_VIEWS.map(([value, label, symbol]) => {
             const Glyph = spriteGlyph(symbol);
             return (
               <Radio key={value} value={value} aria-label={label} data-glass-segment="" className={SEGMENT_GLASS}>
@@ -217,7 +251,7 @@ export function TagFilters(
               </Radio>
             );
           })}
-        </RadioGroup>} fields={<FilterDropdown id="index-tag-category" label={t('catalog:tagFilters.tagType')}
+        </GlassSegmentGroup>} fields={<FilterDropdown id="index-tag-category" label={t('catalog:tagFilters.tagType')}
           active={category !== 'all'} searchable={false}
           choices={categories.map(([id, label]) => ({ id, label, selected: category === id,
             leading: <span className="flex shrink-0 items-center" data-tag-cat={id === 'all' ? 'all' : tagColorKey(online, id)}><Dot /></span> }))}

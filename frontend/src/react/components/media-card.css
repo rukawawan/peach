@@ -65,7 +65,7 @@
 /* 同一网格行里的卡片共享完整高度。 */
 .peach-react [data-media-grid] > [data-media-card] { align-self: stretch; }
 /* 详情页接着看那一排：岛根挂在作品详情的横排 `[data-related-row]` 里，卡片在这一层横着排，卡距同那一排。 */
-.peach-react [data-media-next-row] { display: flex; gap: 16px; }
+.peach-react [data-media-next-row] { display: flex; gap: var(--detail-card-gap); }
 
 /* ── 卡片盒 ──
  * 字体与行高取页面正文那一档（14px/20px），卡里没写行高的每一格都按它排，不继承岛根的 1.5。 */
@@ -108,13 +108,16 @@
 body[data-density="dense"] .peach-react [data-media-card][data-variant="short"] { width: calc(214px * 168 / 336); }
 /* 悬停面往卡片盒外多铺 8px：不动网格尺寸、不挤相邻卡，只让命中反馈比内容大一圈；同一时刻
  * 只有一张卡在铺，列距另一半留给邻卡。 */
-.peach-react [data-media-card]:is(:hover, :focus-within) {
-  background: var(--hover);
-  box-shadow: 0 0 0 8px var(--hover);
+.peach-react [data-media-card]:is(:hover, :has(:focus-visible)) {
+  --card-hover-surface: var(--hover);
 }
-.peach-react [data-media-card][data-library]:not([data-pending-delete], [data-variant="resource"]):is(:hover, :focus-within) {
-  background: var(--library-hover);
-  box-shadow: 0 0 0 8px var(--library-hover);
+.peach-react [data-media-card][data-library]:not([data-pending-delete], [data-variant="resource"]):is(:hover, :has(:focus-visible)) {
+  --card-hover-surface: var(--library-hover);
+}
+.peach-react [data-media-card]:is(:hover, :has(:focus-visible)):not(:where(:has([data-media-meta] :is(a[href], button):not([data-media-title], [data-open]):is(:hover, :focus-visible)))) {
+  --card-hover-active: 1;
+  background: var(--card-hover-surface);
+  box-shadow: 0 0 0 8px var(--card-hover-surface);
 }
 /* 稍后看与已标记是个人状态，和来源色分开：封面左下角各一枚带色图标，两枚可以同时出现。
  * 鼠标不在卡上时也一直显示；颜色之外还有字形，不靠颜色单独分辨。 */
@@ -142,7 +145,7 @@ body[data-density="dense"] .peach-react [data-media-card][data-variant="short"] 
 .peach-react [data-media-status] svg { width: 15px; height: 15px; fill: currentColor; stroke: currentColor; stroke-width: 1.5; }
 .peach-react [data-media-status] [data-status="later"] { color: var(--color-sky-500); }
 .peach-react [data-media-status] [data-status="flagged"] { color: var(--color-rose-500); }
-.peach-react [data-media-card]:hover [data-media-pic] { filter: saturate(.9) brightness(.94); }
+.peach-react [data-media-card]:hover:not(:has([data-media-meta] :is(a[href], button):not([data-media-title], [data-open]):hover)) [data-media-pic] { filter: saturate(.9) brightness(.94); }
 .peach-react [data-select-mode] [data-media-card] { cursor: default; user-select: none; }
 .peach-react [data-select-mode] :is([data-media-open], [data-media-preview], [data-media-later], [data-media-seek]),
 .peach-react [data-select-mode] :is([data-media-later], [data-media-seek]) button { pointer-events: none !important; }
@@ -212,7 +215,8 @@ body[data-density="dense"] .peach-react [data-media-card][data-variant="short"] 
 .peach-react :is([data-media-pic], [data-mix-cover]) {
   --pic-radius: var(--surface-radius);
   /* 左上角标、右上分卷徽标与右下时长离格边 6px，圆角与格子同心。 */
-  --pic-inner-radius: calc(var(--pic-radius) - 6px);
+  --pic-badge-inset: 6px;
+  --pic-inner-radius: calc(var(--pic-radius) - var(--pic-badge-inset));
   clip-path: inset(0 round var(--pic-radius));
   mask-image: linear-gradient(#000 0 0);
 }
@@ -301,23 +305,26 @@ body[data-density="dense"] .peach-react [data-media-card][data-variant="short"] 
 .peach-react [data-media-stack] [data-media-pic] { z-index: 1; }
 
 /* ── 封面上的角标 ── */
+.peach-react [data-media-badge],
+.peach-react [data-follow-sources] [data-follow-seealso] {
+  min-height: 24px;
+  padding: 4px;
+  border-radius: var(--pic-inner-radius, 8px);
+  background: var(--glass-media-fill);
+  box-shadow: inset 0 1px 0 var(--glass-rim), var(--glass-shadow);
+  backdrop-filter: blur(16px) saturate(145%);
+  color: var(--glass-text);
+  font: var(--board-caption);
+}
 .peach-react [data-media-badge] {
   position: absolute;
-  top: 6px;
-  left: 6px;
+  top: var(--pic-badge-inset, 6px);
+  left: var(--pic-badge-inset, 6px);
   z-index: 2;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 4px;
-  min-height: 24px;
-  padding: 4px;
-  border-radius: var(--pic-inner-radius, 8px);
-  background: var(--glass-fill);
-  box-shadow: inset 0 1px 0 var(--glass-rim), var(--glass-shadow);
-  backdrop-filter: blur(16px) saturate(145%);
-  color: var(--color-text-secondary);
-  font: var(--board-caption);
   white-space: nowrap;
   transition: opacity .15s ease;
 }
@@ -327,8 +334,8 @@ body[data-density="dense"] .peach-react [data-media-card][data-variant="short"] 
 .peach-react [data-media-badge] > span[class~="metered"] { color: var(--meter); }
 .peach-react [data-media-duration] {
   position: absolute;
-  right: 6px;
-  bottom: 6px;
+  right: var(--pic-badge-inset, 6px);
+  bottom: var(--pic-badge-inset, 6px);
   z-index: 2;
   padding: 2px 6px;
   border-radius: var(--pic-inner-radius, 8px);
@@ -338,6 +345,20 @@ body[data-density="dense"] .peach-react [data-media-card][data-variant="short"] 
   font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
   transition: opacity .15s ease;
+}
+/* 缺图动作与时长占各自一行，时长为长格式时也不会压住补图按钮。 */
+.peach-react [data-media-card]:not([data-pending-delete]) [data-media-pic]:has(> [data-artwork-gap]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+.peach-react [data-media-pic] > [data-artwork-gap] { grid-row: 1; }
+.peach-react [data-media-card]:not([data-pending-delete]) [data-media-pic]:has(> [data-artwork-gap]) > [data-media-duration] {
+  position: relative;
+  inset: auto;
+  grid-row: 2;
+  justify-self: end;
+  margin: 0 var(--pic-badge-inset) var(--pic-badge-inset);
 }
 /* 悬停或键盘聚焦时封面上的角标淡出，右上角让给悬停工具。分卷／版本计数还要退出命中与 Tab 序：
  * 它压在倒计时圈上面，只透明的话圈接不到指针；visibility 等淡出走完再翻。关注卡的合并计数同一套
@@ -351,12 +372,13 @@ body[data-density="dense"] .peach-react [data-media-card][data-variant="short"] 
   }
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  .peach-react [data-media-badge] { background: var(--ground); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .peach-react [data-media-badge],
+  .peach-react [data-follow-sources] [data-follow-seealso] { background: var(--ground); backdrop-filter: none; -webkit-backdrop-filter: none; }
 }
 .peach-react [data-media-group] {
   position: absolute;
-  top: 6px;
-  right: 6px;
+  top: var(--pic-badge-inset, 6px);
+  right: var(--pic-badge-inset, 6px);
   z-index: 6;
   min-height: 27px;
   padding: 5px 9px;
@@ -394,7 +416,7 @@ body[data-density="dense"] .peach-react [data-media-card][data-variant="short"] 
 .peach-react [data-media-progress] > i { display: block; width: var(--media-fill); height: 100%; background: var(--tungsten); }
 
 /* 多选的勾是正圆，全站一个形状。多选模式下每张都亮出空圈，选中的那张填满。 */
-:is(.peach-react, [data-feed-selection]) [data-media-check] {
+:is(.peach-react, [data-feed-selection]) :is([data-media-check], [data-media-overlay-action]) {
   position: absolute;
   top: 10px;
   right: 10px;
@@ -410,6 +432,13 @@ body[data-density="dense"] .peach-react [data-media-card][data-variant="short"] 
   backdrop-filter: saturate(1.8) blur(12px);
   -webkit-backdrop-filter: saturate(1.8) blur(12px);
 }
+.peach-react [data-media-overlay-action] {
+  display: grid;
+  padding: 0;
+  cursor: pointer;
+}
+.peach-react [data-media-overlay-action]:hover { background: rgb(0 0 0 / .65); color: white; }
+.peach-react [data-media-overlay-action]:focus-visible { outline: 2px solid var(--tungsten); outline-offset: 2px; }
 .peach-react :is([data-select-mode] [data-media-check], [data-media-card][data-selected] [data-media-check]),
 [data-feed-selection][data-rectangle-select] [data-media-check] { display: grid; }
 :is(.peach-react :is([data-media-card], [data-photo-cell])[data-selected], [data-feed-selection] [data-feed-selected],
@@ -458,7 +487,7 @@ body[data-density="dense"] .peach-react :is([data-media-trash-mark], [data-media
   stroke-linejoin: round;
 }
 /* 勾在作品卡以外（照片墙、名册格）也用同一副线稿。 */
-:is(.peach-react, [data-feed-selection]) [data-media-check] svg {
+:is(.peach-react, [data-feed-selection]) :is([data-media-check], [data-media-overlay-action]) svg {
   width: 16px;
   height: 16px;
   fill: none;
@@ -566,8 +595,6 @@ body[data-density="dense"] .peach-react :is([data-media-trash-mark], [data-media
   overflow: hidden;
   border: 0;
   border-radius: 50%;
-  background: var(--media-placeholder);
-  color: inherit;
   cursor: pointer;
 }
 .peach-react :is(button, a)[data-media-avatar]:hover { box-shadow: 0 0 0 2px var(--ink-2); }
@@ -590,7 +617,7 @@ body[data-density="dense"] .peach-react :is([data-media-trash-mark], [data-media
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--muted);
+  color: inherit;
   font-family: Bahnschrift, "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", sans-serif;
   font-size: var(--fs-sm);
 }
@@ -619,14 +646,14 @@ body[data-density="dense"] .peach-react :is([data-media-trash-mark], [data-media
   transform: translate(var(--lift-x, 0), var(--lift-y, 0)) scale(var(--lift-scale, 1));
   transition: left var(--lift-motion, var(--board-motion)), transform var(--lift-motion, var(--board-motion));
 }
-.peach-react [data-media-avatars]:is(:hover, :has(:focus-visible)) > [data-media-avatar] {
+.peach-react [data-media-avatars]:not([data-list-people] [data-media-avatars]):is(:hover, :has(:focus-visible)) > [data-media-avatar] {
   left: calc(5px + 30px * var(--media-avatar-index));
 }
-.peach-react [data-media-avatars] > :nth-child(1) { z-index: 5; }
-.peach-react [data-media-avatars] > :nth-child(2) { z-index: 4; }
-.peach-react [data-media-avatars] > :nth-child(3) { z-index: 3; }
-.peach-react [data-media-avatars] > :nth-child(4) { z-index: 2; }
-.peach-react [data-media-avatars] > :nth-child(5) { z-index: 1; }
+.peach-react [data-media-avatars] > :nth-child(1) { --media-avatar-index: 0; z-index: 5; }
+.peach-react [data-media-avatars] > :nth-child(2) { --media-avatar-index: 1; z-index: 4; }
+.peach-react [data-media-avatars] > :nth-child(3) { --media-avatar-index: 2; z-index: 3; }
+.peach-react [data-media-avatars] > :nth-child(4) { --media-avatar-index: 3; z-index: 2; }
+.peach-react [data-media-avatars] > :nth-child(5) { --media-avatar-index: 4; z-index: 1; }
 .peach-react [data-media-avatars] > :is(:hover, :focus-visible) {
   z-index: 6;
   box-shadow: 0 0 0 2px var(--ink-2);
@@ -709,7 +736,8 @@ body .peach-react [data-media-card][data-pending-delete][data-jav-card] button[d
   min-width: 0;
   min-height: 1.5em;
   line-height: 1.5;
-  overflow: hidden;
+  overflow: clip;
+  overflow-clip-margin: 4px;
   white-space: nowrap;
   gap: 8px;
   color: var(--muted);
@@ -735,17 +763,23 @@ body .peach-react [data-media-card][data-pending-delete][data-jav-card] button[d
   vertical-align: bottom;
 }
 .peach-react button[data-media-who] { cursor: pointer; }
-.peach-react [data-media-who] > span { overflow: hidden; text-overflow: ellipsis; }
+.peach-react [data-media-who][data-inline-action] { overflow: visible; }
+.peach-react [data-media-who][data-inline-action]:is(:hover, :focus-visible),
+.peach-react [data-notification-byline] a[data-inline-action]:is(:hover, :focus-visible) {
+  color: var(--color-text-primary);
+}
+.peach-react [data-media-who] > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .peach-react :is([data-media-release], [data-media-size]) { display: inline-flex; flex: none; align-items: center; gap: 4px; white-space: nowrap; }
 .peach-react [data-media-facts] { display: inline-flex; flex: none; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
 .peach-react [data-media-byline] svg { width: var(--icon-inline); height: var(--icon-inline); flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .peach-react span[data-media-who] { cursor: default; }
-.peach-react [data-media-who-more] { flex: none; color: var(--muted); white-space: nowrap; }
+.peach-react [data-cast-trigger] { flex: none; white-space: nowrap; }
+.peach-react :is([data-cast-trigger] > button, [data-media-credit-action]) { color: var(--color-text-primary); }
+.peach-react [data-media-credit-action]:hover { color: var(--tungsten); }
 .peach-react [data-media-why] { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .peach-react [data-variant="next"] [data-media-why] { color: var(--loupe); }
-.peach-react [data-variant="next"] [data-media-byline] { flex-wrap: nowrap; overflow: hidden; }
+.peach-react [data-variant="next"] [data-media-byline] { flex-wrap: nowrap; }
 .peach-react [data-variant="next"] [data-media-who] { flex: 0 1 auto; max-width: 55%; }
-.peach-react [data-variant="next"] [data-media-who-more] { flex: none; white-space: nowrap; }
 .peach-react [data-variant="next"] [data-media-why] { flex: 1 1 0; }
 .peach-react [data-variant="next"] :is([data-media-size], [data-media-release]) { display: none; }
 .peach-react [data-variant="next"] [data-media-facts] { display: none; }
@@ -781,12 +815,6 @@ body .peach-react [data-media-card][data-pending-delete][data-jav-card] button[d
   .peach-react [data-media-card][data-jav-card] [data-media-byline] { flex-wrap: wrap; row-gap: 2px; }
   .peach-react [data-media-card][data-jav-card] [data-media-facts] { flex-basis: 100%; }
 }
-@container media-meta (width < 200px) {
-  .peach-react [data-media-card]:not([data-variant="next"]) [data-media-who-more] { display: none; }
-}
-@container media-meta (width < 140px) {
-  .peach-react [data-media-who-more] { display: none; }
-}
 @container media-meta (width < 110px) {
   .peach-react [data-media-size] { display: none; }
 }
@@ -812,15 +840,25 @@ body .peach-react [data-media-card][data-pending-delete][data-jav-card] button[d
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: var(--tag-radius);
-  background: var(--tag-fill);
-  color: var(--ink-2);
   font-size: var(--fs-xs);
   line-height: 1.45;
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
 }
-.peach-react [data-media-tag]:hover { background: var(--hover); color: var(--ink); }
+.peach-react [data-media-tag],
+:where(:root:not(.dark)) .peach-react [data-notification-tags] a > span {
+  background: var(--tag-fill);
+  color: var(--ink-2);
+}
+:where(:root:not(.dark)) .peach-react [data-notification-tags] a > span {
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.peach-react :is(a, button)[data-media-tag]:not(:disabled, [aria-disabled="true"]):is(:hover, :focus-visible),
+.peach-react [data-notification-tags] a:is(:hover, :focus-visible) > span {
+  background: var(--metadata-hover-fill);
+  color: var(--ink);
+}
 /* 只读的标签（关注卡、关注来的作品）是同一张脸的文字，不接筛选：不给手形，悬停也不变色。 */
 .peach-react span[data-media-tag] { cursor: default; }
 .peach-react span[data-media-tag]:hover { background: var(--tag-fill); color: var(--ink-2); }
@@ -857,20 +895,18 @@ body[data-density="dense"] .peach-react [data-media-card] [data-media-byline] {
   height: 1.35em;
   line-height: 1.35em;
   min-height: 0;
-  overflow: hidden;
   white-space: nowrap;
 }
 body[data-density="dense"] .peach-react [data-media-card] [data-media-who] { flex: 0 1 auto; }
-body[data-density="dense"] .peach-react [data-media-card] :is([data-media-who-more], [data-media-size]) { flex: none; white-space: nowrap; }
 body[data-density="dense"] .peach-react [data-media-card] [data-media-why] { display: none; }
 body[data-density="dense"] .peach-react [data-media-card] [data-media-tags] { flex-wrap: nowrap; align-items: flex-start; height: 38px; overflow: hidden; }
 body[data-density="dense"] .peach-react [data-media-text] > [data-media-tags] { margin-top: -4px; }
 body[data-density="dense"] .peach-react [data-media-card] [data-media-tag]:nth-child(n+2) { display: none; }
 /* 密集一档的署名始终一行，窄卡也不像宽松档那样把日期折到下一行，屏外卡按标题、署名、标签
-   各一行估高。放不下时作者名先省略，再依次让出「等 N 人」、体积，最窄时日期也让出。 */
+   各一行估高。放不下时作者名先省略，再让出体积和日期。 */
 body[data-density="dense"] .peach-react [data-media-card]:not([data-variant="next"]) [data-media-facts] { flex-basis: auto; }
 @container media-meta (width < 360px) {
-  body[data-density="dense"] .peach-react [data-media-card]:not([data-variant="next"]) :is([data-media-who-more], [data-media-size]) { display: none; }
+  body[data-density="dense"] .peach-react [data-media-card]:not([data-variant="next"]) [data-media-size] { display: none; }
 }
 @container media-meta (width < 160px) {
   body[data-density="dense"] .peach-react [data-media-card]:not([data-variant="next"]) [data-media-facts] { display: none; }
@@ -983,9 +1019,7 @@ body[data-density="dense"] .peach-react [data-media-card]:not([data-variant="nex
 .peach-react [data-media-grid] > [data-mix-card] { border-radius: var(--surface-radius); font: var(--board-body); }
 .peach-react [data-media-grid] > [data-mix-card] [data-mix-cover] { content-visibility: auto; }
 .peach-react [data-media-grid] [data-mix-badge] { letter-spacing: normal; line-height: inherit; }
-.peach-react [data-media-grid] [data-mix-title] {
-  font-family: inherit; font-size: var(--fs-md); font-weight: 700; line-height: 1.45; letter-spacing: normal; color: inherit;
-}
+.peach-react [data-media-grid] [data-mix-title] { color: inherit; }
 .peach-react [data-media-grid] [data-mix-caption] {
   margin-top: 2px; font-family: inherit; font-size: var(--fs-xs); line-height: inherit; letter-spacing: normal; color: var(--muted);
 }

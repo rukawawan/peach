@@ -4,7 +4,7 @@
 import { notifyManager, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as legacyUi from '@peach/legacy/ui';
-import { advanceImageFallback } from '../../src/card-art/image-fallback';
+import { act } from 'react';
 
 import { DuplicatesPage } from '../../src/react/duplicates/duplicates-page';
 import { ComparisonText } from '../../src/react/review/comparison-text';
@@ -72,11 +72,11 @@ it('重复副本优先显示已有封面，加载失败后依次回退抽帧和�
   const images = host.querySelectorAll<HTMLImageElement>('.duplicate-row img');
   expect(images[0]!.getAttribute('src')).toBe('/cover?code=ABC-001&thumb=2&v=cover-v1');
   expect(images[1]!.getAttribute('src')).toBe('/thumb?id=2&c=4');
-  expect(advanceImageFallback(images[0])).toBe('retry');
-  expect(images[0]!.getAttribute('src')).toBe('/thumb?id=1&c=4');
-  expect(advanceImageFallback(images[0])).toBe('drop');
-  // React 画的图不从它手里摘节点（卸载时会找不到子节点），只藏起来。
-  expect([...host.querySelectorAll<HTMLImageElement>('.duplicate-row img')].filter(image => image.style.display !== 'none')).toHaveLength(1);
+  const preview = host.querySelector('button[aria-label="预览 ABC-1.mp4"]')!;
+  await act(async () => { preview.querySelector('img')!.dispatchEvent(new Event('error')) });
+  expect(preview.querySelector('img')!.getAttribute('src')).toBe('/thumb?id=1&c=4');
+  await act(async () => { preview.querySelector('img')!.dispatchEvent(new Event('error')) });
+  expect(preview.querySelector('img')).toBeNull();
   expect(host.querySelector('button[aria-label="预览 ABC-1.mp4"]')).not.toBeNull();
 });
 
@@ -158,7 +158,7 @@ it('批量保留最大先确认，弹层点名条数与字节数；确认后进�
   await settle();
   expect(seen).toHaveLength(1);
   expect(seen[0]!.body).toContain('将 2 组里的 2 个重复文件移入回收站（共 2.0 GB）');
-  expect(seen[0]!.body).toContain('每组保留最大的一个。完成后可在回执里撤销。');
+  expect(seen[0]!.body).toContain('每组保留最大的一个。完成后可在结果提示中撤销。');
   const batch = fetcher.mock.calls.findIndex((call) => call[0] === '/api/batch');
   expect(sentBody(fetcher, batch)).toEqual({ ids: [2, 4], operation: 'dispose', disposal_reason: 'duplicate' });
   expect(toast).toHaveBeenCalledWith('已把 2 项移入回收站', expect.objectContaining({ undo: expect.any(Function) }));

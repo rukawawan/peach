@@ -17,6 +17,8 @@ concurrency:
 env:
   PEACH_SENTRY_DSN: ${{ vars.PEACH_SENTRY_DSN }}
   PEACH_LIBRARY_SENTRY_DSN: ${{ vars.PEACH_LIBRARY_SENTRY_DSN }}
+  POSTHOG_PROJECT_TOKEN: ${{ vars.POSTHOG_PROJECT_TOKEN }}
+  POSTHOG_HOST: ${{ vars.POSTHOG_HOST }}
   PEACH_SOURCE_CACHE_BASE: https://downloads.peach.video/_sources
   PYTHONUTF8: "1"
   PYTHONIOENCODING: "utf-8"
@@ -176,6 +178,8 @@ jobs:
           New-Item -ItemType Directory -Path release | Out-Null
           & ./.venv/Scripts/python.exe scripts/package_windows_release.py --source dist/Peach --output release --version '${{ steps.version.outputs.version }}' --lite-installer
           if ($LASTEXITCODE -ne 0) { throw '发行包拆分失败' }
+          & ./.venv/Scripts/python.exe scripts/windows_update_delta.py --output release --version '${{ steps.version.outputs.version }}'
+          if ($LASTEXITCODE -ne 0) { Write-Warning 'Windows 增量包未通过生成或重组校验，本版使用完整更新包' }
           Copy-Item 'dist/Peach-${{ steps.version.outputs.version }}-windows-x64-setup.exe' release/
           Copy-Item dist/ffmpeg-corresponding-source.zip release/
           Copy-Item dist/untrunc-corresponding-source.zip release/
@@ -224,7 +228,7 @@ jobs:
       - name: 从应用更新包与独立工具包重建并验证运行
         shell: pwsh
         run: |
-          python smoke_split_update.py --version '${{ needs.windows.outputs.version }}' --destination split-candidate --prepare-with-app
+          python smoke_split_update.py --version '${{ needs.windows.outputs.version }}' --destination split-candidate --prepare-with-app --defer-face-models
           if ($LASTEXITCODE -ne 0) { throw '拆分制品与完整包不一致' }
           python smoke_desktop.py split-candidate/Peach/Peach.exe
           if ($LASTEXITCODE -ne 0) { throw '拆分制品运行验收失败' }
@@ -365,6 +369,7 @@ jobs:
           retention-days: 7
           path: |
             release/*.dmg
+            release/*-corresponding-source.zip
             scripts/smoke_macos.py
             scripts/smoke_desktop.py
 
@@ -416,7 +421,7 @@ jobs:
           test -f "$mount/Peach.app/Contents/Frameworks/Sparkle.framework/Versions/B/Sparkle"
           test ! -e "$mount/Peach.app/Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices"
           lipo "$mount/Peach.app/Contents/MacOS/Peach" -verify_arch '${{ matrix.arch }}'
-          python scripts/smoke_macos.py "$mount/Peach.app"
+          python scripts/smoke_macos.py "$mount/Peach.app" --source-archives release
 
   release:
     name: GitHub 预发布
@@ -450,7 +455,7 @@ jobs:
         run: |
           set -euo pipefail
           uv sync --locked --python python
-          cp macos-candidates/release/*.dmg release/
+          cp macos-candidates/release/*.dmg macos-candidates/release/*-corresponding-source.zip release/
           (cd release && sha256sum ./*.zip ./*-setup.exe ./*.dmg > SHA256SUMS.txt)
           # 源码没有发布公钥且没配私钥时跳过；公钥已随源码发出却缺私钥时失败，不发布未签名的版本。
           printf '%s' "$PEACH_RELEASE_SIGNING_KEY" | .venv/bin/python scripts/sign_release.py --sums release/SHA256SUMS.txt
@@ -506,6 +511,7 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           prefix="https://github.com/$GH_REPO/releases/download/$GITHUB_REF_NAME/"
           feeds=()
+          deltas=()
           for arch in arm64 x86_64; do
             folder="build/feed/$arch"
             feed="$folder/macos-$arch.xml"
@@ -525,9 +531,16 @@ jobs:
               --dmg "$folder/Peach-$version-macos-$arch.dmg" --url-prefix "$prefix" | .venv/bin/python -c 'import json,sys; print(json.load(sys.stdin)["signature"])')"
             printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | build/sparkle/bin/sign_update --ed-key-file - \
               --verify "$folder/Peach-$version-macos-$arch.dmg" "$signature"
+            if delta="$(printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | .venv/bin/python scripts/macos_update_delta.py \
+              --appcast "$feed" --dmg "$folder/Peach-$version-macos-$arch.dmg" --tools build/sparkle/bin \
+              --version "$version" --arch "$arch" --delta-url-prefix "$PEACH_R2_PUBLIC_BASE/sparkle/deltas/")"; then
+              if [ -n "$delta" ]; then deltas+=(--delta "$delta"); fi
+            else
+              echo "::warning::macOS $arch 增量包未通过校验，本版使用完整磁盘映像"
+            fi
             feeds+=("$feed")
           done
-          .venv/bin/python scripts/sparkle_appcast.py publish "${feeds[@]}"
+          .venv/bin/python scripts/sparkle_appcast.py publish "${feeds[@]}" "${deltas[@]}"
 
   # 下载镜像：连不上 GitHub 的客户端从 `downloads.peach.video/releases.json` 取更新（`release_updates`）。
   # 转存的是已公开 Release 的同一份制品与签过名的摘要；镜像只留最新三个版本，更老的目录由脚本删除。
@@ -607,6 +620,11 @@ jobs:
           context: .
           load: true
           tags: longmeidao/peach:candidate-${{ matrix.arch }}
+          build-args: |
+            PEACH_SENTRY_DSN
+            PEACH_LIBRARY_SENTRY_DSN
+            POSTHOG_PROJECT_TOKEN
+            POSTHOG_HOST
           # ghcr 包页显示 description；带上这一版的发行说明链接，镜像页能直接点到更新内容。
           labels: |
             org.opencontainers.image.version=${{ steps.version.outputs.version }}

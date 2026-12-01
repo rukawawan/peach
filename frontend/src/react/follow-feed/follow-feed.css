@@ -167,7 +167,7 @@
 .peach-react button[data-follow-provider][aria-pressed="true"] {
   border-style: solid;
   border-color: var(--field-ring);
-  background: var(--picked);
+  background: var(--glass-control-selected);
 }
 .peach-react [data-follow-provider] > img { width: 18px; height: 18px; margin: 0; border-radius: var(--badge-radius); object-fit: contain; }
 /* 标签药丸按来源的类型着色，没记类型的按 general 那一档蓝。 */
@@ -185,7 +185,7 @@
   color: var(--glass-text, var(--ink));
 }
 .peach-react [data-follow-filter-glass] [data-follow-tag] [data-count-badge] {
-  color: color-mix(in srgb, var(--glass-text) 55%, transparent);
+  color: var(--glass-text-secondary);
   font-family: "Cascadia Mono", Consolas, ui-monospace, "Microsoft YaHei UI", "PingFang SC", monospace;
   font-size: 11px;
 }
@@ -201,7 +201,7 @@
   border: 0;
   border-radius: 7px;
   background: transparent;
-  color: color-mix(in srgb, var(--glass-text) 60%, transparent);
+  color: var(--glass-text-secondary);
   cursor: pointer;
 }
 .peach-react button[data-follow-images-only]:is(:hover, [aria-pressed="true"]) { color: var(--glass-text); }
@@ -405,8 +405,8 @@ body:not([data-density="dense"]) .peach-react [data-follow-list]:not([data-follo
  * 排在计数下面。 */
 .peach-react [data-follow-corner] {
   position: absolute;
-  top: 10px;
-  right: 10px;
+  top: var(--pic-badge-inset);
+  right: var(--pic-badge-inset);
   z-index: 7;
   display: flex;
   flex-direction: column;
@@ -421,7 +421,7 @@ body:not([data-density="dense"]) .peach-react [data-follow-list]:not([data-follo
   min-height: 28px;
   padding: 4px 9px;
   border: 0;
-  border-radius: var(--control-radius);
+  border-radius: var(--pic-inner-radius);
   background: rgb(12 8 8 / .72);
   color: #fff;
   font: inherit;
@@ -487,7 +487,6 @@ body:not([data-density="dense"]) .peach-react [data-follow-list]:not([data-follo
   outline: 2px solid var(--tungsten);
   outline-offset: 2px;
 }
-.peach-react [data-follow-byline] a[data-follow-author]:hover { text-decoration: underline; }
 /* 作品卡的首字母用 Bahnschrift，关注卡同遗留层 `.fsourceavatar .favatar.none` 走正文字体。 */
 .peach-react [data-follow-avatar] > span:first-child {
   display: grid;
@@ -528,7 +527,7 @@ body:not([data-density="dense"]) .peach-react [data-follow-list]:not([data-follo
 .peach-react [data-follow-edition="voiced"] { color: var(--keep); background: color-mix(in srgb, var(--keep) 16%, transparent); }
 .peach-react [data-follow-edition="silent"] { color: var(--muted); border-style: dashed; }
 /* 来源与另见共用左上角的玻璃标记。 */
-.peach-react [data-follow-sources] { position: absolute; top: 6px; left: 6px; z-index: 2; display: flex; gap: 4px; max-width: calc(100% - 120px); }
+.peach-react [data-follow-sources] { position: absolute; top: var(--pic-badge-inset); left: var(--pic-badge-inset); z-index: 2; display: flex; gap: 4px; max-width: calc(100% - 120px); }
 .peach-react [data-follow-sources] [data-media-badge] { position: static; flex: none; }
 .peach-react [data-follow-sources] > [data-follow-badges] { flex: 0 1 auto; }
 .peach-react [data-follow-sources] [data-follow-seealso-label] { display: none; }
@@ -544,9 +543,7 @@ body:not([data-density="dense"]) .peach-react [data-follow-list]:not([data-follo
 }
 .peach-react [data-follow-seealso] [data-follow-site-icon] { margin: 0; }
 .peach-react [data-follow-sources] [data-follow-seealso] {
-  min-height: 24px; padding: 4px; border: 0; border-radius: var(--pic-inner-radius, 8px);
-  background: var(--glass-fill); box-shadow: inset 0 1px 0 var(--glass-rim), var(--glass-shadow);
-  backdrop-filter: blur(16px) saturate(145%); color: var(--color-text-secondary); font: var(--board-caption);
+  border: 0;
   pointer-events: auto;
 }
 /* 站点图标和作品卡角标里的媒体库图标同一档（20px），两种卡左上角那一枚等大。 */

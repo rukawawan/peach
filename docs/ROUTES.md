@@ -6,6 +6,10 @@
 
 `GET /api/result-updates` 是每个页面常驻的那一处轻量检查：返回结果版本 `result_versions`、入库通知 `ingest_notices`、有没有任务在排或在跑 `busy`，以及在排在跑的任务 `running_tasks`。`running_tasks` 每个 `task_key` 一项 `{task_key, run_id, status}`，按 `task_key` 排序；有一轮在跑时 `status` 为 `running`、`run_id` 是在跑的最新一轮，只在排队时为 `pending` 与最新排进来的那一轮，没有任务时是空数组。页面有任务时每 5 秒、闲着每 10 秒读一次，读失败按 4、8、16、30 秒退避；其余页面只读这份缓存决定要不要开始读自己的任务进度，闲着时不各自轮询。
 
+顶栏通知中心复用 `GET /api/background-issues` 的待处理事项和 `GET /api/result-updates` 的入库回执。打开下拉后才读取续播和近期结果。`GET /api/player/recent` 返回最近播放的候选、已保存的续播位置，以及馆藏卡片的封面、署名和标签。在线续播返回同一条关注帖子的来源和标签。接口需要登录，响应不缓存。`GET /api/notification-context` 的配置建议和诊断摘要只提供给当前实例的本机管理客户端。
+
+在「想要」和作品详情里，`GET /api/wants/magnets` 与 `GET /api/jav/resources` 接受 `retry_source`。来源必须来自上次的可重试列表，返回合并后的资源和失败状态。JAV 详情的 `part=preview` 只刷新预告，`part=metadata&refresh=1` 只刷新资料。`POST /api/scraping/check-all` 用 `retry_failed: true` 重检上轮未取到的网络与 HTTP 目标，保留其它结果。登录和冷却问题仍走各自的恢复入口。
+
 馆藏处理的 `POST /api/library-processing` 支持按 `job_id` 暂停、继续、取消及归档结束提示；`stopping` 仍占用当前范围，`cancelled` 不自动恢复。`scope=new` 在启动时解析成固定资产集合，不与 `asset_ids` 或失败重试混用。状态只返回新入库数量，不下发内部处理路径。
 
 `GET /api/library-processing/issues` 返回任务号、内容摘要 `revision`、总数、偏移和记录。导出后续页传入首份摘要；同任务追加、恢复或记录替换时拒绝混合读取。旧完整问题数组可分页读取，原始记录缺失或损坏作为失败返回。
@@ -69,7 +73,7 @@ Windows 下已配置为网盘来源的盘符根可直接浏览。系统盘根由
 | `/?browse=folders` | 按原目录浏览；`folder` 指定目录，`folder_recursive=0` 只看当前层 |
 | `/?jav=1` | JAV 馆藏 |
 | `/jav?tab=discover` | JAV 探索；`scope=library` 看馆藏，`scope=external` 看外部发现。`performer`、`studio`、`tag`、`code` 和 `column_filters` 筛选当前推荐结果 |
-| `/ai` | 从左侧导航或全局搜索进入的 AI 助手。可接着上一轮查询调整条件，也可输入作品和处理要求，打开翻译、标签候选、元数据草稿或整理复核。查询条件和模型在输入框两侧，本对话用量可在输入框下展开，关键词可通过 `ask` 带入 |
+| `/ai` | 从左侧导航或全局搜索进入的 AI 助手。从同一个输入框提交馆藏任务和使用问题，助手按请求选择资料检索或馆藏流程。首页的馆藏和使用说明选项只切换示例。返回首页后可继续同一对话。馆藏支持调整上一轮条件、翻译、标签候选、元数据草稿和整理复核。关键词可通过 `ask` 带入 |
 | `/jav?tab=wants` | 想要的作品 |
 | `/follow` | 关注更新；作者、来源、标签和观看状态使用查询参数 |
 | `/wall` | 视频播放墙 |
@@ -77,8 +81,8 @@ Windows 下已配置为网盘来源的盘符根可直接浏览。系统盘根由
 | `/performers` | 艺人名册；动画作者通过 `category=animation` 浏览 |
 | `/studios` | 厂牌、片商名册 |
 | `/creators` | FC2 卖家名册；资料对象属于创作者 |
-| `/agencies` | 事务所名册 |
-| `/series` | 系列总览；与厂牌、事务所共用资料类型切换 |
+| `/agencies` | 事务所名册。可在外观设置中添加独立侧栏入口 |
+| `/series` | 系列总览。可在厂牌、系列、事务所的页签间切换，也可在外观设置中添加独立侧栏入口 |
 | `/tags` | 本地或在线标签；在线标签通过关注页筛选 |
 | `/playlists` | 播放列表 |
 | `/unseen` | 没看过 |
@@ -96,6 +100,8 @@ JAV 在线目录 `/jav?tab=online` 从 DMM 配信目录取作品。`performer` �
 JAV 新作的 `code` 独立匹配番号，`column_filters.taste.range` 按 0–1 的口味分在分页前筛选。发现页也使用这两个键筛选当前推荐结果。
 
 在线目录的 `code` 筛选当前页的番号。`status=released` 或 `status=preOrder` 筛选当前页的已发行或预购作品。`column_filters` 保存当前页的发行日期范围和时长范围。起止日期相同则通过 `date` 查询 DMM 的单日目录。
+
+在线目录的列表使用 `tableLayouts.jav-online` 保存列宽、列顺序和列可见性。艺人、厂牌、标签、发行日期、时长和番号的表头筛选与页面上方的筛选控件共用当前条件。
 
 ## 播放上下文
 

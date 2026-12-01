@@ -13,9 +13,10 @@ import { useQuery } from '@tanstack/react-query';
 import { entityPath, esc, firstGrapheme } from '@peach/legacy/core';
 import { entityFaceImg } from '@peach/card-art';
 
-import { Button } from '@/components/base/buttons/button';
+import { Button, ButtonLink } from '@/components/base/buttons/button';
 import { Chip } from '@/components/base/badges/chip';
 import { StatusLabel } from '../components/status-label';
+import { QueryErrorNote } from '../components/query-error-note';
 
 import { errorMessage } from '../../api';
 import { ErrorExcerpt } from '../activity/error-excerpt';
@@ -52,7 +53,6 @@ const GONE_HINT = t('cleanup:links.goneHint');
 /* 这一组大多是站点拒绝程序访问或一次抖动，换个时间再问一次就通了。 */
 const UNCLEAR_HINT = t('cleanup:links.unclearHint');
 const PRUNE_HINT = t('cleanup:links.pruneHint');
-const DISCONNECTED = t('cleanup:shared.reconnecting');
 
 const count = (value: number | undefined) => Number(value || 0).toLocaleString();
 
@@ -61,9 +61,9 @@ const count = (value: number | undefined) => Number(value || 0).toLocaleString()
 function Stat({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
-      <span className="text-caption-1-regular leading-5 text-text-secondary">{label}</span>
-      <b className="text-title-2-semibold font-bold leading-5 tabular-nums text-text-primary">{value}</b>
-      {note ? <small className="text-caption-1-regular leading-5 text-text-secondary">{note}</small> : null}
+      <span className="text-caption-1-regular text-text-secondary">{label}</span>
+      <b className="text-title-2-medium tabular-nums text-text-primary">{value}</b>
+      {note ? <small className="text-caption-1-regular text-text-secondary">{note}</small> : null}
     </div>
   );
 }
@@ -83,7 +83,8 @@ function LinkTable(
       filter: { values: item => item.entity, option: (name, item) => ({
         leading: item && <ColumnFilterAvatar person={{ ...item.face, id: item.entity_id, name }}
           kind={item.entity_kind} markId={item.entity_kind === 'studio' || item.entity_kind === 'agency' ? item.id : null} /> }) },
-      render: (item) => <a className="flex min-w-24 items-center gap-2 text-text-secondary hover:text-text-primary hover:underline"
+      render: (item) => <a className="flex min-w-24 items-center gap-2 text-text-secondary hover:text-text-primary"
+        data-inline-action={item.entity_id && item.entity_kind ? '' : undefined}
         href={item.entity_id && item.entity_kind ? entityPath(item.entity_kind, item.entity, item.entity_id) : undefined} data-link-identity="">
         <span data-link-avatar="" className={`relative flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-media-placeholder text-caption-1-medium text-text-primary ${LEGACY_AVATAR_IMG}`}
           aria-hidden dangerouslySetInnerHTML={{ __html: `<span>${esc(firstGrapheme(item.entity))}</span>` + entityFaceImg({
@@ -118,7 +119,7 @@ function LinkTable(
       render: (item) => <a href={item.url} target="_blank" rel="noopener noreferrer" title={item.url} data-link-address=""
         className="flex min-w-0 items-center gap-1 text-text-secondary hover:text-text-primary">
         <SiteMark linkId={item.id} />
-        <span data-middle-truncate className="min-w-0 truncate">{item.url}</span>
+        <span data-middle-truncate data-external-link-label="" className="min-w-0 truncate">{item.url}</span>
         <RiExternalLinkLine aria-hidden className="size-(--icon-inline) shrink-0" />
       </a> },
   ];
@@ -200,15 +201,23 @@ export function LinkManager() {
   let progress: ReactNode = null;
   let result: ReactNode = null;
   if (pruned?.status === 'failed') {
-    result = <Note tone="error" title={t('cleanup:links.pruneIncomplete')}>{jobText(pruned, 'error') || t('cleanup:links.checkTaskLog')}</Note>;
+    result = <Note tone="error" title={t('cleanup:links.pruneIncomplete')} action={
+      <ButtonLink href="/tasks" size="small" variant="secondary">
+        <span data-copy-key="shell.routeTitle.tasks">{t('shell:routeTitle.tasks')}</span>
+      </ButtonLink>
+    }>{jobText(pruned, 'error') || t('cleanup:links.checkTaskLog')}</Note>;
   } else if (pruned && !gone.length && !unclear.length) {
     result = <Note tone="success" title={t('cleanup:links.pruneDone')}>{pruneText(pruned)}</Note>;
   } else if (startError) {
     result = <Note tone="error" title={t('cleanup:links.checkFailed')}>{errorMessage(startError)}</Note>;
-  } else if (check.query.isError && state) {
-    result = <Note tone="neutral" title={t('cleanup:shared.taskStatus')}>{DISCONNECTED}</Note>;
+  } else if (check.query.isError) {
+    result = <QueryErrorNote titleKey="cleanup:links.checkStatusFailed" query={check.query} />;
   } else if (state?.status === 'failed') {
-    result = <Note tone="error" title={t('cleanup:links.checkFailed')}>{jobText(state, 'error') || t('cleanup:links.checkFailed')}</Note>;
+    result = <Note tone="error" title={t('cleanup:links.checkFailed')} action={
+      <ButtonLink href="/tasks" size="small" variant="secondary">
+        <span data-copy-key="shell.routeTitle.tasks">{t('shell:routeTitle.tasks')}</span>
+      </ButtonLink>
+    }>{jobText(state, 'error') || t('cleanup:links.checkTaskLog')}</Note>;
   } else if (state && state.status !== 'idle') {
     const reading = checkLine(state);
     progress = <>
@@ -229,7 +238,7 @@ export function LinkManager() {
         <LinkTable title={t('cleanup:links.dead')} items={gone} hint={GONE_HINT} picked={gonePicked} onPick={setGonePicked} confirmed
           footer={done && gone.length ? <>
             <p className="mr-auto min-w-0 text-caption-1-regular text-text-secondary">{PRUNE_HINT}</p>
-            <Button variant="danger" {...busyProps(removing)} onClick={removeAll}>
+            <Button variant="secondary" {...busyProps(removing)} onClick={removeAll}>
               {t('cleanup:links.deleteDeadCount', { count: gone.length })}
             </Button>
           </> : null}
@@ -260,8 +269,9 @@ export function LinkManager() {
         </Button>
       }>
         <FieldsetTitle id="link-manager-title" gap="small">{t('cleanup:tools.links')}</FieldsetTitle>
+        {prune.query.isError ? <QueryErrorNote titleKey="cleanup:links.pruneStatusFailed" query={prune.query} /> : null}
         {stats.isError
-          ? <Note tone="error" title={t('cleanup:links.statsLoadFailed')}>{errorMessage(stats.error)}</Note>
+          ? <QueryErrorNote titleKey="cleanup:links.statsLoadFailed" query={stats} />
           : info
             ? <>
                 <div className="link-stat-grid mt-4 gap-x-8 gap-y-3">

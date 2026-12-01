@@ -73,7 +73,7 @@ const open = (given: IndexProps) =>
 const cells = (host: ParentNode) => [...host.querySelectorAll('[data-index-cell]')];
 /** 名册的筛选框在页头；标签页有筛选浮层，查找在浮层下排。 */
 const search = (host: ParentNode) => host.querySelector<HTMLInputElement>('[data-index-search] input, [data-filter-search] input')!;
-const tab = (host: ParentNode, value: string) => host.querySelector(`[role="tab"][data-tab="${value}"]`);
+const tab = (host: ParentNode, value: string) => host.querySelector(`[data-tab="${value}"]:is(a,[role="tab"])`);
 const alphaTag = (host: ParentNode, k: string) => host.querySelector(`[data-alpha-tag][data-k="${k}"]`);
 
 describe('地址栏上的类型', () => {
@@ -207,8 +207,9 @@ describe('名册', () => {
     serve(() => ({items:[],has_more:false}));
     const given = props();
     const host = await open(given);
-    expect([...host.querySelectorAll('[role="tab"]')].map(item => item.textContent?.trim())).toEqual(['艺人','卖家','在线']);
-    expect(host.querySelectorAll('[role="tablist"]')).toHaveLength(1);
+    expect([...host.querySelectorAll('nav a[data-tab]')].map(item => item.textContent?.trim())).toEqual(['艺人','卖家','在线']);
+    expect(tab(host, 'performers')?.getAttribute('aria-current')).toBe('page');
+    expect(tab(host, 'online')?.getAttribute('href')).toBe('/performers?scope=online');
     await click(tab(host,'creators'));
     await settle();
     expect(host.querySelector('[data-index-title]')?.textContent).toBe('卖家');
@@ -282,7 +283,8 @@ describe('名册', () => {
     const host = await open(props());
     const more = host.querySelector<HTMLButtonElement>('[data-index-more]')!;
     await click(more);
-    expect(more.disabled).toBe(true);
+    expect(more.disabled).toBe(false);
+    expect(more.getAttribute('aria-disabled')).toBe('true');
     expect(more.getAttribute('aria-busy')).toBe('true');
     expect(urls(fetcher)[0]).toContain('offset=1');
     await next.release({ items: [person('乙')], has_more: false });
@@ -395,16 +397,16 @@ describe('过滤框', () => {
 });
 
 describe('标签', () => {
-  it('在线标签浏览页可直接添加屏蔽标签，本地标签不显示该入口', async () => {
+  it('在线标签浏览页可直接添加标签规则，本地标签不显示该入口', async () => {
     seed(indexKey('tags', '', 'all'), [tag('眼镜')]);
     seed(onlineTagsKey('', 'all'), [tag('glasses', 'general')]);
     serve(() => ({ items: [], total: 0, categories: {}, duplicate_groups: [] }));
     const host = await open(props({ kind: 'tags', scope: 'local' }));
     await settle();
-    expect(buttonNamed('添加屏蔽标签', host)).toBeNull();
+    expect(buttonNamed('添加标签规则', host)).toBeNull();
     await click(tab(host, 'online'));
     await settle();
-    expect(buttonNamed('添加屏蔽标签', host)).not.toBeNull();
+    expect(buttonNamed('添加标签规则', host)).not.toBeNull();
     expect(host.querySelector('[data-tag-manager]')).toBeNull();
   });
 
@@ -434,7 +436,7 @@ describe('标签', () => {
     serve(() => ({ items: [tag('痴女')], has_more: false, categories: { role: 1 } }));
     const given = props({ kind: 'tags' });
     const host = await open(given);
-    expect([...host.querySelectorAll('[data-tag-pill]')].map((pill) => pill.textContent)).toEqual(['使用中', '已隐藏']);
+    expect([...host.querySelectorAll('[data-tag-status]')].map((pill) => pill.textContent)).toEqual(['使用中', '已隐藏']);
     await click(host.querySelector('[data-table-column-filter="index-tag-category"]'));
     expect([...document.querySelectorAll('[data-filter-option]')].map(option => option.getAttribute('data-filter-option')))
       .toEqual(['all', 'role', 'scene']);

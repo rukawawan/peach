@@ -1,20 +1,19 @@
 import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { RiCloseLine } from '@remixicon/react';
-import { Heading } from 'react-aria-components';
 import { Button, ButtonLink } from '@/components/base/buttons/button';
 import { Checkbox } from '@/components/base/checkbox/checkbox';
 import { Select, SelectItem } from '@/components/base/select/select';
 import { Input } from '@/components/base/input/input';
 import { Textarea } from '@/components/base/textarea/textarea';
-import { apiGet, apiSend, errorMessage } from '../../api';
+import { apiGet, apiSend, ApiError, errorMessage } from '../../api';
 import { interfaceLanguage, t } from '../../i18n';
 import { seekVideoBy } from '../../player/playback';
 import { aiConnectionLabel, AI_CONNECTIONS_KEY, AI_CONNECTIONS_URL, type AIConnections } from '../settings/ai-library-settings';
 import { aiModelLabel, AI_ASSET_TASKS, preferredAIConnection } from '../settings/use-ai-models';
 import { ErrorText, Help } from '../settings/section';
+import { Note } from '../components/note';
 import { busyProps, useAction } from '../settings/use-action';
-import { ModalFrame } from '../components/modal-frame';
+import { ModalFrame, ModalHeader } from '../components/modal-frame';
 import { spriteGlyph } from '../components/sprite-glyph';
 
 const LANGUAGES = ['zh-TW', 'zh-CN', 'en'] as const;
@@ -55,6 +54,7 @@ export function LibraryAIPanel({ id, code, cover, onSaved, initialTask = 'transl
     queryFn: ({ signal }: { signal: AbortSignal }) => apiGet<AssetAI>(path, signal) };
   const connections = useQuery({ ...connectionQuery, enabled: open });
   const source = useQuery({ ...assetQuery, enabled: open });
+  const setupError = connections.error || source.error;
   const options = connections.data?.providers.filter(row => row.configured) || [];
   const profile = connections.data?.task_profiles?.[task];
   const active = profile?.provider ? options.find(row => row.id === profile.provider) : preferredAIConnection(options);
@@ -65,26 +65,28 @@ export function LibraryAIPanel({ id, code, cover, onSaved, initialTask = 'transl
     setCandidate(result);
     if (result.task === 'translate') setTranslation({ title: result.title || '', summary: result.summary || '' });
   };
-  const requestCandidate = (signal: AbortSignal, requestedTask = task) => apiSend<Candidate>(path, {
-    task: requestedTask, language, prompt_language: interfaceLanguage, ...(requestedTask === 'vision' && {
+  const requestCandidate = (signal: AbortSignal) => apiSend<Candidate>(path, {
+    task, language, prompt_language: interfaceLanguage, ...(task === 'vision' && {
       image: /^(cover|timeline|official)$/.test(image) ? image : Number(image),
     }),
   }, 'POST', signal);
   const openAssistant = () => {
     setOpen(true);
-    const requestedTask = inline ? task : 'translate';
-    if (requestedTask === 'vision' || autoRequested.current || action.busy || (inline && connections.data && !active)) return;
+    if (!inline || task === 'vision' || autoRequested.current || action.busy || (connections.data && !active)) return;
     void action.run('generate', async signal => {
-      const [setup, record] = await Promise.all([client.fetchQuery(connectionQuery), client.fetchQuery(assetQuery)]);
-      const preferred = setup.task_profiles?.[requestedTask]?.provider;
+      const [setupQuery, recordQuery] = await Promise.allSettled([client.fetchQuery(connectionQuery), client.fetchQuery(assetQuery)]);
+      if (setupQuery.status !== 'fulfilled' || recordQuery.status !== 'fulfilled') return null;
+      const setup = setupQuery.value;
+      const record = recordQuery.value;
+      const preferred = setup.task_profiles?.[task]?.provider;
       if (!setup.providers.some(row => row.configured && (!preferred || row.id === preferred))
-        || (requestedTask === 'translate' && record.translations.some(row => row.language === language))) return null;
+        || (task === 'translate' && record.translations.some(row => row.language === language))) return null;
       autoRequested.current = true;
-      return requestCandidate(signal, requestedTask);
+      return requestCandidate(signal);
     }, result => { if (result) showCandidate(result); });
   };
   const generate = () => {
-    if (!active) return;
+    if (!active || setupError) return;
     clear();
     void action.run('generate', requestCandidate, showCandidate);
   };
@@ -103,7 +105,17 @@ export function LibraryAIPanel({ id, code, cover, onSaved, initialTask = 'transl
   const sourceHelp = isOfficial ? 'officialHelp' : 'timelineHelp';
   const sharing = isOfficial ? 'shareOfficial' : isTimeline ? 'shareTimeline' : isVision ? 'shareImage' : 'shareText';
   const alreadySaved = task === 'translate' && source.data?.translations.some(row => row.language === language);
-  const showGenerate = active && (!inline || isVision || Boolean(action.error) || (autoRequested.current && !candidate && !busy && !alreadySaved));
+  const showInlineGenerate = inline && !setupError && active
+    && (isVision || Boolean(action.error) || (autoRequested.current && !candidate && !busy && !alreadySaved));
+  const accessDenied = setupError instanceof ApiError && (setupError.status === 401 || setupError.status === 403);
+  const setupMessage = setupError ? errorMessage(setupError) : '';
+  const canConfigure = connections.data?.settings_editable !== false;
+  const connectionPrompt = canConfigure ? <div className="flex flex-wrap items-center gap-2">
+    <Help role="status">{t('settings:aiLibrary.taskConnectionMissing')}</Help>
+    <ButtonLink variant={inline ? 'primary' : 'secondary'} size="small" href="/settings/ai">{t('catalog:aiLibrary.configure')}</ButtonLink>
+  </div> : <Note tone="info">
+    <span data-copy-key="settings.aiLibrary.editOnHost">{t('settings:aiLibrary.editOnHost')}</span>
+  </Note>;
   const content = <>
     {action.busy === 'generate' && (task === 'translate' || inline) ? <Help role="status">
       {t(task === 'translate' ? 'catalog:aiLibrary.translating' : 'catalog:aiLibrary.generating')}
@@ -111,20 +123,16 @@ export function LibraryAIPanel({ id, code, cover, onSaved, initialTask = 'transl
     {source.data?.translations.filter(row => !inline || (task === 'translate' && row.language === language))
       .map(row => <TranslationResult key={row.language} row={row} />)}
     {connections.isLoading || source.isLoading ? <Help role="status">{t('settings:aiLibrary.loading')}</Help> : null}
-    {connections.error || source.error ? <ErrorText>{errorMessage(connections.error || source.error)}</ErrorText> : null}
-    {connections.data && (inline ? !active && !alreadySaved : !options.length) ? <div className="flex flex-wrap items-center gap-2">
-      {inline ? <Help role="status">{t('settings:aiLibrary.taskConnectionMissing')}</Help> : null}
-      <ButtonLink variant={inline ? 'primary' : 'secondary'} size="small" href="/settings/ai">{t('catalog:aiLibrary.configure')}</ButtonLink>
-    </div> : null}
+    {setupMessage ? <Note tone={accessDenied ? 'warning' : 'error'}>{setupMessage}</Note> : null}
+    {!setupError && connections.data && !active && (!inline || !alreadySaved) ? connectionPrompt : null}
     {source.data && !inline ? <>
       <Select aria-label={t('catalog:aiLibrary.task')} selectedKey={task} isDisabled={busy}
         onSelectionChange={key => { setTask(key as AssetTask); clear(); }}>
         {AI_ASSET_TASKS.map(name => <SelectItem key={name} id={name}>{t('catalog:aiLibrary.' + name)}</SelectItem>)}
       </Select>
-      {taskModel ? <Help>{t('catalog:aiLibrary.modelForTask', {
+      {active && taskModel ? <Help>{t('catalog:aiLibrary.modelForTask', {
         model: aiModelLabel(taskModel), effort: t('settings:aiLibrary.effortOptions.' + taskEffort),
-      })}</Help> : options.length ? <div><Help>{t('settings:aiLibrary.taskConnectionMissing')}</Help>
-        <ButtonLink variant="secondary" size="small" href="/settings/ai">{t('catalog:aiLibrary.configure')}</ButtonLink></div> : null}
+      })}</Help> : null}
     </> : null}
     {source.data ? <>
       {task === 'translate' && !inline ? <Select aria-label={t('catalog:aiLibrary.target')} selectedKey={language} isDisabled={busy}
@@ -155,8 +163,8 @@ export function LibraryAIPanel({ id, code, cover, onSaved, initialTask = 'transl
         <summary>{t('catalog:aiLibrary.originalSummary')}</summary>
         <p className="whitespace-pre-wrap">{source.data.source_summary}</p>
       </details> : null}
-      {action.error ? <ErrorText>{action.error}</ErrorText> : null}
-      {showGenerate ? <div><Button size="small" disabled={busy || Boolean(alreadySaved)} onClick={generate}
+      {action.error && action.error !== setupMessage ? <Note tone="error">{action.error}</Note> : null}
+      {showInlineGenerate ? <div><Button size="small" disabled={busy || Boolean(alreadySaved)} onClick={generate}
         {...busyProps(action.busy === 'generate')}><span data-copy-key="catalog.aiLibrary.generate">
           {t('catalog:aiLibrary.generate')}</span></Button></div> : null}
     </> : null}
@@ -196,18 +204,23 @@ export function LibraryAIPanel({ id, code, cover, onSaved, initialTask = 'transl
   </div>;
   return <>
     <button type="button" aria-haspopup="dialog" aria-expanded={open}
-      aria-label={t('catalog:aiLibrary.title')} title={t('catalog:aiLibrary.openTranslation')} onClick={openAssistant}>
+      aria-label={t('catalog:aiLibrary.title')} title={t('catalog:aiLibrary.title')} onClick={openAssistant}>
       <AssistantIcon />
     </button>
     <ModalFrame isOpen={open} onOpenChange={setOpen} width="form" fitVisualViewport>
-      <header className="sticky top-0 z-1 flex items-center justify-between gap-3 border-b border-separator-border bg-background-full px-5 py-3">
-        <Heading slot="title" className="text-title-2-medium text-text-primary">
-          <span data-copy-key="catalog.aiLibrary.title">{t('catalog:aiLibrary.title')}</span>
-        </Heading>
-        <Button variant="ghost" size="small" iconOnly leadingIcon={RiCloseLine}
-          aria-label={t('catalog:shared.close')} onClick={() => setOpen(false)} />
-      </header>
-      <div className="flex min-w-0 flex-col gap-3 p-5 wrap-anywhere">{content}</div>
+      <ModalHeader title={<span data-copy-key="catalog.aiLibrary.title">{t('catalog:aiLibrary.title')}</span>} onClose={() => setOpen(false)} />
+      <div data-modal-body="footer" data-modal-content="" className="flex min-w-0 flex-col gap-3 overflow-y-auto wrap-anywhere">
+        {content}
+      </div>
+      <footer data-modal-footer="">
+          {alreadySaved ? <Help>{t('catalog:aiLibrary.translationSaved')}</Help> : null}
+          <Button size="small" disabled={!source.data || !active || Boolean(setupError) || busy || Boolean(alreadySaved)}
+            {...busyProps(action.busy === 'generate')} onClick={generate}>
+            <span data-copy-key={task === 'translate' ? 'catalog.aiLibrary.startTranslation' : 'catalog.aiLibrary.generate'}>
+              {t(task === 'translate' ? 'catalog:aiLibrary.startTranslation' : 'catalog:aiLibrary.generate')}
+            </span>
+          </Button>
+      </footer>
     </ModalFrame>
   </>;
 }

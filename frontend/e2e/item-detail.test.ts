@@ -58,27 +58,52 @@ describe('作品详情岛', () => {
     await browser.close();
   });
 
-  it('编辑、AI 助手与删除在桌面和手机使用同一排工具按钮', { timeout: 60_000 }, async () => {
+  it('AI 助手、编辑与删除在桌面和手机按同一顺序排列', { timeout: 60_000 }, async () => {
     for (const viewport of [DESKTOP, MOBILE]) {
       const opened = await openItemPage(browser, `/assets/${ITEM.plain}`, viewport);
       try {
         const geometry = await opened.page.locator('[data-title-tools]').evaluate(node => {
-          const buttons = ['[aria-label="编辑资料"]', '[aria-label="AI 助手"]', '[data-item-delete]']
+          const buttons = ['[aria-label="AI 助手"]', '[aria-label="编辑资料"]', '[data-item-delete]']
             .map(selector => {
               const { x, y, width, height } = node.querySelector(selector)!.getBoundingClientRect();
               return { x, y, width, height };
             });
           return { buttons, gaps: buttons.slice(1).map((button, i) => button.x - buttons[i].x - buttons[i].width) };
         });
-        const [edit, ...neighbors] = geometry.buttons;
+        const [assistant, ...neighbors] = geometry.buttons;
         for (const button of neighbors) {
-          assert.ok(Math.abs(edit.y - button.y) <= 1, JSON.stringify(geometry));
-          assert.equal(edit.width, button.width);
-          assert.equal(edit.height, button.height);
+          assert.ok(Math.abs(assistant.y - button.y) <= 1, JSON.stringify(geometry));
+          assert.equal(assistant.width, button.width);
+          assert.equal(assistant.height, button.height);
         }
         assert.ok(geometry.gaps.every(gap => gap >= 0 && gap <= 12), JSON.stringify(geometry));
       } finally { await opened.close() }
     }
+  });
+
+  it('作品 AI 在点击开始翻译后才提交所选语言', { timeout: 30_000 }, async () => {
+    const opened = await openItemPage(browser, `/assets/${ITEM.plain}`, DESKTOP);
+    const posts: unknown[] = [];
+    try {
+      const { page } = opened;
+      await page.route('**/api/ai-library/connections', route => route.fulfill({ json: {
+        providers: [{ id: 'openai', label: 'OpenAI', model: 'fixture-model', configured: true }],
+      } }));
+      await page.route(`**/api/ai-library/assets/${ITEM.plain}`, route => {
+        const request = route.request();
+        if (request.method() === 'GET') return route.fulfill({ json: { translations: [], official_samples: 0 } });
+        posts.push(request.postDataJSON());
+        return route.fulfill({ json: { task: 'translate', title: 'Fixture translation', token: 'fixture' } });
+      });
+      await page.locator('[data-title-tools]').getByRole('button', { name: 'AI 助手', exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: 'AI 助手', exact: true });
+      await dialog.getByRole('button', { name: '译文语言' }).click();
+      await page.getByRole('option', { name: '英语', exact: true }).click();
+      assert.deepEqual(posts, []);
+      await dialog.getByRole('button', { name: '开始翻译', exact: true }).click();
+      await dialog.getByRole('textbox', { name: '译文标题', exact: true }).waitFor();
+      assert.deepEqual(posts.map(body => (body as { language: string }).language), ['en']);
+    } finally { await opened.close() }
   });
 
   it('推荐加载保持详情高度稳定，理由与悬停圆角适配默认视口', { timeout: 60_000 }, async () => {
@@ -98,6 +123,14 @@ describe('作品详情岛', () => {
       await received;
       const media = page.locator('#stage [data-item-media]');
       const initialHeight = await media.evaluate(node => node.getBoundingClientRect().height);
+      const placeholder = page.locator('#stage .related-skeleton .skeletoncard').first();
+      await placeholder.waitFor();
+      const pendingCard = await placeholder.evaluate(node => ({
+        width: (node as HTMLElement).offsetWidth,
+        height: (node as HTMLElement).offsetHeight,
+        radius: getComputedStyle(node.querySelector('i')!).borderTopLeftRadius,
+        gap: getComputedStyle(node.parentElement!).columnGap,
+      }));
       release();
       const reasons = '#stage [data-item-related] [aria-label^="查看推荐理由"]';
       await page.locator(reasons).first().waitFor();
@@ -111,6 +144,13 @@ describe('作品详情岛', () => {
       const finalHeight = await media.evaluate(node => node.getBoundingClientRect().height);
       assert.ok(Math.abs(initialHeight - finalHeight) <= 1, `${initialHeight} → ${finalHeight}`);
       const card = page.locator('#stage [data-item-related] [data-media-card]').first();
+      const readyCard = await card.evaluate(node => ({
+        width: (node as HTMLElement).offsetWidth,
+        height: (node as HTMLElement).offsetHeight,
+        radius: getComputedStyle(node.querySelector('[data-media-pic]')!).clipPath.match(/round ([^ )]+)/)?.[1],
+        gap: getComputedStyle(node.parentElement!).columnGap,
+      }));
+      assert.deepEqual(pendingCard, readyCard, '推荐骨架与就绪卡片的外框、封面圆角和间距一致');
       await card.hover();
       const shape = await card.evaluate(node => ({
         shadow:getComputedStyle(node).boxShadow,
@@ -476,22 +516,35 @@ describe('作品详情岛', () => {
     }
   });
 
-  it('来源不可读取：说明块代替播放器，刷新状态后显示读取结果', { timeout: 60_000 }, async () => {
-    const opened = await openItemPage(browser, `/assets/${ITEM.offline}`, DESKTOP);
-    try {
-      const page = opened.page;
-      const gate = page.locator('#stage [data-item-gate="offline"]');
-      assert.match(await gate.innerText(), /媒体目录无法访问/);
-      assert.equal(await page.locator('#stage .vjs-tech').count(), 0, '脱盘的条目挂了播放器');
-      await page.locator('#offlineRetry').click();
-      await page.locator('#offlineRetry', { hasText: '仍无法读取 · 刷新' }).waitFor();
-      assert.deepEqual(opened.problems, []);
-    } finally {
-      await opened.close();
-    }
-  });
-
   for (const viewport of [DESKTOP, MOBILE]) {
+    it(`${viewport.name}：目录刷新失败后，原因完整显示在媒体区内`, { timeout: 60_000 }, async () => {
+      const opened = await openItemPage(browser, `/assets/${ITEM.offline}`, viewport);
+      try {
+        const page = opened.page;
+        const gate = page.locator('#stage [data-item-gate="offline"]');
+        assert.match(await gate.innerText(), /媒体目录无法访问/);
+        assert.equal(await page.locator('#stage .vjs-tech').count(), 0, '脱盘的条目挂了播放器');
+        await page.locator('#offlineRetry').click();
+        await page.locator('#offlineRetry', { hasText: '仍无法读取 · 刷新' }).waitFor();
+        assert.deepEqual(opened.problems, []);
+        await page.route(url => url.pathname === '/api/sources', route => route.fulfill({ status: 503, json: { detail: '目录探测暂不可用' } }));
+        await page.locator('#offlineRetry').click();
+        const alert = gate.getByRole('alert').filter({ hasText: '目录探测暂不可用' });
+        await alert.waitFor();
+        const { width, panelWidth, fits } = await alert.evaluate(node => {
+          const note = node.getBoundingClientRect();
+          const panel = node.closest('[data-item-gate]')!.getBoundingClientRect();
+          return { width: note.width, panelWidth: panel.width,
+            fits: note.top >= panel.top && note.bottom <= panel.bottom };
+        });
+        assert.ok(width >= Math.min(240, panelWidth / 2), '错误提示应有足够宽度显示多字一行');
+        assert.ok(fits, '错误提示应完整显示在媒体区内');
+        assert.equal(await page.locator('#stage .vjs-tech').count(), 0, '未确认在线时不打开播放器');
+      } finally {
+        await opened.close();
+      }
+    });
+
     it(`${viewport.mobile ? '手机' : '桌面'}来源状态：权限原因可见，未取得状态不判脱盘`, { timeout: 60_000 }, async () => {
       const opened = await openItemPage(browser, `/assets/${ITEM.offline}`, viewport);
       try {
@@ -518,15 +571,14 @@ describe('作品详情岛', () => {
   }
 
   for (const viewport of [DESKTOP, MOBILE]) {
-  it(`${viewport.name}：出演超过 8 位先收起，点「还有 N 位」全部展开`, { timeout: 60_000 }, async () => {
+  it(`${viewport.name}：出演超过 8 位时从「还有 N 位」打开完整名单`, { timeout: 60_000 }, async () => {
     const opened = await openItemPage(browser, `/assets/${ITEM.cast}`, viewport);
     try {
       const page = opened.page;
       const shown = () => page.locator('#stage [data-item-identity] [data-entity-kind="performer"]:visible').count();
       assert.equal(await shown(), 8);
-      assert.equal((await page.locator('#castMore').innerText()).trim(), `还有 ${NAMES.length - 8} 位`);
-      const button = page.getByRole('button', { name: `还有 ${NAMES.length - 8} 位` });
-      const appearance = await button.evaluate((node) => {
+      const button = page.locator('[data-item-identity]').getByRole('button', { name: new RegExp(`还有 ${NAMES.length - 8} 位`) });
+      const appearance = await button.evaluate(node => {
         const style = getComputedStyle(node);
         return { border: style.borderTopStyle, width: parseFloat(style.borderTopWidth),
           background: style.backgroundColor, icon: !!node.querySelector('svg'), height: node.getBoundingClientRect().height };
@@ -538,7 +590,7 @@ describe('作品详情岛', () => {
       assert.ok(appearance.height >= 32);
       const centers = await button.evaluate((node) => {
         const own = node.getBoundingClientRect();
-        const siblings = [...node.parentElement!.querySelectorAll<HTMLElement>('[data-id-cell]:not([hidden])')]
+        const siblings = [...node.closest('[data-id-row]')!.querySelectorAll<HTMLElement>('[data-id-cell]')]
           .map((cell) => cell.getBoundingClientRect()).filter((cell) => cell.top < own.bottom && cell.bottom > own.top);
         return { margin: getComputedStyle(node).marginTop,
           delta: siblings.map((cell) => own.top + own.height / 2 - cell.top - cell.height / 2) };
@@ -547,8 +599,14 @@ describe('作品详情岛', () => {
       assert.ok(centers.delta.every((delta) => Math.abs(delta) < 1), JSON.stringify(centers));
       await button.focus();
       await page.keyboard.press('Enter');
-      assert.equal(await shown(), NAMES.length);
-      assert.equal(await page.locator('#castMore').count(), 0);
+      const cast = page.getByRole('dialog', { name: '艺人', exact: true }).locator('li');
+      await cast.first().waitFor();
+      assert.equal(await cast.count(), NAMES.length);
+      assert.ok((await cast.last().innerText()).includes(NAMES.at(-1)!));
+      assert.equal(await shown(), 8);
+      await page.keyboard.press('Escape');
+      await cast.first().waitFor({ state: 'hidden' });
+      assert.equal(await button.getAttribute('aria-expanded'), 'false');
       assert.deepEqual(withoutPlayer(opened.problems), []);
     } finally {
       await opened.close();

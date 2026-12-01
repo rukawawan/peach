@@ -20,10 +20,11 @@ import type { JunkQueueProps } from '../junk-queue/junk-queue';
 import type { SearchProps } from '../search/search';
 
 export interface ShellActions {
-  openSettings?(section: string): Promise<unknown>;
+  openSettings?(section: string, anchor?: string): Promise<unknown>;
   closeSettings?(): void;
   /** 打开作品详情（舞台）。 */
   openItem(id: number): void;
+  resumePlayback?(kind: 'item' | 'follow', id: number, seconds: number): void;
   catalogFileAction?(operation: 'like' | 'seen' | 'later', ids: number[], button: HTMLElement): Promise<unknown>;
   /** 打开实体资料页。`kind` 是 `creator`／`performer` 等。 */
   openEntity(kind: string, name: string): void;
@@ -63,6 +64,7 @@ export interface ShellActions {
   savePeopleLayout(patch: { layout: PeopleLayout }): void;
   /** 退出顶栏的选择模式：键归壳。 */
   exitSelectMode(): void;
+  enterSelectMode?(): void;
   clearMediaSelection?(): void;
   /** 本地名册一格的头像（圆框里那段 HTML 与人脸取景），回落链在壳里只有一份。 */
   personAvatar(item: IndexPerson, entityKind: string, big: boolean): PersonAvatar;
@@ -165,13 +167,19 @@ export type SurfaceKind = 'management' | 'index' | 'entity' | 'catalog' | 'follo
 
 /** 管理区那几页每次打开时交给页面的值，由页面元素从地址、偏好与壳的状态算（`pages/managed.tsx`），按页面分。
  *  管理区那几页画进 `#stats`。 */
+export interface WriterAccess {
+  readOnly: boolean;
+  readOnlyMessage: string;
+  writerUrl: string;
+}
+
 export interface ManagedOpenProps extends Record<ConfigurationPath, { section?: string }>,
-  Record<import('../../cleanup-tools').CleanupToolPath, Record<string, never>> {
+  Record<import('../../cleanup-tools').CleanupToolPath, { writeAccess?: WriterAccess }> {
   '/jav': { tab: string; readOnly: boolean };
   '/ai': Record<string, never>;
   '/stats': Record<string, never>;
   '/taste': { onboarding: boolean };
-  '/review': { category: string; queue?: string; readOnly: boolean; readOnlyMessage: string; writerUrl: string };
+  '/review': { category: string; queue?: string } & WriterAccess;
   '/data-cleanup': Record<string, never>;
   '/duplicates': Record<string, never>;
   '/quality-goals': Record<string, never>;
@@ -182,8 +190,7 @@ export interface ManagedOpenProps extends Record<ConfigurationPath, { section?: 
   '/tasks': Record<string, never>;
   '/subscriptions': {
     tab: string; page: number; sort: string; dir: string; pageSize: number; layout: string;
-    readOnly: boolean; readOnlyMessage: string; writerUrl: string;
-  };
+  } & WriterAccess;
 }
 
 export type ManagedPath = keyof ManagedOpenProps;

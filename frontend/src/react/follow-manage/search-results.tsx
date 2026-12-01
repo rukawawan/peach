@@ -31,7 +31,7 @@ const features = tableFeatures({ rowSelectionFeature });
 const column = createColumnHelper<typeof features, SearchResult>();
 const columns = column.columns([
   column.display({ id: 'select',
-    cell: ({ row }) => <Checkbox slot={null}
+    cell: ({ row }) => <Checkbox data-table-selection="" slot={null}
       aria-label={t('follow:shared.selectNamed', {
         name: `${row.original.providerLabel} · ${row.original.selectionName ?? row.original.name}`,
       })}
@@ -52,7 +52,7 @@ const columns = column.columns([
   column.display({ id: 'address', header: () => t('follow:searchResults.address'),
     cell: ({ row: { original: { url } } }) => <LinkButton href={url} target="_blank" rel="noopener noreferrer"
       size="small" trailingIcon={RiExternalLinkLine} title={url} aria-label={url} className="min-w-0 justify-start [&>span]:min-w-0">
-      <span data-middle-truncate="" className="block truncate">{url.replace(/^https?:\/\//, '')}</span>
+      <span data-middle-truncate="" data-external-link-label="" className="block truncate">{url.replace(/^https?:\/\//, '')}</span>
     </LinkButton> }),
 ]);
 
@@ -84,7 +84,7 @@ export function SearchResults({ label, items, onPick }: {
               className={header.id === 'select' ? 'w-12' : header.id === 'provider' ? 'w-36' : header.id === 'address' ? 'w-52' : undefined}>
               {header.id === 'select'
                 ? <TableSelectionHeader table={table} label={t('shell:dataTable.selectAll', { label })} disabled={!hasSelectable} />
-                : <span className="text-body-2-semibold">{flexRender(header.column.columnDef.header, header.getContext())}</span>}
+                : <span className="text-body-2-medium">{flexRender(header.column.columnDef.header, header.getContext())}</span>}
             </TableColumn>
           ))}
         </TableHeader>

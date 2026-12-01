@@ -1,7 +1,7 @@
 /* 管理区页头与底部批量条（`react/manage-header/`、`react/batch-dock/`）在真浏览器里的行为。
  *
  * 页头：标题、面包屑与导航对齐内容左边缘，回收站说明行按正文宽度居中；
- * 窄屏标题收档的那几页，以及面包屑普通左键走路由不整页重载。回收站说明行先占位后落读数、同页重画
+ * 窄屏标题采用同一字阶，面包屑普通左键走路由。回收站说明行先占位后落读数、同页重画
  * 不闪回占位，由 `design-cards.test.ts` 的回收站几何用例量。
  *
  * 批量条：目录、回收站、垃圾文件（待判断与已排除）与关注页各自列出的键和计数。回收站与垃圾文件的
@@ -21,20 +21,20 @@ const MOBILE = VIEWPORTS.find((viewport) => viewport.mobile)!;
 /** 数据管理 hub 进页会顺手查一次站外链接状态，演示库里那一问的结果与本文件无关。 */
 const unrelated = (problems: string[]) => problems.filter((line) => !line.includes('/api/links/check'));
 
-/** `[路径, 标题, 面包屑当前项, 窄屏收档]`。数据管理之下的子页标题让给子页自己的名字。 */
+/** `[路径, 标题, 面包屑当前项]`。数据管理之下的子页标题让给子页自己的名字。 */
 const HEADS = [
-  ['/stats', '统计', '', false],
-  ['/taste', '口味', '', false],
-  ['/review', '人工复核', '人工复核', false],
-  ['/data-cleanup', '数据管理', '', true],
-  ['/junk-files', '垃圾文件', '垃圾文件', false],
-  ['/duplicates', '重复文件', '重复文件', false],
-  ['/quality-goals', '高清版', '高清版', false],
-  ['/sources', '来源和凭证', '来源和凭证', true],
-  ['/trash', '回收站', '回收站', false],
-  ['/subscriptions', '关注管理', '', false],
-  ['/tasks', '任务中心', '', false],
-  ['/settings/library', 'Peach 配置', '', true],
+  ['/stats', '统计', ''],
+  ['/taste', '口味', ''],
+  ['/review', '人工复核', '人工复核'],
+  ['/data-cleanup', '数据管理', ''],
+  ['/junk-files', '垃圾文件', '垃圾文件'],
+  ['/duplicates', '重复文件', '重复文件'],
+  ['/quality-goals', '高清版', '高清版'],
+  ['/sources', '来源和凭证', '来源和凭证'],
+  ['/trash', '回收站', '回收站'],
+  ['/subscriptions', '关注管理', ''],
+  ['/tasks', '任务中心', ''],
+  ['/settings/library', 'Peach 配置', ''],
 ] as const;
 
 const BLOCKS = '[data-manage-header] > :is([data-manage-bar], [data-manage-crumb], [data-manage-title])';
@@ -44,11 +44,12 @@ async function readHead(page: Page) {
   return page.evaluate((blocks) => {
     const title = document.querySelector<HTMLElement>('[data-manage-title]')!;
     const crumb = document.querySelector('[data-manage-crumb] [aria-current="true"]');
+    const { fontSize, fontWeight, lineHeight } = getComputedStyle(title);
     return {
       title: title.textContent,
       crumb: crumb?.textContent ?? '',
-      font: getComputedStyle(title).fontSize,
-      pressed: [...document.querySelectorAll<HTMLElement>('[data-manage][aria-pressed="true"]')].map((node) => node.dataset.manage),
+      typography: [fontSize, fontWeight, lineHeight],
+      current: [...document.querySelectorAll<HTMLElement>('a[data-manage][aria-current="page"]')].map((node) => node.dataset.manage),
       columns: [...document.querySelectorAll(blocks)].map((node) => {
         const rect = node.getBoundingClientRect();
         return [Math.round(rect.left), Math.round(rect.width)];
@@ -102,18 +103,14 @@ describe('管理区页头', () => {
     }
   });
 
-  it('390px 下只有数据管理 hub、来源和凭证与配置的标题收一档', { timeout: 180_000 }, async () => {
+  it('390px 下管理页标题统一使用 Title 1 Medium', { timeout: 180_000 }, async () => {
     const opened = await visit(browser, '/stats', MOBILE);
     try {
-      const fonts: Record<string, string> = {};
-      for (const [path, , , compact] of HEADS) {
+      for (const [path] of HEADS) {
         await opened.page.goto(new URL(path, opened.page.url()).href, { waitUntil: 'load' });
         const head = await readHead(opened.page);
-        fonts[path] = head.font;
-        assert.equal(head.font === '22px', compact, `${path} 窄屏标题是 ${head.font}`);
+        assert.deepEqual(head.typography, ['24px', '500', '34px'], `${path} 的窄屏标题字阶`);
       }
-      assert.equal(new Set(Object.entries(fonts).filter(([path]) => !HEADS.find((row) => row[0] === path)![3]).map(([, font]) => font)).size, 1,
-        `其余管理页的窄屏标题不是同一档：${JSON.stringify(fonts)}`);
     } finally {
       await opened.close();
     }
@@ -133,7 +130,7 @@ describe('管理区页头', () => {
         await page.waitForFunction(() => document.querySelector('[data-manage-title]')?.textContent === '数据管理');
         assert.equal(await page.evaluate(() => (window as unknown as { stayed?: boolean }).stayed), true, '面包屑整页重载了');
         const head = await readHead(page);
-        assert.deepEqual([head.crumb, head.pressed], ['', ['cleanup']]);
+        assert.deepEqual([head.crumb, head.current], ['', ['cleanup']]);
         await settle(page);
         assert.deepEqual(unrelated(opened.problems), []);
       } finally {
@@ -170,6 +167,46 @@ async function stubTrash(page: Page) {
     await route.fulfill({ response, json: payload });
   });
 }
+
+it('从数据管理进入回收站和刷新都显示已挂载网盘，显式来源仍筛选', { timeout: 60_000 }, async () => {
+  const browser = await launch();
+  try {
+    const trash = [
+      { id: 93301, location: 'local', name: 'local-file.txt' },
+      { id: 93302, location: 'mounted', name: 'mounted-file.txt' },
+    ].map(item => ({ ...item, medium: 'other', disposal: 'trash', size: 100 }));
+    const opened = await visit(browser, '/data-cleanup', WIDE, async (page) => {
+      await page.route(url => url.pathname === '/api/items' && url.searchParams.get('state') === 'trash', (route) => {
+        const params = new URL(route.request().url()).searchParams;
+        const sources = params.get('loc');
+        const matching = sources ? trash.filter(item => sources.split(',').includes(item.location)) : trash;
+        return route.fulfill({ json: { total: matching.length, bytes: matching.length * 100,
+          items: matching.slice(0, Number(params.get('limit') || matching.length)) } });
+      });
+    });
+    try {
+      const { page } = opened;
+      const entry = page.locator('[data-cleanup-go="trash"]');
+      await entry.filter({ hasText: /2/ }).waitFor();
+      await entry.click();
+      await page.waitForFunction(() => location.pathname === '/trash');
+      const local = page.locator('#grid [data-id="93301"]').first();
+      const mounted = page.locator('#grid [data-id="93302"]').first();
+      await Promise.all([local.waitFor(), mounted.waitFor()]);
+
+      await page.reload({ waitUntil: 'load' });
+      await Promise.all([local.waitFor(), mounted.waitFor()]);
+
+      await page.goto(new URL('/trash?loc=mounted', page.url()).href, { waitUntil: 'load' });
+      await mounted.waitFor();
+      assert.equal(await local.count(), 0);
+    } finally {
+      await opened.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
 
 /** 垃圾候选挑没有预览的类型：造出来的 id 取不到缩略图。 */
 const junkItem = (id: number) => ({ id, name: `推广-${id}.zip`, junk_kind: 'archive', why: '文件名像推广',

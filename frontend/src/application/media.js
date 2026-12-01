@@ -77,7 +77,7 @@ export function hasReturnSurface(){
     ||!$('#index').hidden||!$('#stats').hidden;
 }
 
-export async function openItem(id,push=true,queue=null,anchor=null,queuePush=false,queueRequest=null,returnPosition=null){
+export async function openItem(id,push=true,queue=null,anchor=null,queuePush=false,queueRequest=null,returnPosition=null,resume=null){
   if(queueRequest?.cancelled)return;
   if(!queueRequest)cancelQueueRequest();
   if(push&&!queue){
@@ -86,7 +86,7 @@ export async function openItem(id,push=true,queue=null,anchor=null,queuePush=fal
     const position=opener instanceof HTMLElement&&opener!==document.body
       ? {left:window.scrollX,top:window.scrollY,anchor:opener}:null;
     writeShell({detailReturnPath:location.pathname+location.search});
-    requestOverlay('/assets/'+(+id),'item',()=>openItem(id,false,null,anchor,false,null,position));
+    requestOverlay('/assets/'+(+id),'item',()=>openItem(id,false,null,anchor,false,null,position,resume));
     return;
   }
   releaseHoverPreviews();
@@ -124,7 +124,7 @@ export async function openItem(id,push=true,queue=null,anchor=null,queuePush=fal
     helpers:mediaState.itemDetailHelpers,actions,
     grid:{helpers:catalogState.gridHelpers,actions:catalogState.gridActions},
     layout:catalogGridLayout(),selectMode,selected:new Set(selected),seekSeconds:preferencesState.appSettings.seekSeconds,
-    resume:push||id==null?null:urlResume(),
+    resume:resume??(push||id==null?null:urlResume()),
   },returnPosition);
   scheduleStickySurfaces();
 }
@@ -192,6 +192,7 @@ mediaState.facets = null;
 mediaState.stageHost = {
   player:{
     settings:()=>preferencesState.appSettings,saveSettings:()=>preferencesState.saveSettings(),
+    subscribeSettings:listener=>preferencesState.settingsStore.subscribe(listener),
     toast:(text,options)=>receiptsState.toast({text},options),
     loadSourceStatus:()=>loadSourceStatus(),offlineReason:key=>preferencesState.offlineReason(key),
   },
@@ -255,7 +256,7 @@ mediaState.itemDetailActions = {
     if(queue)void openQueue(queue.kind,queue.filterId??queue.playlistId??queue.seedId,it.id,false);
     else void openItem(it.id,false);
   },
-  checkSource:async key=>(await loadSourceStatus())[key]!==false,
+  checkSource:async key=>(await loadSourceStatus(true))[key]??null,
   /* 直接进「已保存」这一档。关注页的筛选照地址推导，所以状态要先写进地址，光设全局会被推回未看。 */
   openSavedFollow:()=>{
     followState.followAuthors=new Set();followState.followProviders=new Set();followState.followTags=new Set();followState.followWorks=new Set();followState.followMediaView='videos';

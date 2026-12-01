@@ -286,6 +286,27 @@
         }
       }
     },
+    "v0-64-0": {
+      "headline": "Notifications, smaller desktop updates, and navigation settings",
+      "items": {
+        "notifications": {
+          "body": "Open the notification center in the toolbar for recent updates, playback, recommendations, and items that need attention",
+          "title": "See recommendations and items that need attention"
+        },
+        "smaller-updates": {
+          "body": "The desktop app downloads a smaller signed update when a patch matches your installed version",
+          "title": "Download smaller desktop updates"
+        },
+        "online-tag-controls": {
+          "body": "Hide a tag or block its works independently, and choose whether the rule applies to Following or JAV New Releases",
+          "title": "Control which online tags and works appear"
+        },
+        "toolbar-order": {
+          "body": "Change which toolbar buttons appear and their order in Appearance and Navigation",
+          "title": "Customize the top toolbar"
+        }
+      }
+    },
     "v0-63-0": {
       "headline": "Library AI, file management, in-app feedback, and list search",
       "items": {
@@ -866,8 +887,8 @@
     "skipped": "Skipped ",
     "skipNoSite": "{{count}} with no official site to ask",
     "skipRecentMiss": "{{count}} the site recently reported missing",
-    "skipPaused": "{{count}} while the source cools down",
-    "skipDeferred": "{{count}} left for the next round (network quota used up)",
+    "skipPaused": "{{count}} because the source is temporarily unavailable",
+    "skipDeferred": "{{count}} deferred until the next round after reaching the request limit",
     "remainingNext": "{{count}} left, queued for the next round",
     "remainingLater": "{{count}} left for next time",
     "seedAliases": "Aliases {{count}}",
@@ -886,20 +907,21 @@
     "scheduled": "{{count}} items scheduled",
     "videoUpgraded": "Video metadata upgrade complete",
     "videosUpgraded": "Upgraded metadata for {{count}} videos",
-    "videosDeferred": "{{count}} postponed: directory unreadable or source cooling down",
+    "videosDeferred": "{{count}} postponed because the directory couldn't be read or the source was temporarily unavailable",
     "videosMalformed": "{{count}} failed: unrecognized path",
     "dimensionsMeasured": "Display dimensions re-measured",
     "deferredBy": "Postponed: {{reason}}",
     "deferMountMedia": "The video's directory is unreadable, will retry when the mount is back",
     "deferMountDimensions": "The video's directory is unreadable, will re-measure when the mount is back",
     "deferBilling": "Traffic on the metered source isn't confirmed yet, will re-measure later",
-    "deferCooling": "The metadata source is cooling down, will retry when it's available",
+    "deferCooling": "The metadata source is temporarily unavailable. Processing will resume when it is available",
     "faceModelFetched": "Face model downloaded",
     "matchModelFetched": "Face matching model downloaded",
     "faceModelsReady": "Face models are ready"
   },
   "api": {
     "feedback": {
+      "accessRequired": "Open Feedback on the computer running Peach. To send feedback from this device, set an access password under Network and access on that computer, then open Peach here and enter the password.",
       "issueTemplate": {
         "bugDescription": "What happened",
         "reproduction": "Steps to reproduce",
@@ -929,8 +951,21 @@
       "customTaskConnection": "The service endpoint changed. Save the task connection settings again",
       "invalidPrompt": "Choose a valid prompt scope or shorten the prompt before saving.",
       "credentialTransport": "Submit API keys over HTTPS or through the local loopback address.",
-      "privateAccess": "Saved AI services are unavailable through public access. Open Peach on its host or sign in over a direct LAN connection.",
+      "privateAccess": "Saved AI services are unavailable over public or proxied connections. Open AI Connections on the computer running Peach.",
+      "lanSignIn": "Change AI settings on the computer running Peach. To use AI on this device, set an access password under Network and access on that computer, then open Peach here and enter the password.",
       "searchUnsupported": "No supported filters were found. Add a keyword, performer, year, or tag.",
+      "invalidHelpQuestion": "Enter a help question between 1 and 500 characters.",
+      "invalidHelpImage": "Use one still PNG, JPEG, or WebP image up to 4 MB.",
+      "invalidAttachmentText": "Attach readable UTF-8 text. Up to 64 KB can be sent.",
+      "attachmentTooLarge": "The attachment exceeds the request size limit.",
+      "helpImageModel": "The AI service couldn't process the image. Check that the selected model accepts images, then try again.",
+      "invalidVideoAttachment": "Choose a readable MP4, MOV, MPEG, or WebM video file up to 50 MB.",
+      "videoAttachmentUnsupported": "This connection cannot send original videos. Choose an OpenAI-compatible connection and model that accept video input.",
+      "videoAttachmentRejected": "The selected AI service couldn't process the original video. Check its supported formats and limits or choose another video model.",
+      "videoAttachmentQuestion": "Say what you want the model to analyze in the video.",
+      "onlyOneAttachment": "Attach one file per message.",
+      "helpImageUnclear": "Peach couldn't identify a setting or error in the attachment. Try a clearer screenshot or enter the relevant error text.",
+      "helpUnavailable": "Peach's website search is unavailable. Try again later or open the help guide.",
       "invalid": "Check the AI service, model, and task settings.",
       "unconfigured": "Set up an API key for this AI service first.",
       "endpoint": "Check the API base URL, DNS, and port. Remote endpoints require HTTPS. Loopback addresses also support HTTP.",
@@ -943,6 +978,8 @@
       "invalid_output": "The model returned no usable result. Try again or choose another model.",
       "usageUnavailable": "Could not read AI usage. Refresh to try again.",
       "permission_required": "Allow plan usage on the ChatGPT authorization page.",
+      "oauthAuth": "Peach could not read or update the saved ChatGPT authorization. Check access to the Peach data directory and try again.",
+      "oauthCallbackUnavailable": "Peach could not start the local authorization listener. Try connecting your ChatGPT plan again.",
       "expired": "The connection or candidate expired. Generate it again or reconnect.",
       "unavailable": "This model or plan cannot complete the request.",
       "alreadySaved": "This source text already has a translation in that language.",
@@ -979,7 +1016,7 @@
       "loginFormInvalid": "The sign-in form has too many fields.",
       "loginFormTooLarge": "The sign-in form is too large.",
       "sessionNotSaved": "Couldn't remember this device. Check that the data directory is writable, then try again.",
-      "submitFromSettings": "Submit from the Settings page.",
+      "submitFromSettings": "Peach could not verify where this request came from. Open this Peach instance directly and try the original action again.",
       "tooManyAttempts": "Too many attempts. Try again in a minute.",
       "assetTokenRequired": "?t=<access token> required"
     },
@@ -1009,6 +1046,7 @@
       "deviceGone": "This device is no longer in the list.",
       "dockerUpdateOnly": "One-click updates are only available for the Docker image.",
       "enabledNotBoolean": "enabled must be true or false.",
+      "desktopAlertsUnavailable": "Configure desktop alerts on the computer running the Windows tray or Mac menu bar.",
       "errorLogUnwritable": "Can't write the error log.",
       "fieldNotText": "{{field}} must be text.",
       "fileManaged": "This deployment manages the service through a configuration file.",
@@ -1022,6 +1060,7 @@
       "noLocalCertificate": "This device doesn't provide a local HTTPS certificate.",
       "noUpgradeReview": "No upgrade review record yet.",
       "openDiagnosticsOnHost": "Open system diagnostics on the device running Peach.",
+      "startupCaptureUnavailable": "The local startup diagnostics could not be updated.",
       "openOnHost": "Open Settings on the device running Peach.",
       "passwordNotText": "The password must be text.",
       "passwordRequired": "Enter an access password.",
@@ -1193,7 +1232,7 @@
       "sourceMissing": "Unknown source: (empty)",
       "unknownSource": "Unknown source: {{location}}",
       "confirmRequired": "Organizing needs confirmation",
-      "unverifiedMount": "Renames on the {{location}} mount can't be verified in the cloud, so only a preview is shown and nothing runs",
+      "cloudRollbackRequired": "The previous PikPak batch has an unconfirmed file. Roll back that batch first.",
       "rollbackConfirmRequired": "Rolling back needs confirmation",
       "noBatchToRollBack": "No batch to roll back"
     },
@@ -1460,7 +1499,7 @@
       "backupExists": "A backup already exists in the same directory: {{name}}"
     },
     "javdbPublic": {
-      "budgetExceeded": "The metadata request budget for this run is used up",
+      "budgetExceeded": "This run reached its request count, data usage, or time limit",
       "imageSourcePaused": "The image source is temporarily unavailable. Try again later.",
       "sourcePaused": "The metadata source is temporarily unavailable. Try again later.",
       "notFound": "No metadata found for this code",
@@ -1603,13 +1642,16 @@
     "organizeClouddrive": {
       "pikpakRootInvalid": "The PikPak root must be a declared absolute Windows path",
       "cloudDirectoryInvalid": "The PikPak cloud directory format is invalid",
+      "mountMismatch": "The active CloudDrive mount does not uniquely match the configured cloud path.",
+      "accountMismatch": "CloudDrive could not confirm that this directory belongs to the same WebDAV account.",
+      "folderNotConfirmed": "The new directory could not be confirmed in the CloudDrive parent listing.",
       "cloudPrefixIsRoot": "The PikPak cloud prefix cannot be the CloudDrive top-level root directory",
       "pathOutsideSource": "The path is outside the declared PikPak source",
       "sampleOutsideRoot": "The authentication sample is not under a declared PikPak root",
       "prefixNotUnique": "Set a single CloudDrive path prefix for this PikPak root in push discovery",
       "webdavResponseTooLarge": "The WebDAV response is over the size limit",
       "webdavNoResponse": "No network response from WebDAV",
-      "webdavTreeTooLarge": "The WebDAV directory walk is over the limit or loops",
+      "webdavTreeTooLarge": "Scanning the WebDAV directories reached the limit or encountered a directory loop",
       "webdavTooManyFiles": "The WebDAV directory has too many files",
       "targetParentNotDirectory": "The target parent path is not a directory",
       "webdavMkcolFailed": "WebDAV could not create the parent directory: HTTP {{status}}",
@@ -1635,7 +1677,7 @@
       "webdavSourceNotFound": "WebDAV source not found",
       "webdavTargetExists": "The WebDAV target already exists",
       "cloudParentMissing": "The official parent directory doesn't list the required directory",
-      "moveUnconfirmed": "Couldn't confirm the move. Kept the intent receipt and stopped; nothing is repeated or written to the database"
+      "moveUnconfirmed": "Couldn't confirm whether the files moved. Peach stopped and saved a record of the attempt, without moving the files again or updating the library"
     },
     "downloads": {
       "infohashInvalid": "The infohash in the magnet link is not 40 hex characters or 32 base32 characters",
@@ -1694,6 +1736,8 @@
       "holdGone": "This group of followed creators is no longer waiting for confirmation; refresh and check again"
     },
     "onlineTagManagement": {
+      "blockScopeInvalid": "Select a valid scope for blocking content",
+      "hiddenInvalid": "Invalid tag visibility setting",
       "nameInvalid": "Tag names must be 1 to 80 characters with no commas or control characters",
       "nameTaken": "\"{{name}}\" already belongs to the tag \"{{tag}}\"; use Merge tags instead",
       "selectionInvalid": "Select valid online tags, up to 2000 at a time",
@@ -1784,6 +1828,7 @@
     },
     "peachProxy": {
       "modeRequired": "Choose a connection mode for the Peach proxy",
+      "websiteModeRequired": "Choose a connection mode for Peach website search",
       "addressInvalid": "Enter an HTTP or SOCKS proxy address with a port",
       "conflict": "The source proxy settings differ; choose the Peach proxy in Settings first",
       "requestFailed": "External request failed ({{kind}})"
@@ -1801,6 +1846,9 @@
       "accelerationModeRequired": "Choose automatic or software-only mode",
       "choiceRequired": "Choose a media processing mode",
       "qualityRequired": "Quality limit only accepts {{choices}}"
+    },
+    "backgroundWork": {
+      "invalidPrecompute": "Background computation must be on or off."
     },
     "retentionSettings": {
       "choiceInvalid": "{{key}} only accepts {{choices}}.",
@@ -1863,6 +1911,7 @@
       "tooManyIndexers": "You can configure at most {{max}} indexers",
       "indexerNotObject": "Each indexer setting must be an object",
       "invalidIndexerKey": "Indexer ID is empty or duplicated",
+      "invalidRetrySource": "This search source is no longer available",
       "invalidIndexerName": "Indexer name must be 1 to 80 characters",
       "invalidApiKey": "API key is not valid",
       "invalidSizeRange": "Size range must be between 0 and 1 TiB, and the minimum can't exceed the maximum",
@@ -1893,9 +1942,9 @@
       "requestBudgetSpent": "This run's fetch request limit is used up. Run it again to continue; existing images are kept",
       "timeBudgetSpent": "This run's fetch time limit is used up. Run it again to continue; existing images are kept",
       "downloadBudgetSpent": "This run's download limit is used up. Run it again to continue; existing images are kept",
-      "coolingDown": "The source is cooling down. Try again later; existing images are kept",
+      "coolingDown": "Peach has temporarily paused requests to the source. Try again later. Existing images are kept",
       "challengeTimedOut": "Verification timed out. Existing images are kept. Retry after the source recovers. For manual verification, select Keep window and switch to the scraping browser on the computer running Peach",
-      "rateLimited": "The source is rate limiting requests; the cooldown has been recorded. Existing images are kept",
+      "rateLimited": "The source is limiting requests. Try again later. Existing images are kept",
       "coolingDownNamed": "{{label}} is paused. Try again in about {{minutes}} min",
       "rateLimitedNamed": "{{label}} is rate limiting. Try again in about {{minutes}} min",
       "refusedNamed": "{{label}} refused requests from the current exit, most likely too many requests or a blocked exit. Paused for about {{minutes}} min; you can also give it another exit in the proxy",
@@ -1904,10 +1953,10 @@
       "browserModeInvalid": "The collection browser mode must be one of {{choices}}"
     },
     "downloadPostprocess": {
-      "noLandingPath": "The download task has no landing path",
-      "noVideoInLanding": "No recognizable video in the landing directory",
+      "noLandingPath": "The download service did not provide a location for the files",
+      "noVideoInLanding": "No recognizable video in the download directory",
       "mainBoundToOtherCode": "The full video is already linked to another code: {{code}}",
-      "configMismatchProbe": "The current collection doesn't match the storage settings, so downloaded media can't be probed",
+      "configMismatchProbe": "The current collection doesn't match the storage settings, so Peach can't read information about the downloaded files",
       "configMismatchCollect": "The current collection doesn't match the storage settings, so metadata for the download can't be fetched",
       "collectFailed": "Fetching metadata failed",
       "organizeIncomplete": "Organizing files didn't finish: {{reasons}}",
@@ -2200,6 +2249,17 @@
       "tooSmall": "The image is too small, at least 200 × 200",
       "nothingToRestore": "This video doesn't use a cover you set, so there's nothing to restore"
     },
+    "catalogMembership": {
+      "profileDetailsInvalid": "Check the profile values and enter complete HTTP or HTTPS links.",
+      "profileChanged": "This profile changed. Refresh it and open the editor again.",
+      "profileNameUnavailable": "Choose an existing name or add an alias first. Another profile may already use that name.",
+      "aliasesInvalid": "Enter up to 20 aliases, with no more than 200 characters in each.",
+      "descriptionInvalid": "Enter a description of at most 2,000 characters.",
+      "aliasTaken": "“{{alias}}” is the name of another profile of this type. Choose another alias.",
+      "selectionInvalid": "Select valid profiles and library videos. Choose one studio or series at a time.",
+      "videoMissing": "Some videos are no longer in the library. Select the videos again.",
+      "planChanged": "The library or assignments changed. Review the assignment again."
+    },
     "itemEdit": {
       "assetMissing": "This video is no longer in the library",
       "malformed": "The submitted edit is malformed",
@@ -2371,8 +2431,8 @@
       "previewsNeedWriter": "Generating preview images requires a write connection to the shared collection.",
       "nfoCodeConflict": "The file name and NFO code conflict. Review it.",
       "notInLibrary": "The selected videos don't belong to the current library.",
-      "deadlineRetryLater": "External metadata wasn't found within the time limit. You can try again later",
-      "deadline": "External metadata wasn't found within the time limit",
+      "deadlineRetryLater": "The request for external metadata timed out. Try again later",
+      "deadline": "The request for external metadata timed out",
       "noAmaneSites": "This code's source chain has no sites queried through the amane bridge",
       "amaneBridgeFailed": "amane bridge: {{error}}",
       "amaneSitesSaidNo": "None of the sites queried through the amane bridge have this code",
@@ -2416,7 +2476,7 @@
       "someCoverSourcesUnfetched": "A cover is in place; these image sources did not answer: {{problems}}"
     },
     "followStream": {
-      "coolingDown": "{{provider}} is cooling down after rate limiting. Try again in {{seconds}} seconds.",
+      "coolingDown": "{{provider}} is limiting requests. Try again in {{seconds}} seconds.",
       "recentMiss": "The source media wasn't found just now. Try again later.",
       "noSuchMedia": "This media index doesn't exist.",
       "badMediaEntry": "The media entry has an unexpected format.",
@@ -2585,7 +2645,7 @@
       "emptyGenre": "The genre to add is empty."
     },
     "mediaProbe": {
-      "strmIsoNotProbed": "STRM and ISO files aren't probed."
+      "strmIsoNotProbed": "Peach skips reading video information from STRM and ISO files."
     },
     "platform": {
       "windowsDirectoryUnavailable": "Couldn't get the Windows system directory."
@@ -2835,12 +2895,12 @@
       "placeholder": "The source returned a \"coming soon\" placeholder image",
       "officialPlaceholderOnly": "The official cover URLs only return a \"coming soon\" placeholder: unreleased videos don't have official images yet, and older ones have most likely been taken down",
       "mibNotJav": "JAV cover sources don't apply to Korean MIB codes",
-      "noCandidates": "No source has a candidate",
+      "noCandidates": "No usable cover was found",
       "hostsUnreachable": "Can't connect to any official image host",
-      "deadline": "The time limit for this step is used up",
+      "deadline": "The request to the source timed out. Try again later",
       "dmmFailed": "DMM: {{error}}",
-      "coolingDown": "The cover source is cooling down. Try again later; existing images are kept",
-      "catalogUnfinished": "The official catalog lookup didn't finish, so no cover candidates were found yet",
+      "coolingDown": "Peach has temporarily paused requests to the cover source. Try again later. Existing images are kept",
+      "catalogUnfinished": "The official catalog lookup didn't finish, so Peach couldn't confirm whether a usable cover is available",
       "allAnimated": "All official candidates are animated images",
       "downloadsFailed": "Every usable candidate failed to download in full",
       "sizeChanged": "Size changed: log says {{expectedWidth}}x{{expectedHeight}}, now {{width}}x{{height}}",
@@ -2900,7 +2960,7 @@
       "loginRequired": "javdb requires sign-in",
       "identityAmbiguous": "javdb has several videos with this code. Check the source identity: {{identities}}",
       "detailCodeMismatch": "The code on the javdb detail page doesn't match the search result",
-      "budgetExceeded": "javdb metadata wasn't found within this run's limit"
+      "budgetExceeded": "The JavDB metadata lookup reached its limit"
     },
     "onepondo": {
       "unrecognizedCode": "This code isn't in {{label}} format",
@@ -2952,7 +3012,7 @@
       "selfCheckUnfinished": "The amane runtime self-check didn't finish. Try again on the Sources page"
     },
     "performerAliasFollowup": {
-      "coolingDown": "The source is cooling down",
+      "coolingDown": "Requests to the source are temporarily paused",
       "requestsUsedUp": "This item's request limit is used up",
       "networkFailed": "Network request failed: {{type}}",
       "rateLimited": "The source is rate limiting requests (429)",
@@ -3181,15 +3241,15 @@
       "resolveProgressLines": "Searching follow sources: source {{current}}/{{total}} · {{provider}} (line {{line}}/{{lines}})"
     },
     "webJavDiscovery": {
-      "byteBudget": "Data usage budget for this round is used up",
+      "byteBudget": "This run reached its data usage limit",
       "cancelled": "Metadata read canceled",
       "cancelling": "Canceling the metadata read",
       "complete": "Video metadata read",
       "reading": "Reading video metadata",
-      "requestBudget": "Request budget for this round is used up",
+      "requestBudget": "This run reached its request count limit",
       "sourceCooldown": "The source is temporarily unavailable; reading stopped",
       "stopped": "Stopped reading video metadata",
-      "timeBudget": "Time budget for this round is used up",
+      "timeBudget": "This run reached its time limit",
       "unfetched": "Video metadata not found"
     },
     "webLinks": {
@@ -3336,9 +3396,9 @@
       "stillOnDisk": "The file is still on disk"
     },
     "webFeeds": {
-      "cooling": "The source is cooling down; not fetched this round",
-      "deferredRest": "The other {{count}} feeds will be fetched after the cooldown",
-      "sourceCooling": "{{source}} is cooling down; not fetched this round"
+      "cooling": "Requests to the source are temporarily paused. It was skipped this time",
+      "deferredRest": "The other {{count}} feeds will be checked once requests resume",
+      "sourceCooling": "Requests to {{source}} are temporarily paused. It was skipped this time"
     },
     "webFollow": {
       "nameContainsEvidence": "One normalized name contains the other; confirm manually",
@@ -3426,7 +3486,7 @@
       "action": {
         "verifyToken": "checking the API token",
         "findTarget": "finding the target directory",
-        "refreshLanding": "refreshing the landing directory",
+        "refreshLanding": "refreshing the download directory",
         "readQuota": "checking the cloud download quota",
         "listOffline": "listing cloud download tasks",
         "createFolder": "creating the directory",
@@ -3533,6 +3593,18 @@
       "accepted": "Uninstalling. Peach will quit. You can close this page when it's done."
     },
     "backgroundIssues": {
+      "mediaCapacity": {
+        "title": "Media repairs paused for storage capacity",
+        "link": "Open repair settings"
+      },
+      "mediaMounts": {
+        "title": "Media mounts need attention",
+        "link": "Open system diagnostics"
+      },
+      "sourceAuth": {
+        "title": "Sign-in expired or required · {{source}}",
+        "link": "Open source settings"
+      },
       "pushDiscovery": {
         "title": "Couldn't add newly found files automatically",
         "link": "Open push settings"
@@ -3559,7 +3631,7 @@
       },
       "librarySharing": {
         "title": "Library sharing upload failed",
-        "link": "Open data upload settings"
+        "link": "Open optional telemetry settings"
       },
       "automaticUpdates": {
         "title": "Automatic update ran into an error",
@@ -4339,7 +4411,7 @@
         "serverError": "The source's service is failing",
         "parseError": "Couldn't parse the metadata",
         "notFound": "The last lookup found nothing",
-        "cooling": "The source is cooling down",
+        "cooling": "Requests to the source are temporarily paused",
         "failed": "No metadata from the source",
         "parsed": "Metadata parsed",
         "parsedBefore": "Parsed before; recent parsing needs another check",
@@ -4489,7 +4561,7 @@
         "session": "Sign-in session",
         "cdn": "Image CDN"
       },
-      "cooldown": "The source is cooling down. Try again later.",
+      "cooldown": "Requests to the source are temporarily paused. Try again later.",
       "proxy": "The proxy connection failed. Check the Peach proxy.",
       "timeout": "The connection to the source timed out. Try again later or check the connection method.",
       "cdnUnreachable": "Can't connect. {{hint}}",
@@ -4512,7 +4584,7 @@
         "ok": "Reachable",
         "auth": "Sign-in or verification",
         "http": "HTTP error",
-        "cooldown": "Cooling down",
+        "cooldown": "Temporarily paused",
         "network": "Network failure",
         "skipped": "Not checked"
       }
@@ -4528,7 +4600,7 @@
       }
     },
     "followCheck": {
-      "coolingDown": "{{provider}} is cooling down after rate limiting. Retrying in {{seconds}} s; skipped this time"
+      "coolingDown": "{{provider}} was skipped this time because it is limiting requests. Try again in {{seconds}} seconds."
     },
     "followEvidence": {
       "runLabel": "Delete old snapshots",
@@ -4809,12 +4881,18 @@
     }
   },
   "tray": {
+    "desktopAlerts": {
+      "startup": "Peach ran into a startup problem. Check startup diagnostics.",
+      "service": "The Peach service is still unavailable. Check system diagnostics.",
+      "database": "Peach cannot read the library database. Check system diagnostics.",
+      "mounts": "A library directory is still unavailable. Check your mounts.",
+      "capacity": "Storage limits paused some background processing. Check your storage settings."
+    },
     "listSeparator": ", ",
     "clauseSeparator": "; ",
     "menu": {
       "tooltip": "Peach",
       "open": "Open Peach",
-      "openInBrowser": "Open in browser instead of a window",
       "reopenSetup": "Reopen setup",
       "configure": "Settings",
       "status": "Status: {{status}}",
@@ -5080,6 +5158,62 @@
     },
     "userscriptBridge": {
       "title": "Peach userscript connection"
+    }
+  },
+  "helpGuide": {
+    "library": {
+      "excerpt": "Add a directory that the device running Peach can read under Settings → Library and Import. With Docker, use the path inside the container. Then open Manage → Library tools → Scan and Collect. Use Sync New Files for new media."
+    },
+    "settings": {
+      "excerpt": "Open Settings from Manage or from Preferences. Find media directories under Library and Import, source connections and sign-in under Feeds, and the listening port and proxy under Network and Access. On desktop, make these changes on the computer running Peach."
+    },
+    "playback": {
+      "excerpt": "Check that the device running Peach can still read the video file. To transcode, review the method and quality limit under Settings → Library and Import → Video Playback. If hardware transcoding fails, try software transcoding."
+    },
+    "assistant": {
+      "excerpt": "Verify and save a service in AI Connections, then select a model in AI Assistant. Text questions can search public help directly. Select a model that accepts images to send screenshots."
+    },
+    "scraping": {
+      "excerpt": "Find the file in All Content, then check its identified catalog number and the issue list under Scan and Collect. Use More Sync Options to fill in missing metadata or covers separately from preview images. If a source reports a timeout, access denial, or rate limit, check its connection and sign-in before retrying unfinished items."
+    },
+    "proxy": {
+      "excerpt": "Under Settings → Network and Access → Peach Proxy, choose the system proxy, a direct connection, or a custom proxy. Check access from the device running Peach. A source can override the proxy with a direct connection. Check its connection and sign-in under Feeds. If the source rate-limits requests, let it cool down before retrying unfinished items."
+    },
+    "install": {
+      "excerpt": "Create an .env file alongside compose.yaml and set PEACH_MEDIA_ROOT to your host media directory. For LAN access, set PEACH_BIND to the host LAN IP. Run docker compose up -d and open the host address on port 8900. Keep the persistent /data volume and mount videos separately at /media."
+    },
+    "install_overview": {
+      "excerpt": "- **Windows**: Choose the x64 installer or portable ZIP from Releases.\n- **macOS**: Choose the Apple Silicon or Intel DMG for your Mac.\n- **NAS and VPS**: Use Docker Compose."
+    },
+    "install_windows": {
+      "excerpt": "Download the Windows x64 installer or portable ZIP from Releases and verify its SHA-256. If you use the ZIP, extract the entire directory before running Peach.exe. In first-run setup, add your media directories and scan them if needed."
+    },
+    "install_macos": {
+      "excerpt": "Download the Apple Silicon or Intel DMG for your Mac and verify its SHA-256. Open the image and drag Peach into Applications. Open Peach and follow first-run setup to choose your data and media directories."
+    },
+    "mobile": {
+      "excerpt": "Enable LAN access in Peach. Connect your phone, tablet, or computer to the same network, open the address shown in Settings, and set an access password if appropriate for your setup. If the .local address does not resolve, try the displayed IP address and port."
+    },
+    "storage": {
+      "excerpt": "Check Configuration → Storage for the actual data directory. Keep that directory when upgrading and use Peach's migration action when moving it. In Docker, preserve the persistent /data volume. The media mount at /media is separate. For a move to a new device, keep the full data directory, including the database."
+    },
+    "cloud": {
+      "excerpt": "Mount the cloud drive as a directory that Peach can read, for example with CloudDrive2, then add it under Storage. Peach can also connect to SMB shares. In Docker, use the path inside the container and check the host requirements for CloudDrive2 mount propagation."
+    },
+    "troubleshoot": {
+      "excerpt": "- **Installation or startup fails.** Check that the package matches your OS and architecture and save the full error. With the Windows portable ZIP, extract the entire Peach directory before running `Peach.exe`. If a Docker container fails to start, check its startup logs.\n- **A video won't play.** Confirm that the device running Peach can read the original file, then compare with a video that plays. If transcoding is needed, check FFmpeg and the transcoding method under Library and Import → Video Playback. Try software transcoding if hardware transcoding fails."
+    },
+    "feedback": {
+      "excerpt": "Use Feedback in the bottom-right corner to report a problem. Include the Peach version, deployment method, steps to reproduce, and the full error. Export a diagnostic report if more detail is needed. Redact tokens, cookies, databases, and signed private links before sharing publicly."
+    },
+    "app_home": {
+      "excerpt": "If first-run setup is blank, reopen Peach on the computer running it and try setup again. Save any error message and note how you installed Peach. If you opened setup from a different device, complete it on the computer running Peach first."
+    },
+    "library_home": {
+      "excerpt": "If the sidebar is visible but the works area is empty, switch to All Media Libraries and clear filters. If works are still missing, check the media directories and import results under Manage → Library tools → Scan and Collect. If the sidebar is also missing, refresh once and save a screenshot or error if it persists."
+    },
+    "site_home": {
+      "excerpt": "If peach.video is blank, refresh once and open the same URL in a private window. If only the official website is unavailable, use the Peach GitHub repository for downloads and documentation. Save the URL and any browser error if it persists."
     }
   }
 }

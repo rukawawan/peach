@@ -16,6 +16,7 @@ import { ArtSlot } from '../components/art-slot';
 import { useLibraryTints } from '../components/library-tint';
 import { catalogListSkeletonCellHtml } from '../../catalog-content-skeleton';
 import { editionNames, identityParts } from '../components/media-card';
+import { ListCredits } from '../components/list-credits';
 import { useEntityNames } from '../use-entity-names';
 import { SourceMark } from '../settings/section';
 import { DataTableFrame } from '../components/data-table-frame';
@@ -23,7 +24,7 @@ import { DataTableFooter, DataTableSort } from '../components/table-controls';
 import { RetryNote } from '../components/grid-reveal';
 import { LibraryCompletionPrompt, meteredPreviewIds, missingPreviewIds } from '../library-processing/library-completion';
 import { completionRowRemembered, rememberCompletionRow } from '../library-processing/completion-row';
-import { catalogListScope, catalogParams } from './catalog-grid';
+import { catalogListScope, catalogParams, mergeCatalogColumns } from './catalog-grid';
 import type { CatalogListPosition } from './catalog-list-position';
 import type { Dispatch, SetStateAction } from 'react';
 import type { CatalogGridProps, MediaItem, MediaPage } from './types';
@@ -76,7 +77,9 @@ export function CatalogListPage(props: CatalogGridProps & {
       const options = { limit: pagination.pageSize, sort: sort?.id, dir: sort ? sort.desc ? 'desc' : 'asc' : undefined, filters };
       if (props.mode === 'entity') return props.fetchPage?.(offset, signal, options) || { items: [], total: 0 };
       const query = new URLSearchParams(params);
-      for (const [key, value] of Object.entries(filters)) query.set(key, value);
+      for (const [key, value] of Object.entries(filters)) {
+        query.set(key, key === 'column_filters' ? mergeCatalogColumns(query.get(key) || undefined, value) : value);
+      }
       query.set('offset', String(offset));
       query.set('limit', String(options.limit));
       query.delete('count');
@@ -118,7 +121,7 @@ export function CatalogListPage(props: CatalogGridProps & {
     /* 列的先后照 `catalogColumns`，与骨架、「显示列」里的顺序同一份。 */
     return helper.columns([
       helper.display({ id: 'select', header: ({ table }) => <TableSelectionHeader table={table} label={t('catalog:catalogList.selectAllOnPage')} disabled={result.isPlaceholderData} />,
-      cell: ({ row }) => <Checkbox slot={null} aria-label={t('catalog:catalogList.selectRow', { name: props.helpers.displayName(row.original, row.original.name || '') })}
+      cell: ({ row }) => <Checkbox data-table-selection="" slot={null} aria-label={t('catalog:catalogList.selectRow', { name: props.helpers.displayName(row.original, row.original.name || '') })}
         isDisabled={result.isPlaceholderData}
         isSelected={row.getIsSelected()} onChange={on => row.toggleSelected(on)} /> }),
       helper.accessor(item => item.name || '', { id: 'name', header: t('catalog:shared.video'), enableSorting: true,
@@ -345,7 +348,7 @@ export function ListLibrary({ item }: { item: { library_id?: unknown } }) {
  *  打开「未归属」；选择模式下不跳。 */
 function ListPeople({ item, props }: { item: MediaItem; props: CatalogGridProps }) {
   useEntityNames();
-  const { avatar, who } = identityParts(item);
+  const { avatar, who, cast } = identityParts(item, props.actions.openEntity);
   const openOwner = (event: MouseEvent<HTMLElement>) => {
     if (props.selectMode) return;
     const target = event.target as HTMLElement;
@@ -353,5 +356,5 @@ function ListPeople({ item, props }: { item: MediaItem; props: CatalogGridProps 
     if (entity) { props.actions.openEntity(entity.dataset.entityKind || '', entity.dataset.entityName || ''); return }
     if (target.closest('[data-open-unowned]')) props.actions.openUnowned();
   };
-  return <div data-list-people="" onClick={openOwner}>{avatar}{who}</div>;
+  return <ListCredits avatar={avatar} cast={cast} onClick={openOwner}>{who}</ListCredits>;
 }

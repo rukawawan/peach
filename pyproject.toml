@@ -28,7 +28,7 @@ classifiers = [
 dependencies = [
   "ebmlite==3.4.1",
   "itsdangerous==2.2.0",
-  "filelock==4.3.1",
+  "filelock==4.3.2",
   "tldextract==5.4.0",
   "APScheduler==3.11.3",
   "beautifulsoup4==4.15.0",
@@ -53,12 +53,12 @@ dependencies = [
   "qrcode==8.2",
   "pydantic==2.14.4",
   "resvg-py==0.5.0",
-  "sentry-sdk==3.0.1",
+  "sentry-sdk==3.0.2",
   "socksio==1.0.0",
   "starlette==1.10.0",
   "torznab==0.2.1",
   "tzlocal==5.4.5",
-  "uvicorn==0.54.0",
+  "uvicorn==0.55.0",
   "watchdog==7.1.1",
   "zeroconf==0.154.0",
   "smbprotocol==1.17.0",
@@ -78,7 +78,7 @@ peach-tray = "peach.error_reporting:tray_main"
 [project.optional-dependencies]
 # 开发工具复用运行依赖 psutil 查询工作树进程。
 dev = [
-    "filelock==4.3.1",
+    "filelock==4.3.2",
     "httpx2==2.16.2",
     "ruff==0.17.6",
     "seiso==0.4.0",

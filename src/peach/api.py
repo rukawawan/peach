@@ -24,6 +24,7 @@
 import asyncio
 import logging
 import sqlite3
+import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
@@ -333,14 +334,12 @@ def _restore_task_center(contract) -> None:
         LOGGER.info("task center requeued %s followup(s)", len(requeued))
 
 
-#: 开机在后台先算一遍的聚合：口味、复核、垃圾复核、关注的全部条目与筛选项各要几秒到
-#: 十几秒，都按账本版本号缓存（`WebContract.cached_until_changed`），算好一次就一直用到
-#: 账本或文件真的变了。排在前面的是每页都碰到的几份：形状名单、作品分组快照（目录、
-#: 索引、筛选项都建在它上面）、统计与搜索推荐池，重启后第一个打开页面的人不再等它们一起冷算。
+#: 首页与导航共用的聚合在休息时先准备，常用页面首次打开即可使用。
 WARM_AGGREGATES = (("/api/entity/shapes", {}), ("/api/items", {"limit": "60"}), ("/api/stats", {}),
-                   ("/api/search/recommendations", {}),
-                   ("/api/taste", {"window": "all"}), ("/api/review", {}), ("/api/ads", {}),
-                   ("/api/follow", {}))
+                   ("/api/search/recommendations", {}))
+#: 独立页面的聚合平时按需加载。资源充足时可在本机启用它们的后台预计算。
+OPTIONAL_AGGREGATES = (("/api/taste", {"window": "all"}), ("/api/review", {}),
+                       ("/api/ads", {}), ("/api/follow", {}))
 #: 关停时最多等在算的那份预热这么久（秒）：比存储卷探测的期限长一点，正常都等得到它放下连接；
 #: 等不到就不再等，免得一份卡住的预热让服务停不下来。
 WARMUP_STOP_SECONDS = 15.0
@@ -443,7 +442,9 @@ async def _warm_ledger_aggregates(ledger_ready: bool, contract, stopping: asynci
     """走和真实请求同一条分派，缓存键一致，页面第一次打开就是现成的。"""
     if not ledger_ready:
         return
-    for path, args in WARM_AGGREGATES:
+    from . import background_work
+    optional = await asyncio.to_thread(background_work.enabled, contract.follow_state_root)
+    for path, args in WARM_AGGREGATES + (OPTIONAL_AGGREGATES if optional else ()):
         if stopping.is_set():
             return
         try:
@@ -460,6 +461,47 @@ async def _stop_warmup(warmup: asyncio.Task) -> None:
     except TimeoutError:
         LOGGER.warning("Aggregate warmup still running after %ss at shutdown; not waiting for it",
                        WARMUP_STOP_SECONDS)
+
+
+async def _activate_startup_ledger(activation, configured: bool) -> bool:
+    from . import startup_diagnostics
+
+    with startup_diagnostics.stage("activate_ledger") as outcome:
+        ready = await activation.start()
+        if configured and not ready:
+            outcome("unavailable")
+    return ready
+
+
+async def _record_startup_mounts(monitor: MountReachability) -> None:
+    from . import startup_diagnostics
+
+    # 后台探测有结果后再留记录，网页启动无需等待挂载。
+    deadline = time.monotonic() + monitor.timeout + monitor.retry_delay + 1
+    while True:
+        counts = monitor.status_counts()
+        if not counts.get("checking") or time.monotonic() >= deadline:
+            await asyncio.to_thread(startup_diagnostics.mount_results, counts)
+            return
+        await asyncio.sleep(0.25)
+
+
+def _start_mount_monitor(monitor: MountReachability) -> asyncio.Task | None:
+    from . import startup_diagnostics
+
+    with startup_diagnostics.stage("mount_monitor"):
+        monitor.start()
+    return asyncio.create_task(_record_startup_mounts(monitor)) if startup_diagnostics.active() else None
+
+
+async def _stop_startup_mount_report(report: asyncio.Task | None) -> None:
+    if report is None:
+        return
+    report.cancel()
+    try:
+        await report
+    except asyncio.CancelledError:
+        pass
 
 
 def _server_error_headers(request: Request, error: Exception, status_code=500):
@@ -601,6 +643,7 @@ def _health_payload(request, settings, resolver, browser_transport, *, details: 
     migration = app.state.ledger_migration
     mounts = app.state.mount_reachability.summary()
     corrupted = app.state.database.corrupted
+    repairs = getattr(app.state, "upgrade_repairs", None)
     components = health_components(settings, mounts, migrating=migration.running, known_corruption=corrupted)
     return {"ok": True, "service": "peach-api", "version": __version__,
             "checks": components if details else {
@@ -625,6 +668,7 @@ def _health_payload(request, settings, resolver, browser_transport, *, details: 
             # 采集用的浏览器窗口正等着人点验证的站，供排查时看一眼；窗口本身就是提醒，不另弹通知（ADR-0065）。
             **({
                 "media_mounts": mounts,
+                "media_capacity_paused": bool(repairs and repairs.media_paused()),
                 "mdns_service": mdns.name if mdns is not None else None,
                 "mdns_service_host": mdns.hostname if mdns is not None else None,
                 "mdns_address": mdns.address if mdns is not None else None,
@@ -709,6 +753,7 @@ def create_app(
     repository = LedgerRepository(database)
     from .mount_reachability import source_roots
     mount_reachability = MountReachability(source_roots())
+    contract.mount_reachability = mount_reachability
     from .network_reachability import NetworkReachability
     from .web_library_processing import retry_after_network_recovery
     network_reachability = NetworkReachability(
@@ -822,7 +867,7 @@ def create_app(
     contract.task_runs.enabled = (
         (sync is None or not sync.read_only) and contract.task_runs.available())
     from .library_sharing import Service as LibrarySharing
-    from . import settings_file
+    from . import product_usage, settings_file
     sharing = LibrarySharing(settings_file.active(), contract)
     from .seed_sharing import Service as SeedSharing
     seed_sharing = SeedSharing(settings_file.active(), contract)
@@ -855,6 +900,8 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
+        from . import startup_diagnostics
+
         # asyncio 异常处理器由 `listening.serve` 装在 uvicorn 的事件循环上：它要拿着 uvicorn
         # 的 Server，才能在监听被标准库关掉后重新监听。
         # 握手要等 cloudflared 连上边缘，断网时会等满 `wait_timeout`；放在后台，本机访问
@@ -864,9 +911,10 @@ def create_app(
                     follow_backfill, _app.state.cover_repair)
         activation = _LedgerActivation(_app, settings, contract, services, automatic_updates, sharing)
         _app.state.ledger_activation = activation
-        ledger_ready = await activation.start()
+        ledger_ready = await _activate_startup_ledger(activation, settings.configured)
+        mount_report = None
         if settings.configured:
-            mount_reachability.start()
+            mount_report = _start_mount_monitor(mount_reachability)
             # javdb 的节拍和独立采集脚本共用数据根里的同一个文件，两边同时跑也不超过它的速率上限。
             from .library_processing import share_source_limits
             share_source_limits(settings.follow_state_root)
@@ -875,13 +923,20 @@ def create_app(
         aggregate_warmup = asyncio.create_task(_warm_ledger_aggregates(ledger_ready, contract, aggregate_stop))
         if mdns is not None:
             try:
-                await asyncio.to_thread(mdns.start)
+                with startup_diagnostics.stage("mdns"):
+                    await asyncio.to_thread(mdns.start)
             except Exception:
                 mdns.status = "unavailable"
                 logging.getLogger(__name__).exception("mDNS publication failed")
+        resource_sampling = asyncio.create_task(_app.state.runtime_diagnostics.run())
+        usage_reporting = asyncio.create_task(product_usage.run(settings_file.active()))
         try:
             yield
         finally:
+            resource_sampling.cancel()
+            usage_reporting.cancel()
+            await asyncio.gather(usage_reporting, return_exceptions=True)
+            await _stop_startup_mount_report(mount_report)
             # 外部播放器的最后一段观看要赶在账本收尾前落下。
             await asyncio.to_thread(_app.state.playback_trackers.stop)
             await activation.stop()
@@ -932,6 +987,8 @@ def create_app(
     app.state.settings = settings
     app.state.database = database
     app.state.ledger_migration = LedgerMigration()
+    from .runtime_diagnostics import MediaDeliveryTimings, RuntimeDiagnostics
+    app.state.runtime_diagnostics = RuntimeDiagnostics()
     app.state.web_contract = contract
     app.state.library_sharing = sharing
     app.state.seed_sharing = seed_sharing
@@ -1054,6 +1111,7 @@ def create_app(
     app.add_middleware(LedgerMigrationGate)
     app.add_middleware(FirstSetupSourceMiddleware)
     app.add_middleware(ResponseHeadersMiddleware)
+    app.add_middleware(MediaDeliveryTimings, diagnostics=app.state.runtime_diagnostics)
 
     # JSON 契约、页面脚本与样式是仅有的几类大文本响应，压下去省的字节最多：
     # `/api/items`、主界面 bundle 与样式都通过内容类型选择压缩。

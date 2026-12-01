@@ -127,6 +127,69 @@ describe('设计决定：数据管理、索引页与资料页头', () => {
     ['/data-cleanup/batch-delete', 'batch-delete'],
   ] as const;
   for (const viewport of [DESKTOP, MOBILE]) {
+    it(`资源同步的错误整行对齐，说明和检查按钮不移位（${viewport.name}）`, { timeout: 60_000 }, async () => {
+      let unavailable = false;
+      const opened = await visit(browser, '/data-cleanup/resource-sync', viewport, async page => {
+        await page.route('**/api/sources', route => route.fulfill({ json: { sources: [{
+          location: 'local', online: true, roots: ['D:\\Media'], label: '本地',
+        }] } }));
+        await page.route('**/api/resource-sync/apply', route => route.fulfill({ json: { status: 'idle' } }));
+        await page.route('**/api/resource-sync/scan', route => unavailable
+          ? route.fulfill({ status: 503, json: { detail: '目录扫描进度暂不可读' } })
+          : route.fulfill({ json: { status: 'idle' } }));
+      });
+      try {
+        const page = opened.page;
+        const panel = page.locator('#resource-sync');
+        const scan = panel.locator('[data-resource-scan]');
+        await page.waitForFunction(() => document.querySelector<HTMLButtonElement>('#resource-sync [data-resource-scan]')?.disabled === false);
+        await settle(page);
+        const geometry = () => panel.evaluate(node => {
+          const box = (element: Element) => {
+            const { left, right, top, bottom } = element.getBoundingClientRect();
+            return { left, right, top, bottom };
+          };
+          const card = node.querySelector('[aria-labelledby="resource-sync-title"]')!;
+          const cardBox = box(card);
+          const relativeToCard = (element: Element) => {
+            const { left, right, top, bottom } = box(element);
+            return [left - cardBox.left, right - cardBox.left, top - cardBox.top, bottom - cardBox.top].map(Math.round);
+          };
+          const alert = node.querySelector('[role="alert"]');
+          return {
+            card: cardBox,
+            title: relativeToCard(card.querySelector('h3')!),
+            description: relativeToCard(card.querySelector('p')!),
+            scan: relativeToCard(card.querySelector('[data-resource-scan]')!),
+            alert: alert && box(alert),
+            noteContent: alert && relativeToCard(alert.querySelector('[data-note-layout]')!),
+            retry: alert && relativeToCard(alert.querySelector('button')!),
+          };
+        });
+        const ready = await geometry();
+        unavailable = true;
+        await page.reload({ waitUntil: 'load' });
+        const alert = panel.getByRole('alert').filter({ hasText: '目录扫描进度暂不可读' });
+        await alert.waitFor();
+        await settle(page);
+        const failed = await geometry();
+        assert.deepEqual(failed.title, ready.title);
+        assert.deepEqual(failed.description, ready.description);
+        assert.deepEqual(failed.scan, ready.scan);
+        assert.ok(await scan.isDisabled());
+        assert.ok(failed.alert);
+        assert.ok(Math.abs(failed.alert.left - failed.card.left) < 1);
+        assert.ok(Math.abs(failed.alert.right - failed.card.right) < 1);
+        assert.ok(failed.alert.top - failed.card.bottom >= 12, '错误提示应在卡片下留出间距');
+        assert.equal(failed.noteContent?.[0], failed.title[0], '提示文字与卡片标题左对齐');
+        if (!viewport.mobile) assert.equal(failed.retry?.[1], failed.scan[1], '桌面操作按钮右对齐');
+        unavailable = false;
+        await alert.getByRole('button', { name: '重试', exact: true }).click();
+        await alert.waitFor({ state: 'detached' });
+        await page.waitForFunction(() => document.querySelector<HTMLButtonElement>('#resource-sync [data-resource-scan]')?.disabled === false);
+      } finally { await opened.close() }
+    });
+
     it(`维护工具二级页的骨架画在正文那一列里，首张卡与接管后同位同宽（${viewport.name}）`, { timeout: 90_000 }, async () => {
       const opened = await visit(browser, cleanupTools[0][0], viewport);
       try {
@@ -160,7 +223,7 @@ describe('设计决定：数据管理、索引页与资料页头', () => {
     });
   }
 
-  it('工具页标题采用 medium，链接读数使用既定字号与行高', { timeout: 60_000 }, async () => {
+  it('工具页标题和链接读数采用 Medium，说明采用 Caption 1 Regular', { timeout: 60_000 }, async () => {
     const opened = await visit(browser, '/data-cleanup/links', DESKTOP);
     try {
       const page = opened.page;
@@ -181,9 +244,9 @@ describe('设计决定：数据管理、索引页与资料页头', () => {
           const styles = await page.locator('#link-manager .link-stat-grid').evaluate(node => {
             const label = getComputedStyle(node.querySelector('span')!);
             const figure = getComputedStyle(node.querySelector('b')!);
-            return [label.fontSize, label.lineHeight, figure.fontSize, figure.fontWeight, figure.lineHeight];
+            return [label.fontSize, label.fontWeight, label.lineHeight, figure.fontSize, figure.fontWeight, figure.lineHeight];
           });
-          assert.deepEqual(styles, ['12px', '20px', '20px', '700', '20px']);
+          assert.deepEqual(styles, ['12px', '400', '16px', '20px', '500', '26px']);
         }
       }
       assert.deepEqual(opened.problems, []);
@@ -214,7 +277,7 @@ describe('设计决定：数据管理、索引页与资料页头', () => {
     }
   });
 
-  it('索引页名册格用遗留卡面那一套：格底 --ground、头像框占位底 --media-placeholder、首字与读数 --muted 配 Bahnschrift，悬停掺 6% 主文字色；页头过滤框与版式切换同为 36px 高，切换两枚共 66px 宽', { timeout: 60_000 }, async () => {
+  it('索引页名册格保留卡面配色，过滤框与三档版式切换等高', { timeout: 60_000 }, async () => {
     const opened = await openIndexPage(browser, '/performers');
     try {
       const page = opened.page;
@@ -258,10 +321,11 @@ describe('设计决定：数据管理、索引页与资料页头', () => {
         const input = document.querySelector('#index [data-index-search] input')!;
         const shell = input.closest('[data-rac]:not(input)')!;
         const toggle = document.querySelector('#index [data-index-layout]')!;
+        const options = toggle.querySelectorAll('input[type="radio"]');
         return { search: getComputedStyle(shell).height, toggle: getComputedStyle(toggle).height,
-          width: getComputedStyle(toggle).width };
+          width: getComputedStyle(toggle).width, options: options.length };
       });
-      assert.deepEqual(head, { search: '36px', toggle: '36px', width: '66px' });
+      assert.deepEqual(head, { search: '36px', toggle: '36px', width: '96px', options: 3 });
       // 人脸放大把 img 撑得比框还宽再负偏移；Preflight 的 `max-width:100%` 会把它压回框宽。
       const photo = page.locator('#index [data-person-ring] img').first();
       await photo.waitFor({ state: 'attached', timeout: 5_000 });
@@ -274,24 +338,28 @@ describe('设计决定：数据管理、索引页与资料页头', () => {
     }
   });
 
-  it('索引页分区使用中性填充选中态，方向键能切换', { timeout: 60_000 }, async () => {
+  it('索引导航用无下划线的链接，中性填充标记当前页面', { timeout: 60_000 }, async () => {
     const opened = await openIndexPage(browser, '/studios');
     try {
       const page = opened.page;
-      const selected = page.locator('#index [role="tab"][aria-selected="true"]');
+      const selected = page.locator('#index a[data-tab][aria-current="page"]');
       const look = await selected.evaluate((element) => {
         const style = getComputedStyle(element);
         const thumb = element.closest('[data-pill-nav]')!.querySelector('[data-pill-thumb]')!;
         return { background: style.backgroundColor, selectedSurface: getComputedStyle(thumb).backgroundColor,
-          border: style.borderBottomWidth, weight: style.fontWeight };
+          border: style.borderBottomWidth, weight: style.fontWeight, decoration: style.textDecorationLine };
       });
       assert.equal(look.background, 'rgba(0, 0, 0, 0)');
       assert.notEqual(look.selectedSurface, 'rgba(0, 0, 0, 0)');
       assert.equal(look.border, '0px');
       assert.equal(look.weight, '400');
-      await selected.focus();
-      await page.keyboard.press('ArrowRight');
-      await page.locator('#index [role="tab"][aria-selected="true"][data-tab="series"]').waitFor({ timeout: 5_000 });
+      assert.equal(look.decoration, 'none');
+      const series = page.locator('#index a[data-tab="series"]');
+      assert.equal(await series.getAttribute('href'), '/series');
+      await series.hover();
+      assert.equal(await series.evaluate(element => getComputedStyle(element).textDecorationLine), 'none');
+      await series.press('Enter');
+      await page.locator('#index a[data-tab="series"][aria-current="page"]').waitFor({ timeout: 5_000 });
       assert.deepEqual(opened.problems, []);
     } finally {
       await opened.close();
@@ -442,7 +510,7 @@ describe('设计决定：数据管理、索引页与资料页头', () => {
     } finally { await opened.close(); }
   });
 
-  it('输入框失败态只把框线换成 danger 色：填充照静止态，原因用说明文字的灰', { timeout: 60_000 }, async () => {
+  it('输入框失败态保留原填充，边框和原因使用错误色', { timeout: 60_000 }, async () => {
     const opened = await openPlaylistsPage(browser);
     const { page } = opened;
     try {
@@ -463,11 +531,11 @@ describe('设计决定：数据管理、索引页与资料页头', () => {
         return {
           fill: group.backgroundColor, outline: group.outlineColor, width: group.outlineWidth,
           reason: getComputedStyle(root.querySelector(':scope > [slot="errorMessage"]')!).color,
-          danger: probe('--color-border-error-default'), secondary: probe('--color-text-secondary'),
+          danger: probe('--color-border-error-default'), errorText: probe('--color-text-error-primary'),
         };
       });
       assert.deepEqual([looks.fill, looks.outline, looks.width, looks.reason],
-        [resting, looks.danger, '1px', looks.secondary]);
+        [resting, looks.danger, '1px', looks.errorText]);
     } finally { await opened.close(); }
   });
 
@@ -532,7 +600,7 @@ describe('设计决定：数据管理、索引页与资料页头', () => {
             id: `tag-${at}`, k: `tag-${at}`, n: 123456 + at, aliases: [], hidden: false,
           })) } });
         });
-        await page.getByRole('button', { name: '添加屏蔽标签', exact: true }).click();
+        await page.getByRole('button', { name: '添加标签规则', exact: true }).click();
         const input = page.getByRole('combobox', { name: '标签名称' });
         const idle = await input.boundingBox();
         assert.ok(idle);
@@ -649,8 +717,8 @@ describe('设计决定：数据管理、索引页与资料页头', () => {
       const dot = page.locator('#index [data-alpha-tag][data-tag-cat="r34-artist"] [data-tag-dot]');
       await dot.waitFor({ timeout: 5_000 });
       assert.equal(await dot.evaluate((element) => getComputedStyle(element).backgroundColor), 'rgb(227, 108, 108)');
-      // 在线词表进了多选也有自己的浮条（隐藏、屏蔽内容），页底同样按它的实际高度留白。
-      await dock.getByRole('button', { name: '屏蔽内容', exact: true }).waitFor({ timeout: 5_000 });
+      // 在线词表浮条复用标签规则入口，页底按浮条的实际高度留白。
+      await dock.getByRole('button', { name: '设置标签规则', exact: true }).waitFor({ timeout: 5_000 });
       assert.equal(await dock.count(), 1, '在线词表只摆它自己那一条多选坞');
       const online = await dock.evaluate((element) => ({
         padding: parseFloat(getComputedStyle(document.querySelector('#index .peach-react')!).paddingBottom),
@@ -1379,26 +1447,19 @@ describe('设计决定：数据管理、索引页与资料页头', () => {
     });
   }
 
-  // 名字右边那枚按钮往左开的话，260px 的菜单越过名字压在头像上（用户报过）。
   for (const viewport of [DESKTOP, MOBILE]) {
-    it(`名字与别名菜单从按钮左缘往右开，不盖住页头头像（${viewport.name}）`, { timeout: 60_000 }, async () => {
+    it(`资料编辑窗口在视口内显示且没有横向滚动（${viewport.name}）`, { timeout: 60_000 }, async () => {
       const opened = await openProfiledPerformer(browser, viewport);
       try {
         const page = opened.page;
-        await page.locator('[data-namepick-toggle]').click();
-        await page.locator('[data-namepick-menu]').waitFor({ state: 'visible', timeout: 5_000 });
-        const box = await page.evaluate(() => {
-          const rect = (selector: string) => {
-            const b = document.querySelector(selector)!.getBoundingClientRect();
-            return { left: b.left, right: b.right, top: b.top, bottom: b.bottom };
-          };
-          return { menu: rect('[data-namepick-menu]'), portrait: rect('[data-entity-portrait]'), toggle: rect('[data-namepick-toggle]') };
+        await page.locator('[data-profile-edit-open]').click();
+        const editor = page.locator('[data-profile-editor]');
+        const box = await editor.evaluate(element => {
+          const box = element.getBoundingClientRect();
+          return { left: box.left, right: box.right, overflow: element.scrollWidth - element.clientWidth };
         });
-        const overlaps = box.menu.left < box.portrait.right && box.menu.right > box.portrait.left
-          && box.menu.top < box.portrait.bottom && box.menu.bottom > box.portrait.top;
-        assert.equal(overlaps, false, `名字菜单盖住了头像：${JSON.stringify(box)}`);
-        assert.ok(box.menu.left >= 0 && box.menu.right <= viewport.width, '名字菜单越出了视口');
-        if (!viewport.mobile) assert.ok(Math.abs(box.menu.left - box.toggle.left) < 1, '宽屏下菜单没有对齐按钮左缘');
+        assert.ok(box.left >= 0 && box.right <= viewport.width);
+        assert.ok(box.overflow <= 1);
         assert.deepEqual(opened.problems, []);
       } finally {
         await opened.close();

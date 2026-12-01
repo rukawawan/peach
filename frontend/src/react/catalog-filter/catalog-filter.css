@@ -34,7 +34,8 @@
   scrollbar-width: none;
 }
 .peach-react [data-catalog-tier]::-webkit-scrollbar { display: none; }
-.peach-react [data-catalog-tier]:last-child { padding-bottom: 4px; }
+/* 横滚渐隐与滚动条挂在同一父级，留白按最后一排行内容计算。 */
+.peach-react [data-catalog-tier]:not(:has(~ [data-catalog-tier])) { padding-bottom: 4px; }
 
 /* 往右翻的时候这几排从侧栏底下穿过去，不在侧栏那条边上被切平：侧栏是一块玻璃，底下有东西在走
  * 才看得出它是透的。左边界仍停在原处，让出去多少宽度就原样加回内边距。窄屏那一档的抽屉是盖上来的，
@@ -181,7 +182,7 @@
   height: var(--control-h-compact);
   padding: 0 10px;
   border-radius: 8px;
-  color: color-mix(in srgb, var(--glass-text) 60%, transparent);
+  color: var(--glass-text-secondary);
   font-size: 13px;
   line-height: 20px;
   text-decoration: none;
@@ -278,6 +279,8 @@
   border-radius: var(--tag-radius);
   background: var(--hover);
 }
+.peach-react [data-catalog-placeholder="tag"] > span:nth-child(3n+1) { width: 90px; }
+.peach-react [data-catalog-placeholder="tag"] > span:nth-child(3n+2) { width: 64px; }
 
 /* 挂上之前壳铺的骨架（`data-loading`）用同一组占位，面上再走一道微光：它说的是「马上就来」，
  * 空馆藏那一份是静止的。 */

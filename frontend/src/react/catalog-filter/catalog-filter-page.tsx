@@ -9,9 +9,11 @@
  * 详情浮窗打开期间壳不推任何东西，关掉回来还是同一批节点（`buildBars` 那段注释讲了为什么）。 */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
+import { errorMessage } from '../../api';
 import { entityDisplayName } from '../../core/entity-names';
 import { useEntityNames } from '../use-entity-names';
 import { AsyncText } from '../components/async-text';
+import { Note } from '../components/note';
 import { Button } from '@/components/base/buttons/button';
 
 import { FilterGlassRows, FilterActionButton, FilterSearch, FilterTagStrip, FilterToolbarControls, useFilterScope } from '../components/filter-glass';
@@ -19,8 +21,7 @@ import { ColumnFilterAvatar, ColumnFilterStudioAvatar } from '../components/colu
 import { FilterDropdown } from '../components/filter-dropdown';
 import { LibraryShortcuts } from '../library-shortcuts/shortcut-controls';
 import { FolderBrowseToggle } from '../catalog-folders/catalog-folders-page';
-import { useCatalogView } from '../catalog-grid/catalog-view';
-import { CatalogViewToggle } from '../catalog-grid/catalog-view-toggle';
+import { CatalogDisplayControls } from '../catalog-grid/catalog-view-toggle';
 import { catalogListScope } from '../catalog-grid/catalog-grid';
 import { useCatalogListPosition } from '../catalog-grid/catalog-list-position';
 import { CatalogColumnFilter, CatalogColumnRangeFilter } from '../catalog-grid/catalog-column-filter';
@@ -75,6 +76,8 @@ function Glass(props: CatalogFilterProps) {
   }, [helpers]);
 
   const loading = !props.tiers;
+  const facetPending = loading && props.tiersPending;
+  const facetError = loading ? props.tiersError : undefined;
   useLayoutEffect(() => {
     // 首次加载按两行占位；已有内容刷新时沿用已测量的排布，不拿骨架宽度重新合行。
     if (loading || props.trash) { setSingleRow(false); return }
@@ -104,24 +107,27 @@ function Glass(props: CatalogFilterProps) {
       top={props.trash ? null : (
         <div ref={scroll} data-catalog-scroll="">
           {scope.choices(t('catalog:catalogFilter.views'), props.views.map(({ k, ...view }) => ({ ...view, key: k })), actions.setView)}
-          <FilterTagStrip choices={tags} onSelect={actions.toggleTag} />
+          <FilterTagStrip choices={tags} onSelect={actions.toggleTag} pending={props.tiersPending} />
         </div>
       )}
       bottom={props.trash ? <TrashHead {...props} /> : <Head {...props} filters={
           <>
             <FilterDropdown id="home-performers" orderKey="performer" label={t('catalog:shared.performers')} active={!!selectedPerformer}
+              pending={facetPending} error={facetError} withAvatar
               choices={(props.tiers?.performers || []).map(person => ({
                 id: person.name, label: entityDisplayName('performer', person.name, person.id), selected: person.name === selectedPerformer,
                 searchTerms: [person.name], leading: <ColumnFilterAvatar person={person} />,
               }))} onSelect={name => actions.chooseFacet('performer', name)}
               onClear={selectedPerformer ? () => actions.clearFilter('performer') : undefined} />
             <FilterDropdown id="home-studios" orderKey="studio" label={t('catalog:shared.label')} active={!!selectedStudio}
+              pending={facetPending} error={facetError} withAvatar
               choices={(props.tiers?.studios || []).map(studio => ({
                 id: studio.name, label: studio.name, selected: studio.name === selectedStudio,
                 leading: <ColumnFilterStudioAvatar studio={studio} />,
               }))} onSelect={name => actions.chooseFacet('studio', name)}
               onClear={selectedStudio ? () => actions.clearFilter('studio') : undefined} />
             <FilterDropdown id="home-tags" orderKey="tags" label={t('catalog:shared.tags')}
+              pending={facetPending} error={facetError}
               choices={tags} onSelect={actions.toggleTag}
               onClear={tags.some(tag => tag.selected) ? () => actions.toggleTag('') : undefined} />
           </>
@@ -141,9 +147,10 @@ function Tiers(props: CatalogFilterProps) {
   const studios = useRef<HTMLDivElement>(null);
   const more = useCallback((kind: TierKind) => () => actions.moreTops(kind), [actions]);
   /* 占位那几排没有下一页可要。 */
-  const shownPerformers = usePaged(performers, tiers.performers, tiers.key, ROW_FIRST,
+  const performerPage = usePaged(performers, tiers.performers, tiers.key, ROW_FIRST,
     empty ? undefined : more('performers'));
-  const shownStudios = usePaged(studios, tiers.studios, tiers.key, ROW_FIRST, empty ? undefined : more('studios'));
+  const studioPage = usePaged(studios, tiers.studios, tiers.key, ROW_FIRST, empty ? undefined : more('studios'));
+  const tierError = performerPage.error || studioPage.error;
   /* 取回之前照本机上次的结构画占位，壳骨架同一份记录。 */
   const shape = useMemo(() => loading ? rememberedTiers() : null, [loading]);
   const hasPerformers = shape ? shape.performers : props.empty || tiers.performers.length > 0;
@@ -160,7 +167,7 @@ function Tiers(props: CatalogFilterProps) {
       aria-busy={(loading && props.tiersPending && !props.offscreen) || undefined}>
       {hasPerformers ? (
         <div ref={performers} data-catalog-tier="performers">
-          {empty ? <Placeholders kind="performer" /> : (shownPerformers as TierPerformer[]).map((person) => (
+          {empty ? <Placeholders kind="performer" /> : (performerPage.items as TierPerformer[]).map((person) => (
             <CatalogPerformerTile key={person.name} name={entityDisplayName('performer', person.name)} entityName={person.name}
               ringHtml={person.ringHtml} busy={props.tiersPending} onClick={() => actions.openEntity('performer', person.name)} />
           ))}
@@ -168,12 +175,17 @@ function Tiers(props: CatalogFilterProps) {
       ) : null}
       {hasStudios ? (
         <div ref={studios} data-catalog-tier="studios">
-          {empty ? <Placeholders kind="studio" /> : (shownStudios as TierStudio[]).map((studio) => (
+          {empty ? <Placeholders kind="studio" /> : (studioPage.items as TierStudio[]).map((studio) => (
             <CatalogStudioTile key={studio.name} name={studio.name} entityName={studio.name} logo={studio.logo}
               fallback={studio.fallback} busy={props.tiersPending} onClick={() => actions.openEntity('studio', studio.name)} />
           ))}
         </div>
       ) : null}
+      {tierError ? <Note tone="error" title={<span data-copy-key="catalog.entityFilter.moreFailed">{t('catalog:entityFilter.moreFailed')}</span>}
+        action={<Button variant="secondary" size="small" onClick={() => {
+          if (performerPage.error) performerPage.retry();
+          if (studioPage.error) studioPage.retry();
+        }}>{t('catalog:shared.retryNow')}</Button>}>{tierError}</Note> : null}
     </div>
   );
 }
@@ -194,7 +206,6 @@ function Placeholders({ kind }: { kind: 'performer' | 'studio' }) {
 
 /** 下排：读数、换一批、版式与排序。回收站的下排是 `TrashHead`。 */
 function Head({ count, refreshing, layout, sorts, previewOnly, actions, filters, tableContext, query }: CatalogFilterProps & { filters: ReactNode }) {
-  const view = useCatalogView();
   const [shuffling, setShuffling] = useState(false);
   const scope = tableContext?.filters || {};
   const [position, setPosition] = useCatalogListPosition(catalogListScope({ mode: 'catalog', filters: scope }));
@@ -232,10 +243,8 @@ function Head({ count, refreshing, layout, sorts, previewOnly, actions, filters,
       <FilterToolbarControls tools={<>
         <Shuffle onPress={shuffle} busy={shuffling || refreshing} />
         {/* 按名字换键：JAV 与首页各一组，React Aria 的单选组挂上之后不改 `name`。 */}
-        {layout && view === 'cards' ? <Segments key={layout.name} name={layout.name} label={layout.label} value={layout.value} options={layout.options}
-          onChange={actions.setLayout} /> : null}
-        <CatalogViewToggle />
-        <FolderBrowseToggle />
+        <CatalogDisplayControls cardLayout={layout ? <Segments key={layout.name} name={layout.name} label={layout.label}
+          value={layout.value} options={layout.options} onChange={actions.setLayout} /> : null} folders={<FolderBrowseToggle />} />
         </>} fields={filters} fieldGroup={{ role: 'group', 'aria-label': t('catalog:catalogFilter.filterAndSort') }} sorts={<SortKeys group={layout?.name === 'jav-layout' ? 'jav' : 'catalog'} sorts={sorts} filters={fieldFilters}
           onSort={(key, dir) => {
             if (position.sorting.length || position.pagination.pageIndex) setPosition(current => ({
@@ -251,18 +260,16 @@ function Head({ count, refreshing, layout, sorts, previewOnly, actions, filters,
 /** 回收站的下排：读数后面跟「清空回收站」（空了就不出），右边版式、卡片／列表与排序。
  *  没有换一批：回收站是待清理的队列，不打散；也不按文件夹看。 */
 function TrashHead({ count, layout, sorts, actions }: CatalogFilterProps) {
-  const view = useCatalogView();
   return (
     <>
       <span data-catalog-summary="">
         <Readout count={count} />
-        {count && count.total ? <Button size="small" variant="danger" data-empty-trash=""
+        {count && count.total ? <Button size="small" variant="secondary" data-empty-trash=""
           title={t('manage:manageHeader.emptyTrashTitle')} onClick={actions.emptyTrash}>{t('manage:shared.emptyTrash')}</Button> : null}
       </span>
       <span data-entity-sorts="">
-        {layout && view === 'cards' ? <Segments key={layout.name} name={layout.name} label={layout.label} value={layout.value}
-          options={layout.options} onChange={actions.setLayout} /> : null}
-        <CatalogViewToggle />
+        <CatalogDisplayControls cardLayout={layout ? <Segments key={layout.name} name={layout.name} label={layout.label} value={layout.value}
+          options={layout.options} onChange={actions.setLayout} /> : null} />
         <SortKeys sorts={sorts} onSort={actions.setSort} />
       </span>
     </>
@@ -294,14 +301,14 @@ function usePortalHost(row: Element | null): HTMLElement | null {
   return host;
 }
 
-interface Page<T> { key: string; limit: number; fetched: T[]; drained: boolean }
+interface Page<T> { key: string; limit: number; fetched: T[]; drained: boolean; error: string }
 
 /** 一排先摆 `first` 枚，横滚到离右端 320px 就再续 12 枚，续到这一排真的溢出为止：宽屏上一批可能
  *  还填不满一行，而没溢出就滚不动，滚不动就再没有第二次 `scroll` 来接着续。手上这份用完再经
  *  `more` 要下一页，要回空的就是到底了。`key` 变了从头摆。 */
 function usePaged<T>(row: RefObject<HTMLElement | null>, items: T[], key: string, first: number,
-  more?: () => Promise<unknown[]>): T[] {
-  const initial = (): Page<T> => ({ key, limit: first, fetched: [], drained: !more });
+  more?: () => Promise<unknown[]>) {
+  const initial = (): Page<T> => ({ key, limit: first, fetched: [], drained: !more, error: '' });
   const [page, setPage] = useState(initial);
   const current = page.key === key ? page : initial();
   if (current !== page) setPage(current);
@@ -310,24 +317,28 @@ function usePaged<T>(row: RefObject<HTMLElement | null>, items: T[], key: string
   const fetching = useRef<string | null>(null);
   const state = useRef({ current, all, more });
   state.current = { current, all, more };
-  const fill = useCallback(() => {
+  const fill = useCallback((retry = false) => {
     const el = row.current;
     const { current: now, all: list, more: next } = state.current;
-    if (!el || !el.clientWidth || el.scrollLeft + el.clientWidth < el.scrollWidth - ROW_AHEAD) return;
+    if (!el || !el.clientWidth || (!retry && (now.error || el.scrollLeft + el.clientWidth < el.scrollWidth - ROW_AHEAD))) return;
     if (now.limit < list.length) {
       setPage((p) => (p.key === now.key ? { ...p, limit: p.limit + ROW_BATCH } : p));
       return;
     }
     if (now.drained || !next || fetching.current === now.key) return;
     fetching.current = now.key;
+    if (retry) setPage(p => p.key === now.key ? { ...p, error: '' } : p);
     /* 要下一页的这段时间里人还在滚，`fetching` 挡住同一份名单重入，免得同一页要两遍。按 `key` 记：
      * 旧名单那一页还在路上时名单换了，新名单照样续页，不然旧请求回来被丢掉后这一排就停在第一页。 */
-    void next().catch(() => []).then((rows) => {
-      if (fetching.current === now.key) fetching.current = null;
+    void next().then((rows) => {
       setPage((p) => {
         if (p.key !== now.key) return p;
         return rows.length ? { ...p, fetched: p.fetched.concat(rows as T[]) } : { ...p, drained: true };
       });
+    }, (error) => {
+      setPage(p => p.key === now.key ? { ...p, error: errorMessage(error) } : p);
+    }).finally(() => {
+      if (fetching.current === now.key) fetching.current = null;
     });
   }, [row]);
   /* 量宽度合到下一帧：提交后当场量、每个 `scroll` 事件当场量，都赶在刚写完的样式后面，
@@ -343,5 +354,5 @@ function usePaged<T>(row: RefObject<HTMLElement | null>, items: T[], key: string
     el?.addEventListener('scroll', schedule, { passive: true });
     return () => el?.removeEventListener('scroll', schedule);
   });
-  return all.slice(0, current.limit);
+  return { items: all.slice(0, current.limit), error: current.error, retry: () => fill(true) };
 }

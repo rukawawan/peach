@@ -296,6 +296,40 @@ describe('首页筛选条', () => {
     }
   });
 
+  it('头像续页失败后提示重试同一页', { timeout: 30_000 }, async () => {
+    const opened = await openHome(browser);
+    try {
+      const { page } = opened;
+      let available = false;
+      const requests: number[] = [];
+      await page.route(url => url.pathname === '/api/tops', route => {
+        const pageNumber = Number(new URL(route.request().url()).searchParams.get('page') || 0);
+        if (!pageNumber) return route.fulfill({ json: { performers: PERFORMERS.slice(0, 40), studios: [] } });
+        requests.push(pageNumber);
+        return pageNumber === 1 && !available
+          ? route.fulfill({ status: 503, json: { error: 'unavailable' } })
+          : route.fulfill({ json: { performers: pageNumber === 1 ? PERFORMERS.slice(40) : [], studios: [] } });
+      });
+      await page.reload();
+      const row = page.locator(`${FILTER} [data-catalog-tier="performers"]`);
+      await row.locator('[data-tier-performer]').first().waitFor();
+      for (let index = 0; !requests.length && index < 12; index += 1) {
+        await row.evaluate(el => { el.scrollLeft = el.scrollWidth; });
+        await page.waitForTimeout(80);
+      }
+      const note = page.locator(FILTER).getByRole('alert').filter({ hasText: '未能加载更多头像' });
+      await note.waitFor();
+      available = true;
+      await note.getByRole('button').click();
+      await note.waitFor({ state: 'hidden' });
+      await until(() => requests.length >= 2, '没有重试首页续页');
+      assert.deepEqual(requests.slice(0, 2), [1, 1]);
+      await row.locator('[data-tier-performer]').nth(40).waitFor();
+    } finally {
+      await opened.close();
+    }
+  });
+
   it('头像条横滚到右端先把手上这页摆完，再要下一页，要到空页就停', { timeout: 60_000 }, async () => {
     const opened = await openHome(browser);
     try {
@@ -332,7 +366,7 @@ describe('首页筛选条', () => {
       await page.locator('[data-sort-direction-menu]').waitFor();
       assert.equal(counts.items.length, before, '打开排序菜单时不重取作品');
       await page.locator('[data-sort-direction-menu] [data-filter-option="desc"]').click();
-      await page.locator(`${FILTER} [data-entity-sort="new"][aria-pressed="true"]`).waitFor({ timeout: 2_000 });
+      await page.locator(`${FILTER} [data-entity-sort="new"][data-sort-current="true"]`).waitFor({ timeout: 2_000 });
       await until(() => counts.items.length > before, '换排序之后没有重取列表');
       await settle(page);
       assert.deepEqual(counts.items.slice(before).map((url) => url.searchParams.get('sort')), ['new'],
@@ -376,7 +410,7 @@ describe('首页筛选条', () => {
       const before = counts.items.length;
       const homeIds = await page.locator('#grid [data-media-card]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-id')));
       if (viewport.mobile) await page.locator('#filterBtn').click();
-      await page.locator('button[data-nav="jav"]:visible').first().click();
+      await page.locator('a[data-nav="jav"]:visible').first().click();
       await page.waitForFunction(() => location.pathname === '/' && new URLSearchParams(location.search).get('jav') === '1');
       await page.getByRole('tab', { name: '馆藏', exact: true, selected: true }).waitFor();
       await page.locator('#grid [data-media-card]').first().waitFor();
@@ -427,7 +461,7 @@ describe('首页筛选条', () => {
       await settle(page);
       const beforeHome = counts.items.length;
       if (viewport.mobile) await page.locator('#filterBtn').click();
-      await page.locator('button[data-nav=""]:visible').first().click();
+      await page.locator('a[data-nav=""]:visible').first().click();
       await page.waitForFunction(() => location.pathname === '/' && !new URLSearchParams(location.search).has('jav'));
       await page.locator(`${FILTER} input[name="home-layout"]`).first().waitFor({ state: 'attached' });
       await page.locator(READOUT, { hasText: '个符合' }).waitFor();

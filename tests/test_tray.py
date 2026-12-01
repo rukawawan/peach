@@ -46,7 +46,6 @@ from peach.versioning import UpdateResult, VersionSnapshot
 from peach.windows_update import PendingWindowsUpdate, WindowsUpdatePreparation
 from peach.settings_file import SettingsFileError
 from peach.user_messages import UserValueError
-from peach.windows_webview import prefers_browser, set_prefers_browser
 from support.processes import finishes_within, grandchild_alive, hanging_program, kill_grandchild
 
 
@@ -59,35 +58,14 @@ class Response:
 
 
 class TrayTests(unittest.TestCase):
-    def test_open_application_uses_native_window_when_available(self):
+    def test_tray_open_uses_default_browser_after_setup(self):
         config = Mock(data_root=Path("sample"))
         browser = Mock()
-        with patch.object(tray_module, "normal_url", return_value="http://127.0.0.1:8900/"), \
-                patch.object(tray_module, "open_window", return_value=True) as native:
-            tray_module.open_application(config, waiting=False, open_browser=browser)
-        native.assert_called_once_with("http://127.0.0.1:8900/", config.data_root)
-        browser.assert_not_called()
-
-    def test_open_application_falls_back_to_default_browser(self):
-        config = Mock(data_root=Path("sample"))
-        browser = Mock()
-        with patch.object(tray_module, "normal_url", return_value="http://127.0.0.1:8900/"), \
-                patch.object(tray_module, "open_window", return_value=False):
-            tray_module.open_application(config, waiting=False, open_browser=browser)
-        browser.assert_called_once_with("http://127.0.0.1:8900/")
-
-    def test_open_application_uses_default_browser_when_chosen_in_tray(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            config = Mock(data_root=Path(temporary))
-            set_prefers_browser(config.data_root, True)
-            browser = Mock()
-            with patch.object(tray_module, "normal_url", return_value="http://127.0.0.1:8900/"), \
-                    patch.object(tray_module, "open_window", return_value=True) as native:
-                tray_module.open_application(config, waiting=False, open_browser=browser)
-            native.assert_not_called()
-            browser.assert_called_once_with("http://127.0.0.1:8900/")
-            set_prefers_browser(config.data_root, False)
-            self.assertFalse(prefers_browser(config.data_root))
+        gate = SetupGate(Mock(), config, waiting=False, open_browser=browser)
+        tray = Mock(gate=gate)
+        with patch.object(tray_module, "normal_url", return_value="https://peach.invalid/"):
+            PeachTray.open(tray)
+        browser.assert_called_once_with("https://peach.invalid/")
 
     def test_create_icon_has_expected_size_and_alpha(self):
         icon = create_icon(64)
@@ -201,6 +179,35 @@ class TrayTests(unittest.TestCase):
             tray.enable_windows_menu_theme()
 
         load_dll.assert_not_called()
+
+    def test_background_windows_menu_refresh_waits_for_the_window_thread(self):
+        refresh = Mock()
+        win32 = Mock()
+        icon = Mock(_hwnd=None, _message_handlers={}, update_menu=refresh)
+        with patch.dict(sys.modules, {"pystray._util.win32": win32}):
+            tray_module.attach_windows_menu_updates(icon)
+
+        def request_from_background():
+            worker = threading.Thread(target=icon.update_menu)
+            worker.start()
+            worker.join()
+
+        request_from_background()
+        win32.PostMessage.assert_not_called()
+        icon._hwnd = 42
+        icon.update_menu()
+        refresh.assert_called_once_with()
+        refresh.reset_mock()
+
+        request_from_background()
+        win32.PostMessage.assert_called_once_with(42, tray_module.WINDOWS_MENU_REFRESH, 0, 0)
+        refresh.assert_not_called()
+
+        icon._message_handlers[tray_module.WINDOWS_MENU_REFRESH](0, 0)
+        refresh.assert_called_once_with()
+        win32.PostMessage.return_value = False
+        request_from_background()
+        refresh.assert_called_once_with()
 
     def test_update_check_is_background_notification_not_modal_dialog(self):
         snapshot = VersionSnapshot("0.2.1", "master", "abc12345", False, False, None)
@@ -819,6 +826,7 @@ class LogRetentionAtStartupTests(unittest.TestCase):
                 mock.patch.object(tray, "Lifecycle"), \
                 mock.patch.object(tray.log_retention, "sweep", side_effect=sweep), \
                 mock.patch.object(tray, "log_to_file"), \
+                mock.patch.object(tray, "attach_windows_menu_updates"), \
                 mock.patch.object(tray, "build_setup_service_specs", return_value=()), \
                 mock.patch.object(tray, "ServiceManager", side_effect=manager), \
                 mock.patch.object(tray, "PeachTray", return_value=icon) as windows_tray, \
@@ -1579,6 +1587,7 @@ class ServiceRevivalTests(unittest.TestCase):
     def tray(self, manager):
         gate = Mock()
         gate.waiting = False
+        gate.config.directory.return_value = Path(self.enterContext(tempfile.TemporaryDirectory())) / "state"
         snapshot = VersionSnapshot("0.7.14", "master", "abc12345", False, True, "origin/master")
         with patch("peach.tray.pystray.Icon", return_value=Mock()):
             return PeachTray(manager, FakeVersions(snapshot), FakeUpdates(), gate)
@@ -1595,6 +1604,7 @@ class ServiceRevivalTests(unittest.TestCase):
         manager = Mock()
         manager.specs = (self.SPEC,)
         manager.healthy.return_value = healthy
+        manager.desktop_faults.return_value = set() if healthy else {"service"}
         return manager
 
     def test_a_port_that_went_dark_is_refilled_on_the_next_health_round(self):
@@ -1891,6 +1901,7 @@ class TrayPreparationTests(unittest.TestCase):
     def manager(self, *, ready=True, problems=()):
         manager = Mock()
         manager.specs = ()
+        manager.desktop_faults.return_value = set() if ready else {"service"}
         manager.start_missing.side_effect = lambda **_kwargs: self.events.append("start")
         manager.wait_until_ready.return_value = ready
         manager.waiting_for_startup.return_value = False
@@ -1909,6 +1920,7 @@ class TrayPreparationTests(unittest.TestCase):
     def tray(self, manager, preparation):
         gate = Mock()
         gate.waiting = False
+        gate.config.directory.return_value = self.root / "state"
         snapshot = VersionSnapshot("0.37.0", "master", "abc12345", False, True, "origin/master")
         updates = FakeUpdates()
         updates.sweep_artifacts = lambda: None

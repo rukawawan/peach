@@ -212,6 +212,8 @@ describe('读数卡', () => {
 });
 
 describe('资源同步', () => {
+  const writer = { readOnly: false, readOnlyMessage: '', writerUrl: '' };
+
   it('首页不读取资源扫描，进入二级页后才按已配置根目录读取', async () => {
     expect(hasResourceRoots(withRoots)).toBe(true);
     expect(hasResourceRoots(withoutRoots)).toBe(false);
@@ -261,7 +263,7 @@ describe('资源同步', () => {
       }),
       '/api/items?state=trash&limit=1': { total: 0, bytes: 0 },
     });
-    const host = await wrap(<ResourceSyncCard toast={toast} />);
+    const host = await wrap(<ResourceSyncCard toast={toast} writeAccess={writer} />);
     await settle();
     expect(host.textContent).toContain('本地磁盘');
     expect(host.querySelector('[data-connection-tone="warning"]')?.textContent).toBe('离线');
@@ -324,7 +326,7 @@ describe('资源同步', () => {
       }),
       '/api/items?state=trash&limit=1': { total: 0, bytes: 0 },
     });
-    const host = await wrap(<ResourceSyncCard toast={vi.fn()} />);
+    const host = await wrap(<ResourceSyncCard toast={vi.fn()} writeAccess={writer} />);
     await settle();
     expect(host.textContent).toContain('将标为已消失');
     expect(host.textContent).toContain('2 项带个人记录');
@@ -349,7 +351,7 @@ describe('资源同步', () => {
       }),
       '/api/items?state=trash&limit=1': { total: 0, bytes: 0 },
     });
-    const host = await wrap(<ResourceSyncCard toast={toast} />);
+    const host = await wrap(<ResourceSyncCard toast={toast} writeAccess={writer} />);
     await settle();
     await click(buttonNamed('清理失效条目', host));
     await settle();
@@ -643,6 +645,23 @@ describe('孤儿记录', () => {
 });
 
 describe('整理', () => {
+  it('文件整理状态读取失败时不展示旧进度，重新读取状态不会另起任务', async () => {
+    let unavailable = true;
+    const server = serve({ '/api/organize': () => unavailable ? failWith(503, { detail: '无法读取检查点' }) : organizeIdle });
+    queryClient.setQueryData(['organize'], { ...organizeIdle, status: 'running', message: '旧的整理进度' });
+    const host = await wrap(<OrganizeCard toast={vi.fn()} failure={vi.fn()} />);
+    await act(async () => { await queryClient.refetchQueries({ queryKey: ['organize'] }) });
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('无法读取文件整理任务的状态');
+    expect(host.textContent).not.toContain('旧的整理进度');
+    expect(buttonNamed('预览', host)?.disabled).toBe(true);
+    unavailable = false;
+    await click(buttonNamed('重试', host));
+    await settle();
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(buttonNamed('预览', host)?.disabled).toBe(false);
+    expect(server.posts('/api/organize')).toEqual([]);
+  });
+
   it('每个参数都能插入模板，默认追加到文件名并把光标留在参数后', async () => {
     serve({ '/api/organize': organizeIdle });
     queryClient.setQueryData(['organize'], organizeIdle);

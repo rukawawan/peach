@@ -1227,7 +1227,7 @@ class LibraryNfoTests(unittest.TestCase):
                         patch('peach.web_library_processing.w_library_processing') as start:
                     retry_after_network_recovery(contract, sync)
                 if expected:
-                    start.assert_called_once_with(contract, {'job_id': 'one', 'retry': []})
+                    start.assert_called_once_with(contract, {'job_id': 'one', 'retry': []}, automatic=True)
                 else:
                     start.assert_not_called()
         # 断网那一趟还在收尾：这次恢复不算用掉，留给探测器下一次判回联网。
@@ -2291,6 +2291,44 @@ class LibraryNfoTests(unittest.TestCase):
         with Image.open(covers / 'ABF-002.jpg') as kept:
             self.assertEqual(kept.size, (800, 539))
 
+    def test_an_unfinished_official_catalog_keeps_a_corroborated_cover(self):
+        from peach.jav_cover_fetch import CATALOG_UNFINISHED_CODE, Unavailable
+        from peach.library_processing import CoverKept, LibraryMetadataProvider
+
+        provider = LibraryMetadataProvider.__new__(LibraryMetadataProvider)
+        provider.transport = Mock()
+        provider._official_candidates = Mock(return_value=())
+        provider.community = Mock(return_value=[])
+        provider.community_problems = Mock(return_value=[])
+        covers = self.root / 'covers'
+        covers.mkdir()
+        cover = covers / 'ABF-002.jpg'
+        evidence = cover.with_suffix('.scraping.json')
+        Image.new('RGB', (1121, 758), 'gray').save(cover)
+        original = cover.read_bytes()
+        source_url = 'https://pics.dmm.co.jp/mono/movie/adult/118abf002/118abf002pl.jpg'
+        with patch('peach.jav_cover_fetch.best_cover', side_effect=Unavailable(CATALOG_UNFINISHED_CODE)) as official, \
+                patch('peach.community_catalog.verified_cover',
+                      side_effect=NotFound('errors.libraryProcessing.communitySaidNo')):
+            evidence.write_text(json.dumps({'source_url': source_url, 'verified_by': ['dmm', 'javdb']}), encoding='utf-8')
+            with self.assertRaises(CoverKept):
+                provider.cover('ABF-002', covers)
+            self.assertEqual(cover.read_bytes(), original)
+
+            official.side_effect = Unavailable(*relayed('timeout'))
+            with self.assertRaises(Unavailable):
+                provider.cover('ABF-002', covers)
+
+            official.side_effect = Unavailable(CATALOG_UNFINISHED_CODE)
+            evidence.write_text(json.dumps({'source_url': source_url, 'verified_by': ['dmm', 'dmm']}), encoding='utf-8')
+            with self.assertRaises(Unavailable):
+                provider.cover('ABF-002', covers)
+
+            cover.unlink()
+            evidence.write_text(json.dumps({'source_url': source_url, 'verified_by': ['dmm', 'javdb']}), encoding='utf-8')
+            with self.assertRaises(Unavailable):
+                provider.cover('ABF-002', covers)
+
     def test_a_verified_cover_replaces_a_wider_unverified_picture_of_something_else(self):
         """官方那一档按尺寸挑中的是正片截图：同页竖版商品图经 javdb 印证后，窄一点也换上。
 
@@ -2586,8 +2624,8 @@ class LibraryNfoTests(unittest.TestCase):
         state = process_library(config, db, self.root / 'generated', self.root / 'covers',
                                 provider_factory=Mock(return_value=provider))
         self.assertEqual([row['message'] for row in state['issue_preview']],
-                         ['外部资料本趟没轮到：来源正在冷却，请稍后重试；已有图片保留',
-                          '封面本趟没轮到：本趟采集次数已用完，再跑一次接着采；已有图片保留'])
+                         ['外部资料本趟没轮到：已暂时停止访问来源，请稍后重试。已有图片会保留。',
+                          '封面本趟没轮到：已达到本次查询次数上限。重新运行可继续，已有图片会保留。'])
         self.assertEqual({row['severity'] for row in state['issue_preview']}, {'paused'})
         self.assertEqual((state['issue_count'], state['paused_count']), (2, 2))
         self.assertEqual(state['error'], '2 项都卡在来源限流上，等一会儿再跑一次。')
@@ -2614,7 +2652,7 @@ class LibraryNfoTests(unittest.TestCase):
                     (describe_failure(RuntimeError('boom')), True)]
         error = _unreached(problems)
         self.assertIsInstance(error, SourcePaused)
-        self.assertEqual(str(error), '本地 NFO：本趟采集次数已用完，再跑一次接着采；已有图片保留；处理出错（RuntimeError）')
+        self.assertEqual(str(error), '本地 NFO：已达到本次查询次数上限。重新运行可继续，已有图片会保留。；处理出错（RuntimeError）')
         english = interface_text.text(f'server:{error.code}', error.params, 'en')
         self.assertIn('Local NFO', english)
         self.assertIn('Processing error (RuntimeError)', english)
@@ -3049,7 +3087,7 @@ class LibraryNfoTests(unittest.TestCase):
         # 社区那一档把各家原因连成一句转述（`_unreached`）。
         provider.community = Mock(side_effect=SourcePaused(*relayed('javdb：来源正在冷却')))
         with patch('peach.jav_cover_fetch.best_cover', side_effect=SourcePaused('errors.scrapingAccess.requestBudgetSpent')), \
-                self.assertRaisesRegex(SourcePaused, '^本趟采集次数已用完，再跑一次接着采；已有图片保留；javdb：来源正在冷却$'):
+                self.assertRaisesRegex(SourcePaused, '^已达到本次查询次数上限。重新运行可继续，已有图片会保留。；javdb：来源正在冷却$'):
             provider.cover('ORETD-703', self.root / 'covers')
         with patch('peach.jav_cover_fetch.best_cover', side_effect=Unavailable(*relayed('HTTP 503'))), \
                 self.assertRaises(Unavailable):

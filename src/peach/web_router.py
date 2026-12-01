@@ -30,8 +30,10 @@ from .web_tags import q_tag_management, w_tag_management, w_tag_preview
 from .taste_history import history_source_count
 from .taste_browsing import q_taste_signals
 from .web_catalog import (
+    CATALOG_ANY_FIELDS,
     FACETS_TABLES,
     catalog_filter,
+    catalog_root_predicate,
     column_page,
     q_editions,
     q_facets,
@@ -43,6 +45,7 @@ from .web_catalog import (
     w_item_tag,
 )
 from .web_item_edit import w_item_edit
+from .web_catalog_membership import q_catalog_assignment_videos, w_catalog_membership, w_catalog_membership_preview
 from .web_entity import (
     FEED_SHAPE_TABLES,
     SUGGEST_GROUP_LIMIT,
@@ -162,6 +165,7 @@ def _get_index(contract, args):
         min(max(int(args.get("limit", "180")), 1), 600),
         max(int(args.get("offset", "0")), 0),
         args.get("category", ""),
+        args.get("sort", ""),
     )
 
 
@@ -236,7 +240,8 @@ def _get_facets(contract, args):
     filters = {key: args[key] for key in (
         'loc', 'creator', 'performer', 'studio', 'series', 'agency', 'tag', 'tag_match',
         'len', 'dur_min', 'dur_max', 'orient', 'region', 'exclude_vertical', 'q', 'thumb',
-        'library', 'folder', 'folder_recursive', 'year', 'owner', 'column_filters',
+        'library', 'folder', 'folder_recursive', 'year', 'owner', 'column_filters', 'translation_missing',
+        *(field + '_any' for field in CATALOG_ANY_FIELDS),
     ) if args.get(key)}
     if not filters.get("tag"):
         filters.pop("tag_match", None)
@@ -251,15 +256,19 @@ def _get_facets(contract, args):
     )
     # 首页与侧栏几组枚举筛选（来源、时长、画幅、产地、媒体库）的组合有限，按账本版本缓存；
     # 实体、详情、搜索词、标签与时长区间的键空间不封闭，照旧走 TTL 缓存。
+    if 'library' in filters:
+        library = repr(media_libraries.predicate(settings_file.active(), filters['library']))
+    elif state != 'trash' and asset_id is None:
+        library = repr(catalog_root_predicate(contract))
+    else:
+        library = ''
     if column:
-        return contract.cached_lru(f"column-facets{'-jav' if jav else ''}:{scope_key}", compute)
+        return contract.cached_lru(f"column-facets{'-jav' if jav else ''}:{scope_key}:{library}", compute)
     if (not (scope_kind or scope_name or asset_id is not None) and state in FACET_STATES
             and set(filters) <= FACET_ENUM_FILTERS):
-        library = (repr(media_libraries.predicate(settings_file.active(), filters['library']))
-                   if 'library' in filters else '')
         return contract.cached_until_changed(
-            f"facets{'-jav' if jav else ''}:{scope_key}", compute, library, tables=FACETS_TABLES)
-    return contract.cached(f"facets{'-jav' if jav else ''}:{scope_key}", compute)
+            f"facets{'-jav' if jav else ''}:{scope_key}:{library}", compute, tables=FACETS_TABLES)
+    return contract.cached(f"facets{'-jav' if jav else ''}:{scope_key}:{library}", compute)
 
 
 def _get_suggest(contract, args):
@@ -548,6 +557,7 @@ GET_HANDLERS = {
     "/api/organize": q_organize,
     "/api/organize/example": q_organize_example,
     "/api/items": q_items,
+    "/api/catalog-membership/videos": q_catalog_assignment_videos,
     "/api/item": _get_item,
     "/api/parts": q_parts,
     "/api/editions": q_editions,
@@ -638,6 +648,8 @@ POST_HANDLERS = {
     "/api/wants": w_wants,
     "/api/item-tag": w_item_tag,
     "/api/item-edit": w_item_edit,
+    "/api/catalog-membership": w_catalog_membership,
+    "/api/catalog-membership/preview": w_catalog_membership_preview,
     "/api/batch": w_batch,
     "/api/media-directory": w_file_browser,
     "/api/ads/dispose-all": w_ads_dispose_all,
@@ -681,6 +693,7 @@ POST_HANDLERS = {
 #: 不该拦它们——「查找」只联网、「存凭据」只写本机 secrets 文件，都不碰账本。
 #: 追更的「查找」在只读端被拦成 409 是实测踩到的。
 READ_ONLY_POST_ROUTES = frozenset({
+    "/api/catalog-membership/preview",
     "/api/tag-management/preview",
     "/api/media-processing",
     "/api/folders/preview",

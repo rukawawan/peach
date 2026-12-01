@@ -83,7 +83,7 @@ searchState.searchControl = null;
 searchState.searchActions = {
   search:query=>{
     catalogState.rememberSearchValue();disposeStage(false);
-    state.q=query;notifyShell();navigationState.route(state.jav==='1'?homePath():state.q?'/?q='+encodeURIComponent(state.q):'/',true);
+    state.q=query;state.q_any='';notifyShell();navigationState.route(state.jav==='1'?homePath():state.q?'/?q='+encodeURIComponent(state.q):'/',true);
   },
   openItem:id=>openItem(id),
   openEntity:(kind,name)=>openEntity(kind,name),
@@ -213,7 +213,7 @@ applicationEffects.listen(document, 'keydown', e=>{
     }
     if(e.key==='m'||e.key==='M'){e.preventDefault();clickPlayerControl(video,'.vjs-mute-control');return}
     if(e.key==='f'||e.key==='F'){e.preventDefault();clickPlayerControl(video,'.vjs-fullscreen-control');return}
-    if(e.key==='i'||e.key==='I'){e.preventDefault();stageApi()?.toggleMiniplayer();return}
+    if(e.key==='i'||e.key==='I'){e.preventDefault();stageApi()?.togglePictureInPicture();return}
   }
 });
 }

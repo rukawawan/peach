@@ -286,6 +286,27 @@
         }
       }
     },
+    "v0-64-0": {
+      "headline": "通知中心、较小的桌面更新与导航设置",
+      "items": {
+        "notifications": {
+          "body": "在顶部通知中心查看近期更新、继续观看、推荐与待处理事项",
+          "title": "从通知中心打开待办和推荐"
+        },
+        "smaller-updates": {
+          "body": "有适用补丁时，桌面版自动下载体积更小的签名更新包",
+          "title": "下载更小的桌面更新"
+        },
+        "online-tag-controls": {
+          "body": "可分别隐藏标签和屏蔽作品，并选择应用于关注动态或 JAV 新作",
+          "title": "单独设置在线标签的可见范围"
+        },
+        "toolbar-order": {
+          "body": "在「外观与导航」调整顶部工具栏按钮的显隐和顺序",
+          "title": "自定义顶部工具栏"
+        }
+      }
+    },
     "v0-63-0": {
       "headline": "馆藏 AI、文件管理、应用内反馈与列表查找",
       "items": {
@@ -697,7 +718,7 @@
       "skippedBy": "与第 {{run}} 轮（{{trigger}}触发）冲突，本次跳过",
       "skipped": "已有一轮在进行，本次跳过",
       "interrupted": "服务重启，这一轮没有跑完",
-      "unknownFollowup": "没有登记 {{task}} 这种后继",
+      "unknownFollowup": "未找到已登记的后续任务 {{task}}",
       "dispatchInterrupted": "资料派发被中断，正在重新安排",
       "stoppedEarly": "提前收工，退出码 {{code}}"
     }
@@ -856,7 +877,7 @@
     "offsiteFacesUnconfirmed": "馆外单人作品封面只截到 {{count}} 张脸，凑不齐两部互证",
     "sourceGalleryByCovers": "{{label}}（按封面人脸认定）",
     "sourceGalleryByGallery": "{{label}}（按图库互证认定）",
-    "sourceGallerySmall": "{{label}}（小图兜底）",
+    "sourceGallerySmall": "{{label}}（备用小图）",
     "sourceCover": "作品封面 {{code}}",
     "sourceOffsiteCover": "馆外单人作品封面 {{code}}（{{count}} 部互证）",
     "sourceSheet": "作品画面 {{code}}（{{count}} 部互证）",
@@ -866,8 +887,8 @@
     "skipped": "跳过 ",
     "skipNoSite": "{{count}} 部没有可问的官方站",
     "skipRecentMiss": "{{count}} 部那一站近期说过没有",
-    "skipPaused": "{{count}} 部因来源冷却",
-    "skipDeferred": "{{count}} 部联网名额用完留到下一轮",
+    "skipPaused": "{{count}} 部因来源暂不可用",
+    "skipDeferred": "{{count}} 部留到下一轮（已达到本轮查询次数上限）",
     "remainingNext": "还有 {{count}} 部待补，接着排下一轮",
     "remainingLater": "还有 {{count}} 部待补，等下一次处理",
     "seedAliases": "别名 {{count}}",
@@ -886,20 +907,21 @@
     "scheduled": "已安排 {{count}} 项处理",
     "videoUpgraded": "影片升级补全完成",
     "videosUpgraded": "影片升级补全完成 {{count}} 部",
-    "videosDeferred": "目录读不到或来源冷却，延后 {{count}} 部",
+    "videosDeferred": "目录无法读取或资料来源暂不可用，{{count}} 部已延后处理",
     "videosMalformed": "路径写法无法识别，失败 {{count}} 部",
     "dimensionsMeasured": "显示尺寸补测完成",
     "deferredBy": "已延后：{{reason}}",
     "deferMountMedia": "影片所在目录读不到，挂载恢复后再补全",
     "deferMountDimensions": "影片所在目录读不到，挂载恢复后再补测",
     "deferBilling": "计费来源的流量还没确认，稍后再补测",
-    "deferCooling": "资料来源正在冷却，来源放开后再补全",
+    "deferCooling": "资料来源暂不可用，恢复后再补全",
     "faceModelFetched": "已取得人脸模型",
     "matchModelFetched": "已取得人脸比对模型",
     "faceModelsReady": "人脸模型已就绪"
   },
   "api": {
     "feedback": {
+      "accessRequired": "请在运行 Peach 的电脑上打开「反馈」。要从这台设备提交，请先在那台电脑的「网络与访问」中设置访问密码，再从这台设备打开 Peach 并输入密码。",
       "issueTemplate": {
         "bugDescription": "问题描述",
         "reproduction": "复现步骤",
@@ -929,8 +951,21 @@
       "customTaskConnection": "服务接入点已更改，请重新保存任务的服务设置",
       "invalidPrompt": "请选择有效的提示词范围，或缩短提示词后再保存。",
       "credentialTransport": "请通过本机回环地址或 HTTPS 提交 API Key。",
-      "privateAccess": "公网入口无法调用 Peach 保存的 AI 服务。请在 Peach 主机或已登录的局域网打开。",
+      "privateAccess": "通过公网或代理访问时，无法使用 Peach 保存的 AI 服务。请在运行 Peach 的电脑上打开「AI 接入」。",
+      "lanSignIn": "请在运行 Peach 的电脑上修改 AI 配置。要在这台设备上使用 AI，请先在那台电脑的「网络与访问」中设置访问密码，再打开 Peach 并输入密码。",
       "searchUnsupported": "缺少可用的查询条件，请补充关键词、艺人、年份或标签。",
+      "invalidHelpQuestion": "请输入 1 至 500 个字符的帮助问题。",
+      "invalidHelpImage": "请使用不超过 4 MB 的 PNG、JPEG 或 WebP 静态图片。",
+      "invalidAttachmentText": "附件需要包含可读的 UTF-8 文本，发送内容最多 64 KB。",
+      "attachmentTooLarge": "附件超出请求大小限制。",
+      "helpImageModel": "AI 服务未能处理图片。请确认所选模型支持图片输入后重试。",
+      "invalidVideoAttachment": "请选择可读取且不超过 50 MB 的 MP4、MOV、MPEG 或 WebM 视频文件。",
+      "videoAttachmentUnsupported": "此连接不支持原视频输入。请选择支持视频输入的 OpenAI 兼容连接和模型。",
+      "videoAttachmentRejected": "所选 AI 服务未能处理原视频。请检查模型支持的格式和限制，或选择另一个视频模型。",
+      "videoAttachmentQuestion": "请说明你想让模型分析视频里的什么内容。",
+      "onlyOneAttachment": "每条消息支持一个附件。",
+      "helpImageUnclear": "附件中未找到能辨认的 Peach 设置或报错。请换成更清晰的截图或复制相关报错。",
+      "helpUnavailable": "暂时无法连接 Peach 官网搜索。请稍后重试，或直接打开使用帮助。",
       "invalid": "请检查 AI 服务、模型和任务设置。",
       "unconfigured": "请先配置这个 AI 服务的 API Key。",
       "endpoint": "请检查 API 接入点、DNS 和端口。远程接入点需要 HTTPS，本机回环地址也支持 HTTP。",
@@ -943,6 +978,8 @@
       "invalid_output": "模型没有返回可用结果，请更换模型或重试。",
       "usageUnavailable": "无法读取 AI 用量，请刷新页面后重试。",
       "permission_required": "请在 ChatGPT 授权页允许使用订阅额度。",
+      "oauthAuth": "Peach 无法读取或更新已保存的 ChatGPT 授权。请检查 Peach 数据目录的访问权限后重试。",
+      "oauthCallbackUnavailable": "Peach 无法启动本机授权监听，请重试连接 ChatGPT 订阅。",
       "expired": "连接或候选已过期，请重新生成或授权。",
       "unavailable": "此模型或订阅暂时无法完成请求。",
       "alreadySaved": "这份原文已有该语言的译文。",
@@ -979,7 +1016,7 @@
       "loginFormInvalid": "登录表单字段过多",
       "loginFormTooLarge": "登录表单过大",
       "sessionNotSaved": "登录设备未能记下，请检查数据目录能否写入后重试",
-      "submitFromSettings": "请从 Peach 配置页提交",
+      "submitFromSettings": "Peach 无法确认请求来自当前页面。请直接打开此 Peach 实例的页面，再重试原操作。",
       "tooManyAttempts": "尝试次数较多，请一分钟后重试",
       "assetTokenRequired": "需要 ?t=口令"
     },
@@ -1009,6 +1046,7 @@
       "deviceGone": "这台设备已经不在列表里了",
       "dockerUpdateOnly": "只有 Docker 镜像有一键更新",
       "enabledNotBoolean": "enabled 必须是 true 或 false",
+      "desktopAlertsUnavailable": "请在运行 Windows 托盘或 Mac 菜单栏的电脑上配置桌面提醒。",
       "errorLogUnwritable": "错误日志无法写入",
       "fieldNotText": "{{field}} 必须是文字",
       "fileManaged": "此部署通过配置文件管理服务",
@@ -1022,6 +1060,7 @@
       "noLocalCertificate": "这台电脑没有提供 HTTPS 的本机证书",
       "noUpgradeReview": "暂无升级复核记录",
       "openDiagnosticsOnHost": "请在运行 Peach 的电脑上打开系统诊断",
+      "startupCaptureUnavailable": "无法更新本机启动诊断",
       "openOnHost": "请在运行 Peach 的电脑上打开配置",
       "passwordNotText": "密码需要是文字",
       "passwordRequired": "请输入访问密码",
@@ -1193,7 +1232,7 @@
       "sourceMissing": "不认识的来源：(空)",
       "unknownSource": "不认识的来源：{{location}}",
       "confirmRequired": "整理需要确认",
-      "unverifiedMount": "{{location}} 挂载上的改名无法核验云端结果，界面只出预览，不执行",
+      "cloudRollbackRequired": "上次 PikPak 整理还有待确认的文件，请先回滚上一批。",
       "rollbackConfirmRequired": "回滚需要确认",
       "noBatchToRollBack": "没有可以回滚的批次"
     },
@@ -1460,7 +1499,7 @@
       "backupExists": "同目录已有一份留档：{{name}}"
     },
     "javdbPublic": {
-      "budgetExceeded": "本轮作品资料预算已用完",
+      "budgetExceeded": "已达到本次查询的次数、流量或时间上限",
       "imageSourcePaused": "图片来源暂时不可用，请稍后重试",
       "sourcePaused": "作品资料来源暂时不可用，请稍后重试",
       "notFound": "JavDB 没有找到这个番号",
@@ -1603,21 +1642,24 @@
     "organizeClouddrive": {
       "pikpakRootInvalid": "PikPak 媒体根必须是已声明的 Windows 格式绝对路径",
       "cloudDirectoryInvalid": "PikPak 云端目录格式无效",
+      "mountMismatch": "CloudDrive 的当前挂载和配置的云端路径无法唯一对应。",
+      "accountMismatch": "CloudDrive 未能确认此目录属于同一 WebDAV 账号。",
+      "folderNotConfirmed": "CloudDrive 刷新父目录后未找到新建的目录。",
       "cloudPrefixIsRoot": "PikPak 云端前缀不能是 CloudDrive 总根目录",
       "pathOutsideSource": "路径越出已声明的 PikPak 来源",
       "sampleOutsideRoot": "认证样本不属于已声明的 PikPak 媒体根",
       "prefixNotUnique": "请在推送发现中为该 PikPak 媒体根配置唯一的 CloudDrive 路径前缀",
-      "webdavResponseTooLarge": "WebDAV 响应超过预算",
+      "webdavResponseTooLarge": "WebDAV 返回的数据量超过上限",
       "webdavNoResponse": "WebDAV 请求未收到响应",
-      "webdavTreeTooLarge": "WebDAV 目录遍历超过预算或循环",
-      "webdavTooManyFiles": "WebDAV 文件成员超过预算",
+      "webdavTreeTooLarge": "查看 WebDAV 目录时超过扫描上限，或遇到了循环目录",
+      "webdavTooManyFiles": "WebDAV 目录中的文件数量超过上限",
       "targetParentNotDirectory": "目标父路径不是目录",
       "webdavMkcolFailed": "WebDAV 创建父目录失败：HTTP {{status}}",
       "crossParentRename": "官方接口只接受同父改名或保留名称的移动；跨父改名须先拆成两步",
       "moveNotExecuted": "官方接口拒绝或未执行移动，原件已确认留在原处",
-      "cloudPathTooDeep": "官方目录路径超过层级预算",
+      "cloudPathTooDeep": "云端目录嵌套层级超过上限",
       "cloudListingInvalid": "官方目录成员越界、重名或体积无效",
-      "cloudListingTooLarge": "官方目录成员超过预算",
+      "cloudListingTooLarge": "云端目录中的文件和子目录数量超过上限",
       "moveMismatch": "官方移动来源、父目录或文件名不符",
       "renameOutsideParent": "官方改名只支持已声明来源内的同父目录",
       "refreshFailed": "目录缓存刷新失败：{{status}}",
@@ -1635,7 +1677,7 @@
       "webdavSourceNotFound": "找不到 WebDAV 来源",
       "webdavTargetExists": "WebDAV 目标已存在",
       "cloudParentMissing": "官方父目录未列出所需目录",
-      "moveUnconfirmed": "移动状态未确认，保留意图回执并停止；不重复操作、不写数据库"
+      "moveUnconfirmed": "无法确认文件是否已移动，操作已停止。移动记录已保留，未再次移动文件或更新媒体库。"
     },
     "downloads": {
       "infohashInvalid": "磁力链接里的 infohash 不是 40 位十六进制或 32 位 base32",
@@ -1694,6 +1736,8 @@
       "holdGone": "这组关注作者已经不在等确认了，刷新后再看"
     },
     "onlineTagManagement": {
+      "blockScopeInvalid": "请选择有效的内容屏蔽范围",
+      "hiddenInvalid": "标签隐藏设置无效",
       "nameInvalid": "标签名须为 1 至 80 个字符，不含逗号或控制字符",
       "nameTaken": "「{{name}}」已属于标签「{{tag}}」，请使用合并标签",
       "selectionInvalid": "请选择有效的在线标签，单次最多 2000 个",
@@ -1784,6 +1828,7 @@
     },
     "peachProxy": {
       "modeRequired": "请选择 Peach 代理的连接方式",
+      "websiteModeRequired": "请选择 Peach 官网搜索的连接方式",
       "addressInvalid": "请填写带端口的 HTTP 或 SOCKS 代理地址",
       "conflict": "来源代理设置不同，请先在配置页选择 Peach 代理",
       "requestFailed": "外部请求失败（{{kind}}）"
@@ -1801,6 +1846,9 @@
       "accelerationModeRequired": "请选择自动或仅软件模式",
       "choiceRequired": "请选择媒体处理方式",
       "qualityRequired": "画质上限只收 {{choices}}"
+    },
+    "backgroundWork": {
+      "invalidPrecompute": "后台计算设置必须为开启或关闭。"
     },
     "retentionSettings": {
       "choiceInvalid": "{{key}} 只收 {{choices}}",
@@ -1863,6 +1911,7 @@
       "tooManyIndexers": "最多配置 {{max}} 个索引器",
       "indexerNotObject": "索引器配置必须是对象",
       "invalidIndexerKey": "索引器编号为空或重复",
+      "invalidRetrySource": "此搜索来源已不可用",
       "invalidIndexerName": "索引器名称须为 1 到 80 个字符",
       "invalidApiKey": "API key 格式不正确",
       "invalidSizeRange": "体积区间须在 0 到 1 TiB 之间，下限不能大于上限",
@@ -1890,12 +1939,12 @@
       "accountSuspended": "{{label}} 账号被临时停用（站方判定浏览太快），{{time}} 自动恢复；停的是账号，换出口没用，Peach 先暂停向它请求",
       "geoRestricted": "{{label}} 不对当前出口所在的地区开放，请在代理里给它换一个它接受的地区的出口；暂停向它请求 {{minutes}} 分钟",
       "ipBanned": "{{label}} 封禁了当前出口 IP，暂停向它请求一段时间，也可以在代理里给它换一个出口",
-      "requestBudgetSpent": "本趟采集次数已用完，再跑一次接着采；已有图片保留",
-      "timeBudgetSpent": "本趟采集时间已用完，再跑一次接着采；已有图片保留",
-      "downloadBudgetSpent": "本趟下载量已用完，再跑一次接着采；已有图片保留",
-      "coolingDown": "来源正在冷却，请稍后重试；已有图片保留",
+      "requestBudgetSpent": "已达到本次查询次数上限。重新运行可继续，已有图片会保留。",
+      "timeBudgetSpent": "已达到本次查询的时间上限。重新运行可继续，已有图片会保留。",
+      "downloadBudgetSpent": "已达到本次下载流量上限。重新运行可继续，已有图片会保留。",
+      "coolingDown": "已暂时停止访问来源，请稍后重试。已有图片会保留。",
       "challengeTimedOut": "来源的人机验证超时，已有图片保留。等来源恢复后再试。若需手动验证，请先选「保留窗口」，再在运行 Peach 的电脑上切换到采集浏览器",
-      "rateLimited": "来源限流，已记录冷却时间；已有图片保留",
+      "rateLimited": "来源限制了请求频率，请稍后重试。已有图片会保留。",
       "coolingDownNamed": "{{label}} 暂停中，约 {{minutes}} 分钟后再试",
       "rateLimitedNamed": "{{label}} 限流，约 {{minutes}} 分钟后再试",
       "refusedNamed": "{{label}} 拒绝了当前出口的请求，多半是请求太频繁或出口被拦；暂停约 {{minutes}} 分钟，也可以在代理里给它换一个出口",
@@ -1904,10 +1953,10 @@
       "browserModeInvalid": "采集浏览器模式只收 {{choices}}"
     },
     "downloadPostprocess": {
-      "noLandingPath": "下载任务没有落地路径",
-      "noVideoInLanding": "落地目录里没有可识别的视频",
+      "noLandingPath": "下载服务未提供文件保存位置",
+      "noVideoInLanding": "下载目录里没有可识别的视频",
       "mainBoundToOtherCode": "正片已绑定其他番号：{{code}}",
-      "configMismatchProbe": "当前馆藏与媒体配置不一致，不能探测下载媒体",
+      "configMismatchProbe": "当前馆藏与媒体库设置不一致，无法读取下载文件的信息",
       "configMismatchCollect": "当前馆藏与媒体配置不一致，不能采集下载资料",
       "collectFailed": "资料采集失败",
       "organizeIncomplete": "文件整理未完成：{{reasons}}",
@@ -2200,6 +2249,17 @@
       "tooSmall": "图片太小，至少要 200 × 200",
       "nothingToRestore": "这部片用的不是换上的封面，没有可恢复的"
     },
+    "catalogMembership": {
+      "profileDetailsInvalid": "请检查资料格式，并填写完整的 HTTP 或 HTTPS 链接。",
+      "profileChanged": "档案资料已发生变化，请刷新后重新编辑。",
+      "profileNameUnavailable": "请选择已有名称，或先添加别名。该名称也可能已被其他档案使用。",
+      "aliasesInvalid": "最多填写 20 个别名，每个不能超过 200 个字。",
+      "descriptionInvalid": "简介不能超过 2,000 个字。",
+      "aliasTaken": "「{{alias}}」已是同类档案的名称，请换一个别名。",
+      "selectionInvalid": "请选择有效的归属档案和馆藏视频。厂牌和系列每次只能选择一项。",
+      "videoMissing": "部分视频已不在馆藏里，请重新选择。",
+      "planChanged": "馆藏或归属已变更，请重新查看归类范围。"
+    },
     "itemEdit": {
       "assetMissing": "这部影片已经不在馆藏里",
       "malformed": "提交的编辑内容格式不对",
@@ -2371,8 +2431,8 @@
       "previewsNeedWriter": "生成预览图需要共享馆藏写入连接",
       "nfoCodeConflict": "文件名与 NFO 番号冲突，请复核",
       "notInLibrary": "所选影片不属于当前媒体库",
-      "deadlineRetryLater": "外部资料查询超出时间上限，可稍后重试",
-      "deadline": "外部资料查询超出时间上限",
+      "deadlineRetryLater": "读取外部资料超时，请稍后重试",
+      "deadline": "读取外部资料超时",
       "noAmaneSites": "这个番号的链上没有经 amane 桥问的站",
       "amaneBridgeFailed": "amane 桥：{{error}}",
       "amaneSitesSaidNo": "amane 桥问的几站都没有这个番号",
@@ -2416,7 +2476,7 @@
       "someCoverSourcesUnfetched": "封面已有；没答上的图源：{{problems}}"
     },
     "followStream": {
-      "coolingDown": "{{provider}} 限流冷却中，{{seconds}} 秒后再试",
+      "coolingDown": "{{provider}} 限制了请求频率，请在 {{seconds}} 秒后重试",
       "recentMiss": "上次读取来源媒体失败，请稍后再试",
       "noSuchMedia": "媒体序号不存在",
       "badMediaEntry": "媒体条目格式不符",
@@ -2585,7 +2645,7 @@
       "emptyGenre": "要收录的 genre 是空的"
     },
     "mediaProbe": {
-      "strmIsoNotProbed": "STRM 和 ISO 不执行视频探测"
+      "strmIsoNotProbed": "跳过读取 STRM 和 ISO 文件的视频信息"
     },
     "platform": {
       "windowsDirectoryUnavailable": "无法确定 Windows 系统目录"
@@ -2835,12 +2895,12 @@
       "placeholder": "来源给的是「准备中」占位图",
       "officialPlaceholderOnly": "官方封面地址只回「准备中」占位图：未发售的新作是官方还没出图，旧作多半已从官方下架",
       "mibNotJav": "韩国 MIB 不适用 JAV 封面来源",
-      "noCandidates": "所有渠道都没有候选",
+      "noCandidates": "没有找到可用的封面",
       "hostsUnreachable": "官方图片主机都连不上",
-      "deadline": "动作预算已用尽",
+      "deadline": "等待资料来源响应超时，请稍后重试",
       "dmmFailed": "DMM：{{error}}",
-      "coolingDown": "封面来源正在冷却，请稍后重试；已有图片保留",
-      "catalogUnfinished": "官方目录查询未完成，封面候选仍待确认",
+      "coolingDown": "已暂时停止访问封面来源，请稍后重试。已有图片会保留。",
+      "catalogUnfinished": "官方目录查询未完成，暂时无法确认是否有可用封面",
       "allAnimated": "官方候选都是动图",
       "downloadsFailed": "可用候选完整下载都失败",
       "sizeChanged": "尺寸变化：日志 {{expectedWidth}}x{{expectedHeight}}，当前 {{width}}x{{height}}",
@@ -2900,7 +2960,7 @@
       "loginRequired": "javdb 要求登录",
       "identityAmbiguous": "javdb 同番号对应多个作品，请核对来源身份：{{identities}}",
       "detailCodeMismatch": "javdb 详情页的番号与搜索结果不一致",
-      "budgetExceeded": "JavDB 作品资料查询超出本次预算"
+      "budgetExceeded": "JavDB 作品资料查询达到上限"
     },
     "onepondo": {
       "unrecognizedCode": "这个番号不是{{label}}的写法",
@@ -2952,7 +3012,7 @@
       "selfCheckUnfinished": "amane 运行环境自检未完成，请在来源和凭证中重试"
     },
     "performerAliasFollowup": {
-      "coolingDown": "来源正在冷却",
+      "coolingDown": "已暂时停止访问来源",
       "requestsUsedUp": "这一条的请求数用完了",
       "networkFailed": "网络请求失败：{{type}}",
       "rateLimited": "来源限流（429）",
@@ -3181,15 +3241,15 @@
       "resolveProgressLines": "查找关注来源：来源 {{current}}/{{total}} · {{provider}}（第 {{line}}/{{lines}} 行）"
     },
     "webJavDiscovery": {
-      "byteBudget": "本轮流量预算已用完",
+      "byteBudget": "已达到本次读取的流量上限",
       "cancelled": "已取消作品资料读取",
       "cancelling": "正在取消作品资料读取",
       "complete": "作品资料读取完成",
       "reading": "正在读取作品资料",
-      "requestBudget": "本轮请求预算已用完",
+      "requestBudget": "已达到本次读取的请求次数上限",
       "sourceCooldown": "来源暂时不可用，已停止读取",
       "stopped": "已停止读取作品资料",
-      "timeBudget": "本轮时间预算已用完",
+      "timeBudget": "已达到本次读取的时间上限",
       "unfetched": "作品资料采集失败"
     },
     "webLinks": {
@@ -3336,9 +3396,9 @@
       "stillOnDisk": "文件仍在盘上"
     },
     "webFeeds": {
-      "cooling": "来源 正在冷却，这一轮没有拉",
-      "deferredRest": "其余 {{count}} 个源顺延到冷却结束后再拉",
-      "sourceCooling": "{{source}} 正在冷却，这一轮没有拉"
+      "cooling": "已暂时停止访问来源，本次未检查更新",
+      "deferredRest": "其余 {{count}} 个来源将在恢复访问后检查更新",
+      "sourceCooling": "已暂时停止访问 {{source}}，本次未检查更新"
     },
     "webFollow": {
       "nameContainsEvidence": "规范化名称存在包含关系，仅供人工确认",
@@ -3426,7 +3486,7 @@
       "action": {
         "verifyToken": "核对 API 令牌",
         "findTarget": "查找目标目录",
-        "refreshLanding": "刷新落地目录",
+        "refreshLanding": "刷新下载目录",
         "readQuota": "查离线配额",
         "listOffline": "查离线任务",
         "createFolder": "新建目录",
@@ -3533,6 +3593,18 @@
       "accepted": "正在卸载，Peach 将退出。完成后可关闭此页。"
     },
     "backgroundIssues": {
+      "mediaCapacity": {
+        "title": "存储容量不足，媒体修复已暂停",
+        "link": "打开修复设置"
+      },
+      "mediaMounts": {
+        "title": "媒体挂载需要处理",
+        "link": "打开系统诊断"
+      },
+      "sourceAuth": {
+        "title": "来源需要重新验证 · {{source}}",
+        "link": "打开来源设置"
+      },
       "pushDiscovery": {
         "title": "自动发现新文件入库失败",
         "link": "打开推送设置"
@@ -3559,7 +3631,7 @@
       },
       "librarySharing": {
         "title": "馆藏分享上传失败",
-        "link": "打开 Peach 共建计划设置"
+        "link": "打开可选遥测设置"
       },
       "automaticUpdates": {
         "title": "自动更新出错",
@@ -4339,7 +4411,7 @@
         "serverError": "来源服务异常",
         "parseError": "资料解析失败",
         "notFound": "上次查询未命中",
-        "cooling": "来源正在冷却",
+        "cooling": "已暂时停止访问来源",
         "failed": "来源资料读取失败",
         "parsed": "资料解析通过",
         "parsedBefore": "曾解析成功，近期解析状态待复查",
@@ -4489,7 +4561,7 @@
         "session": "登录会话",
         "cdn": "图片 CDN"
       },
-      "cooldown": "来源正在冷却，请稍后重试。",
+      "cooldown": "已暂时停止访问来源，请稍后重试。",
       "proxy": "代理连接失败，请检查 Peach 代理。",
       "timeout": "来源连接超时，请稍后重试或检查连接方式。",
       "cdnUnreachable": "无法连接来源。{{hint}}",
@@ -4512,7 +4584,7 @@
         "ok": "可连接",
         "auth": "登录或人机验证",
         "http": "HTTP 错误",
-        "cooldown": "冷却",
+        "cooldown": "暂时停止访问",
         "network": "网络失败",
         "skipped": "未检查"
       }
@@ -4528,7 +4600,7 @@
       }
     },
     "followCheck": {
-      "coolingDown": "{{provider}} 限流冷却中，{{seconds}} 秒后再试，本次跳过"
+      "coolingDown": "本次跳过 {{provider}}。来源限制了请求频率，请在 {{seconds}} 秒后重试"
     },
     "followEvidence": {
       "runLabel": "删除旧快照",
@@ -4809,12 +4881,18 @@
     }
   },
   "tray": {
+    "desktopAlerts": {
+      "startup": "Peach 启动遇到问题，请查看启动诊断。",
+      "service": "Peach 服务持续不可用，请查看系统诊断。",
+      "database": "Peach 无法读取媒体库数据库，请查看系统诊断。",
+      "mounts": "媒体库目录持续无法访问，请检查挂载状态。",
+      "capacity": "容量保护已暂停部分后台处理，请查看容量设置。"
+    },
     "listSeparator": "、",
     "clauseSeparator": "；",
     "menu": {
       "tooltip": "Peach · 蜜桃",
       "open": "打开 Peach",
-      "openInBrowser": "用浏览器打开（不开独立窗口）",
       "reopenSetup": "重新打开设置页",
       "configure": "配置 Peach",
       "status": "状态：{{status}}",
@@ -5080,6 +5158,62 @@
     },
     "userscriptBridge": {
       "title": "Peach 用户脚本连接"
+    }
+  },
+  "helpGuide": {
+    "library": {
+      "excerpt": "先在「Peach 配置 → 媒体库与入库」添加运行 Peach 的设备能读取的目录。Docker 使用容器内路径。然后打开「管理 → 数据管理 → 扫描与采集」同步，新增文件可选「同步新增文件」。"
+    },
+    "settings": {
+      "excerpt": "从管理菜单或设置弹窗打开「Peach 配置」。媒体目录在「媒体库与入库」，采集来源和登录在「来源与订阅」，监听端口和 Peach 代理在「网络与访问」。桌面版配置请在运行 Peach 的电脑上操作。"
+    },
+    "playback": {
+      "excerpt": "先确认运行 Peach 的设备仍能读取视频文件。需要转码时，在「Peach 配置 → 媒体库与入库 → 视频播放」检查转码方式和画质上限。硬件转码失败时可以切到软件转码再试。"
+    },
+    "assistant": {
+      "excerpt": "打开「设置 → AI 接入」，验证并保存服务，再回到 AI 助手选择模型。文字问题可以直接查公开说明。发送截图需要支持图片输入的模型。"
+    },
+    "scraping": {
+      "excerpt": "先在「全部内容」确认文件已入库，再查看识别出的番号和「扫描与采集」的问题清单。需要补文字资料或封面时，可在「更多同步方式」只补资料；九宫格等预览图可单独生成。来源显示超时、拒绝访问或限流时，先检查来源连接和登录状态，再重试未完成项。"
+    },
+    "proxy": {
+      "excerpt": "在「Peach 配置 → 网络与访问 → Peach 代理」选择跟随系统、直接连接或自定义代理，并从运行 Peach 的设备检查连接。来源可单独设为直连，在「来源与订阅」检查该来源的连接方式和登录状态。自定义代理地址必须能从运行 Peach 的设备访问。遇到来源限流，等待冷却后再重试未完成项。"
+    },
+    "install": {
+      "excerpt": "在 compose.yaml 同目录配置 .env。把 PEACH_MEDIA_ROOT 指向宿主机的媒体目录。如果要从同一局域网的其它设备访问，把 PEACH_BIND 设为 NAS 的局域网 IP。运行 docker compose up -d，再用浏览器打开宿主机地址的 8900 端口。Peach 默认使用持久卷保存 /data，媒体单独挂到 /media。"
+    },
+    "install_overview": {
+      "excerpt": "- **Windows**：从发布页选择 x64 安装包或免安装 ZIP。\n- **macOS**：按芯片选择 Apple Silicon 或 Intel 版 DMG。\n- **NAS 和 VPS**：使用 Docker Compose。"
+    },
+    "install_windows": {
+      "excerpt": "从发布页下载 Windows x64 安装包或免安装 ZIP，并核对 SHA-256。使用免安装 ZIP 时，完整解压后在解压目录内运行 Peach.exe。打开首次设置页后添加媒体目录，再按需扫描。"
+    },
+    "install_macos": {
+      "excerpt": "从发布页按芯片下载 Apple Silicon 或 Intel 版 DMG。核对 SHA-256 后，打开镜像并把 Peach 拖到「应用程序」。首次打开后按引导选择数据目录和媒体目录。"
+    },
+    "mobile": {
+      "excerpt": "在 Peach 的首次设置或配置中启用局域网访问。在同一网络的手机、平板或电脑上打开设置页显示的地址，并按部署方式设置访问密码。若 .local 地址打不开，使用设置页显示的 IP 地址和端口。"
+    },
+    "storage": {
+      "excerpt": "先确认配置页「存储空间」显示的实际数据目录。升级前保留数据目录，迁移时使用应用的迁移入口。Docker 请保留 /data 的持久卷，/media 是单独的媒体挂载。账本备份和完整数据目录备份覆盖的内容不同，换设备或迁移时保留完整数据目录。"
+    },
+    "cloud": {
+      "excerpt": "把网盘用 CloudDrive2 等工具挂载成 Peach 可访问的目录，再在 Peach 配置媒体来源。NAS 的 SMB 共享也可作为媒体来源。Docker 里填写容器内路径，CloudDrive2 的动态挂载需要宿主 Linux 支持挂载传播。"
+    },
+    "troubleshoot": {
+      "excerpt": "- **安装或启动失败**：先核对安装包是否对应系统和架构，并保存完整报错。使用 Windows 免安装包时，先完整解压，保留整个 Peach 目录，再运行 `Peach.exe`。Docker 容器起不来时，先看容器启动日志。\n- **视频播放失败**：确认运行 Peach 的设备仍能读取原文件，再用一部已知能播放的视频对照。需要转码时，检查 FFmpeg 和「媒体库与入库 → 视频播放」的转码方式。硬件转码失败时，可以切到软件转码再试。"
+    },
+    "feedback": {
+      "excerpt": "用页面右下角的「反馈」提交问题，附上 Peach 版本、部署方式、复现步骤和完整报错。需要进一步排查时，可以导出诊断报告。公开分享前，请遮盖令牌、Cookie、数据库和带签名的私有链接。"
+    },
+    "app_home": {
+      "excerpt": "如果首次设置页空白，先从运行 Peach 的电脑重新打开应用，再访问首次设置页。看到报错时保留报错文字，并记下安装方式。如果打开的是别的设备上的地址，先在运行 Peach 的电脑上完成首次设置。"
+    },
+    "library_home": {
+      "excerpt": "侧栏还在但作品区空白时，先切换到「全部媒体库」并清除筛选。仍没有作品时，在「管理 → 数据管理 → 扫描与采集」查看媒体目录和入库结果。如果侧栏也一起消失，先刷新一次，仍空白时保留截图或报错。"
+    },
+    "site_home": {
+      "excerpt": "如果 peach.video 官网首页空白，可以刷新一次，再用无痕窗口打开同一个网址。如果只有官网打不开，下载和文档也可从 Peach 的 GitHub 仓库进入。仍然空白时，可记录访问网址和浏览器报错。"
     }
   }
 }

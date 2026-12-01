@@ -561,6 +561,13 @@ describe('设计决定：关注详情、作品详情、播放器与侧栏', () =
       assert.deepEqual([box.x, box.y, box.width], [8, 8, MOBILE.width - 16]);
       assert.equal((await styleOf(page, '#stage > [data-stage-scroll]', ['overflow-y']))!['overflow-y'], 'auto');
       assert.deepEqual(await styleOf(page, '#stage [data-stage-media]', ['position', 'top']), { position: 'sticky', top: '0px' });
+      const scroll = page.locator('#stage > [data-stage-scroll][data-scroll-edges]');
+      const initialMask = await scroll.evaluate(node => getComputedStyle(node).maskImage);
+      await scroll.evaluate(node => { node.scrollTop = 32 });
+      const upperEdge = page.locator('#stage > .ui-ov-edges.ui-can-scroll-top > .ui-ov-edge-top');
+      await upperEdge.waitFor({ state: 'attached' });
+      assert.equal(await scroll.evaluate(node => getComputedStyle(node).maskImage), initialMask);
+      assert.equal(await upperEdge.isVisible(), false);
       assert.deepEqual(withoutPlayer(opened.problems), []);
     } finally {
       await opened.close();
@@ -653,11 +660,12 @@ describe('设计决定：关注详情、作品详情、播放器与侧栏', () =
     }
   });
 
-  it('播放器的设置面板与右键菜单：同一档黑、浮层圆角、48px 的行；右键菜单悬停抬一层白', { timeout: 60_000 }, async () => {
+  it('播放失败时设置面板用深色实底，右键菜单保留半透明底色和 48px 的行', { timeout: 60_000 }, async () => {
     const opened = await openItemPage(browser, `/assets/${ITEM.plain}`, DESKTOP);
     try {
       const page = opened.page;
       await page.locator('#stage #playerStatsBtn').waitFor();
+      await page.locator('#stage .video-js.vjs-error').waitFor({ state: 'attached' });
       const menu = '#stage .vjs-peach-settings-menu';
       /* 关闭态不能是 display:none：它没有可过渡的中间态，面板只会瞬间消失。 */
       assert.deepEqual(await styleOf(page, menu, ['display', 'opacity', 'visibility']),
@@ -665,7 +673,7 @@ describe('设计决定：关注详情、作品详情、播放器与侧栏', () =
       await page.locator('#stage .vjs-peach-settings-toggle').dispatchEvent('click');
       const floating = await tokenOf(page, menu, '--floating-radius');
       const settings = (await styleOf(page, menu, ['background-color', 'border-top-left-radius', 'width', 'backdrop-filter']))!;
-      assert.equal(settings['background-color'], PLAYER_BLACK);
+      assert.equal(settings['background-color'], 'rgb(21, 21, 21)');
       assert.equal(settings['backdrop-filter'], 'blur(16px)', '设置面板的毛玻璃没生效');
       assert.equal(settings['border-top-left-radius'], floating);
       assert.ok(parseFloat(settings.width!) <= 274, `设置面板宽 ${settings.width}`);
@@ -765,7 +773,7 @@ describe('设计决定：关注详情、作品详情、播放器与侧栏', () =
           })(),
           circle: read('[data-immerse-circle]', ['width', 'height', 'border-radius', 'background-color', 'color']),
           glyph: read('[data-immerse-circle] svg', ['width', 'height', 'fill', 'stroke']),
-          author: read('[data-immerse-author]>a', ['color', 'font-weight']),
+          author: read('[data-immerse-owner]', ['color', 'font-weight']),
           title: read('[data-immerse-title]', ['font-size', 'font-weight', 'text-overflow', 'white-space', 'pointer-events']),
           caption: read('[data-immerse-ui]', ['pointer-events']),
           progress: read('[data-immerse-bar] i', ['height']),
@@ -821,7 +829,7 @@ describe('设计决定：关注详情、作品详情、播放器与侧栏', () =
       await page.evaluate(() => { document.documentElement.dataset.theme = 'light' });
       assert.deepEqual(await page.evaluate(() => [
         getComputedStyle(document.querySelector('[data-immerse]')!).backgroundColor,
-        getComputedStyle(document.querySelector('[data-immerse-author]>a')!).color,
+        getComputedStyle(document.querySelector('[data-immerse-owner]')!).color,
       ]), ['rgb(15, 15, 15)', 'rgb(241, 241, 241)']);
       assert.deepEqual(opened.problems.filter((line) => !line.includes('VIDEOJS')), []);
     } finally {
@@ -894,7 +902,7 @@ describe('设计决定：关注详情、作品详情、播放器与侧栏', () =
       assert.deepEqual(current.fill, ['rgba(0, 0, 0, 0)', 'none', 'none'], '当前项自己铺了底，静止时就是两层底叠着');
       assert.equal(current.color, await tokenColor(page, '#drawer', '--glass-text'), '当前项的字色不是玻璃上的字色');
       const idle = await read('studios');
-      assert.equal(idle.color, await tokenColor(page, '#drawer', '--color-text-secondary'), '未选中项的字色不是次要文字色');
+      assert.equal(idle.color, await tokenColor(page, '#drawer', '--glass-text-secondary'), '未选中项使用玻璃背景的次要文字色');
 
       await page.locator('#drawer [data-sidebar-nav] [data-nav="studios"]').hover();
       const hovered = await read('studios');
@@ -946,7 +954,7 @@ describe('设计决定：关注详情、作品详情、播放器与侧栏', () =
         return {
           toggle: [Math.round(toggle.width), Math.round(toggle.height)],
           groups: [...new Set([...drawer.querySelectorAll('[data-sidebar-group]')].map((group) => getComputedStyle(group).display))],
-          labels: [...new Set([...drawer.querySelectorAll('[data-sidebar-nav] button span')].map((span) => getComputedStyle(span).maxWidth))],
+          labels: [...new Set([...drawer.querySelectorAll('[data-sidebar-nav] [data-nav] span')].map((span) => getComputedStyle(span).maxWidth))],
         };
       });
       assert.deepEqual(rail, { toggle: [36, 20], groups: ['none'], labels: ['0px'] }, '收起的窄栏不是一列图标');
