@@ -1,8 +1,9 @@
-"""按文件名认艺人：`艺人名 - 片名.mp4` 这类文件名开头写着的艺人，库里已经有这位就关联上。
+"""按文件名认艺人：文件名开头或正文里写着库里已有艺人时自动关联。
 
-欧美片常这样命名（`Tru Kait - Milf Blonde and ….mp4`、`Riley Reid, Lana Rhoades - ….mp4`），
-没有番号，刮削也不一定对得上。只认库里**已有**的艺人（规范名或别名，大小写与写法不计），
-同名的有好几位就不认；文件名开头没有「 - 」分隔、或像番号的都不碰。已有演员关联的视频不动。
+欧美片常见写法：`Tru Kait - Milf Blonde….mp4`、`Anna Polina (Anna French Maid Service).wmv`、
+`Brazzers - Anna Polina - Title.mp4`、`Blacked.20.05.01.Anna.Polina.Title.mp4`。
+只认库里**已有**且不重名的艺人（规范名或别名，大小写与写法不计）；已有演员关联的视频不动。
+全文件名兜底仅匹配多词英文全名（防单词误伤）或 ≥3 字的中日文名。
 
 关联来源记为 `SOURCE`，可整批撤回（`undo`）。扫描登记新文件时自动跑（`scan` 调 `link_new`），
 数据管理「按文件夹归艺人」页可对全库补一遍（`link_all`）。
@@ -17,24 +18,39 @@ from pathlib import PureWindowsPath
 SOURCE = "filename-performer"
 
 _SEPARATOR = re.compile(r"\s+[-–—]\s+")
+_BRACKET_TITLE = re.compile(r"^\s*([^\[\]【】()（）]+?)\s*[\[【(（][^\[\]【】()（）]+[\]】)）]")
 _SITE_PREFIX = re.compile(r"^\s*[\[【(（][^\]】)）]{1,40}[\]】)）]\s*")
 _NAME_SPLIT = re.compile(r"\s*(?:,|，|、|&|＆|\band\b|\bx\b|\bfeat\.?)\s*", re.IGNORECASE)
 _DIGITS = re.compile(r"\d")
+_TOKEN_BREAK = re.compile(r"[\s._\-()（）\[\]【】,，、&＆/+]+")
+_CJK = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
 
 
-def names_in(file_name: str) -> list[str]:
-    """文件名开头「 - 」之前写的艺人名；没有这个分隔、或开头像番号或日期时返回空。"""
+def _extract_names(head: str) -> list[str]:
     from .catalog_rules import is_jav_code
-    stem = PureWindowsPath(str(file_name or "")).stem
-    stem = _SITE_PREFIX.sub("", stem)
-    parts = _SEPARATOR.split(stem, maxsplit=1)
-    if len(parts) < 2:
-        return []
-    head = parts[0].strip()
+    head = head.strip()
     if not head or is_jav_code(head) or _DIGITS.search(head) or len(head) > 80:
         return []
     names = [name.strip(" ._") for name in _NAME_SPLIT.split(head)]
     return [name for name in names if 2 <= len(name) <= 40]
+
+
+def names_in(file_name: str) -> list[str]:
+    """文件名开头（` - ` 或括号前）写的艺人名；也兼容 `厂牌 - 艺人名 - 片名`。"""
+    stem = PureWindowsPath(str(file_name or "")).stem
+    stem = _SITE_PREFIX.sub("", stem)
+    parts = _SEPARATOR.split(stem, maxsplit=2)
+    if len(parts) >= 2:
+        names = _extract_names(parts[0])
+        if len(parts) >= 3:
+            for extra in _extract_names(parts[1]):
+                if extra not in names:
+                    names.append(extra)
+        return names
+    bracketed = _BRACKET_TITLE.match(stem)
+    if bracketed:
+        return _extract_names(bracketed.group(1))
+    return []
 
 
 def _performer(connection, name: str) -> tuple[int, str] | None:
@@ -47,6 +63,38 @@ def _performer(connection, name: str) -> tuple[int, str] | None:
         "SELECT DISTINCT e.id, e.canonical_name FROM entity e LEFT JOIN entity_alias al ON al.entity_id=e.id "
         "WHERE e.kind='performer' AND (e.normalized_name=? OR al.normalized_alias=?)", (key, key)).fetchall()
     return (int(rows[0][0]), str(rows[0][1])) if len(rows) == 1 else None
+
+
+def _performer_index(connection):
+    """一次建好全库唯一艺人索引：精确键表 + 安全全文件名匹配表。"""
+    rows = connection.execute(
+        "SELECT e.id, e.canonical_name, e.normalized_name, al.normalized_alias "
+        "FROM entity e LEFT JOIN entity_alias al ON al.entity_id=e.id WHERE e.kind='performer'"
+    ).fetchall()
+    buckets: dict[str, set[tuple[int, str]]] = {}
+    for entity_id, canonical, normalized, alias in rows:
+        target = (int(entity_id), str(canonical))
+        for key in (normalized, alias):
+            cleaned = str(key or "").strip()
+            if cleaned:
+                buckets.setdefault(cleaned, set()).add(target)
+    exact: dict[str, tuple[int, str]] = {}
+    latin_multi: list[tuple[str, tuple[int, str]]] = []
+    cjk_names: list[tuple[str, tuple[int, str]]] = []
+    for key, targets in buckets.items():
+        if len(targets) != 1:
+            continue
+        hit = next(iter(targets))
+        exact[key] = hit
+        if _CJK.search(key):
+            if len(key) >= 3:
+                cjk_names.append((key, hit))
+        else:
+            phrase = _TOKEN_BREAK.sub(" ", key).strip()
+            words = [w for w in phrase.split(" ") if w]
+            if len(words) >= 2 and all(len(w) >= 2 for w in words) and sum(len(w) for w in words) >= 5:
+                latin_multi.append((f" {phrase} ", hit))
+    return exact, latin_multi, cjk_names
 
 
 def _unattributed(connection, asset_ids=None):
@@ -67,18 +115,30 @@ def _unattributed(connection, asset_ids=None):
 
 def matches(connection, asset_ids=None) -> list[dict]:
     """能认出艺人的视频与认出的名字，供预览和写入共用。"""
+    from .entities import normalize_entity_name
+    exact, latin_multi, cjk_names = _performer_index(connection)
+    if not exact:
+        return []
     found = []
-    cache: dict[str, tuple[int, str] | None] = {}
     for asset_id, name in _unattributed(connection, asset_ids):
-        performers = []
-        for written in names_in(str(name or "")):
-            if written.casefold() not in cache:
-                cache[written.casefold()] = _performer(connection, written)
-            hit = cache[written.casefold()]
+        raw_name = str(name or "")
+        performers: list[tuple[int, str]] = []
+        for written in names_in(raw_name):
+            hit = exact.get(normalize_entity_name(written))
             if hit and hit not in performers:
                 performers.append(hit)
+        if not performers:
+            stem = PureWindowsPath(raw_name).stem
+            norm_stem = normalize_entity_name(stem)
+            spaced = f" {_TOKEN_BREAK.sub(' ', norm_stem).strip()} "
+            for needle, hit in latin_multi:
+                if needle in spaced and hit not in performers:
+                    performers.append(hit)
+            for needle, hit in cjk_names:
+                if needle in norm_stem and hit not in performers:
+                    performers.append(hit)
         if performers:
-            found.append({"id": int(asset_id), "name": str(name or ""), "performers": performers})
+            found.append({"id": int(asset_id), "name": raw_name, "performers": performers})
     return found
 
 

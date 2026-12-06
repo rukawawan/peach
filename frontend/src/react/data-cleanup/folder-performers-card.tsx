@@ -41,8 +41,8 @@ function FilenamePerformers({ toast }: { toast(message: string): void }) {
     <Fieldset layout="stack" labelledBy="filename-performers-title">
       <FieldsetTitle id="filename-performers-title">按文件名认艺人</FieldsetTitle>
       <p className="text-body-regular text-text-secondary">
-        文件名开头写着「艺人名 - 片名」的（如 Tru Kait - ….mp4、Riley Reid, Lana Rhoades - ….mp4），
-        只要这位艺人库里已经有，就把还没归属的视频记到她名下。新入库的扫描时自动认；已有的在这里补一遍。
+        文件名里写着库里已有艺人的（支持「艺人名 - 片名」「艺人名 (片名)」「厂牌 - 艺人名 - 片名」以及点号/下划线分隔的欧美全名或中日文名），
+        会把还没归属的视频自动记到她名下。新入库的扫描时自动认；已有的在这里补一遍。
         同名的有好几位、或库里还没有这位的不认。
       </p>
       <div className="flex flex-wrap gap-2">

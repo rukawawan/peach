@@ -57,9 +57,33 @@ class FilenamePerformerTests(unittest.TestCase):
     def test_names_need_a_spaced_dash_and_no_code_or_date(self):
         self.assertEqual(fp.names_in('[Brazzers] Mia Malkova & Kayden Kross - Title.mkv'), ['Mia Malkova', 'Kayden Kross'])
         self.assertEqual(fp.names_in('Riley Reid, Lana Rhoades - X.mp4'), ['Riley Reid', 'Lana Rhoades'])
+        self.assertEqual(fp.names_in('Anna Polina (Anna French Maid Service).wmv'), ['Anna Polina'])
+        self.assertEqual(fp.names_in('Brazzers - Anna Polina - French Maid.mp4'), ['Brazzers', 'Anna Polina'])
         self.assertEqual(fp.names_in('SSIS-001 - x.mp4'), [])
         self.assertEqual(fp.names_in('2019-05-01 - x.mp4'), [])
         self.assertEqual(fp.names_in('Riley-Reid.mp4'), [])
+
+    def test_parentheses_dots_and_whole_filename_matching_avoid_short_word_false_positives(self):
+        with self.contract.write_transaction() as connection:
+            connection.execute("INSERT INTO entity(kind,canonical_name,normalized_name,created_at,updated_at) "
+                               "VALUES('performer','Anna Polina','anna polina','2026-01-01','2026-01-01')")
+            connection.execute("INSERT INTO entity(kind,canonical_name,normalized_name,created_at,updated_at) "
+                               "VALUES('performer','Summer','summer','2026-01-01','2026-01-01')")
+            connection.execute("INSERT INTO entity(kind,canonical_name,normalized_name,created_at,updated_at) "
+                               "VALUES('performer','三上悠亜','三上悠亜','2026-01-01','2026-01-01')")
+            extra = [
+                (10, 'Anna Polina (Anna French Maid Service).wmv'),
+                (11, 'Blacked.20.05.01.Anna.Polina.French.Maid.mp4'),
+                (12, 'Brazzers - 2017 Anna Polina Can Not Stop.mp4'),
+                (13, 'Summer Vacation in Paris.mp4'),
+                (14, '2018_三上悠亜_合集.mp4'),
+            ]
+            for asset_id, name in extra:
+                connection.execute("INSERT INTO asset(id,location,path,name,medium) VALUES(?,'local',?,?,'video')",
+                                   (asset_id, 'D:\\Downloads\\' + name, name))
+        with self.contract.read_connection() as connection:
+            found = {item['id']: [p[1] for p in item['performers']] for item in fp.matches(connection, [10, 11, 12, 13, 14])}
+        self.assertEqual(found, {10: ['Anna Polina'], 11: ['Anna Polina'], 12: ['Anna Polina'], 14: ['三上悠亜']})
 
 
 if __name__ == '__main__':
