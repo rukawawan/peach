@@ -13,11 +13,12 @@ import { ModalFrame } from '../components/modal-frame';
 import { AssistantAvatar, AssistantMascot } from './assistant-mascot';
 import { AVATAR_COLORS, AVATAR_EXPRESSIONS, AVATAR_SHAPES, DEFAULT_ASSISTANT_AVATAR, isDefaultAssistantAvatar, type AssistantProfile } from './assistant-profile';
 import { assistantCopy } from './assistant-workspace';
+import { SettingsCard } from '@/components/application/settings/settings-rows';
+import { SettingsRow } from '../components/settings-row';
 
 const namespace = 'catalog.libraryAssistant.profile.';
 const copy = (key: string) => assistantCopy('profile.' + key);
 const heading = () => assistantCopy('agentSettings');
-const group = 'rounded-2xl bg-background-secondary-default';
 
 export function AssistantSettings({ profile, update, disabled, canConfigure }: {
   profile: AssistantProfile; update(change: Partial<AssistantProfile>): void;
@@ -39,7 +40,7 @@ export function AssistantSettings({ profile, update, disabled, canConfigure }: {
       </header>
       <div className="flex min-w-0 flex-col gap-4 px-4 pb-6">
         <AvatarEditor profile={profile} update={update} />
-        <div className={group} data-ai-profile-fields="">
+        <div className="contents" data-ai-profile-fields=""><SettingsCard>
           <ProfileRow field="name">
             <Input size="small" className="w-full" aria-label={copy('name')} placeholder={assistantCopy('help.assistant')}
               value={profile.name} onChange={name => update({ name })} maxLength={40} />
@@ -53,8 +54,8 @@ export function AssistantSettings({ profile, update, disabled, canConfigure }: {
               aria-label={copy('description')} value={profile.description}
               onChange={description => update({ description })} maxLength={240} rows={2} resize="none" />
           </ProfileRow>
-        </div>
-        <div className={group}>
+        </SettingsCard></div>
+        <SettingsCard>
           <ProfileRow field="language">
             <Select size="sm" aria-label={copy('language')} selectedKey={profile.language}
               onSelectionChange={key => { if (key === 'auto' || INTERFACE_LANGUAGES.includes(key as typeof INTERFACE_LANGUAGES[number])) {
@@ -68,7 +69,7 @@ export function AssistantSettings({ profile, update, disabled, canConfigure }: {
             <Switch size="sm" isSelected={profile.notify} aria-label={copy('notifications')}
               onChange={notify => update({ notify })} />
           </ProfileRow>
-        </div>
+        </SettingsCard>
         {canConfigure ? <LinkButton href="/settings/ai#ai-prompts" size="small" trailingIcon={RiArrowRightLine}
           className="min-h-8 self-start" data-copy-interact="">
           <span data-copy-key="settings.aiLibrary.prompts.title">{t('settings:aiLibrary.prompts.title')}</span>
@@ -79,15 +80,11 @@ export function AssistantSettings({ profile, update, disabled, canConfigure }: {
 }
 
 function ProfileRow({ field, description, children }: { field: string; description?: string; children: ReactNode }) {
-  return <div data-ai-profile-row={field} className="relative flex min-w-0 items-start justify-between gap-3 p-3">
-    <div className="flex min-w-0 flex-col justify-center self-stretch">
-      <span data-copy-key={namespace + field} className="text-body-regular text-text-primary">{copy(field)}</span>
-      {description ? <span data-copy-key={namespace + description} className="text-caption-1-regular text-text-secondary">
-        {copy(description)}
-      </span> : null}
-    </div>
+  return <SettingsRow data-ai-profile-row={field} className="min-w-0 gap-3"
+    label={<span data-copy-key={namespace + field}>{copy(field)}</span>}
+    description={description ? <span data-copy-key={namespace + description}>{copy(description)}</span> : undefined}>
     <div data-ai-profile-control="" className={cx('flex min-w-0 justify-end [&>*]:min-w-0', description ? 'shrink-0' : 'basis-2/3')}>{children}</div>
-  </div>;
+  </SettingsRow>;
 }
 
 const avatarChoice = 'flex cursor-pointer items-center justify-center rounded-xl outline-none'

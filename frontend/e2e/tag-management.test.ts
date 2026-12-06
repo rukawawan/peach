@@ -14,7 +14,7 @@ describe('标签管理的完整操作', () => {
     const origin = requiredEnv('PEACH_E2E_ORIGIN');
     const name = `scope-${randomUUID().slice(0, 8)}`;
     try {
-      const dialog = page.locator('dialog[open]');
+      const dialog = page.locator('[data-modal-surface]');
       const enterName = async () => {
         await page.getByRole('button', { name: '添加标签规则', exact: true }).click();
         const tagName = dialog.getByRole('combobox', { name: '标签名称' });
@@ -97,10 +97,10 @@ describe('标签管理的完整操作', () => {
       await chooseView('标签云');
       const chip = (name: string) => page.locator(`[data-tag-manager] [data-tag-chip][data-k="${name}"]`);
       await page.getByRole('button', { name: '重命名', exact: true }).click();
-      const editorClass = await page.locator('dialog[open]').getAttribute('class');
+      const editorClass = await page.locator('[data-modal-surface]').last().getAttribute('class');
       await page.getByRole('textbox', { name: '标签名称', exact: true }).fill(renamed);
       await page.getByRole('button', { name: '预览影响范围', exact: true }).click();
-      assert.equal(await page.locator('dialog[open]').getAttribute('class'), editorClass);
+      assert.equal(await page.locator('[data-modal-surface]').last().getAttribute('class'), editorClass);
       await page.getByRole('button', { name: '重命名标签', exact: true }).click({ timeout: 5000 });
       await page.getByRole('group', { name: '标签管理操作', exact: true }).waitFor({ state: 'detached' });
       await chip(renamed).waitFor();

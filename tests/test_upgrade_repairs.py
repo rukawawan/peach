@@ -2610,7 +2610,7 @@ class UpgradeRepairTests(unittest.TestCase):
         self.assertEqual(qualities(), {1: '1080P', 2: '1080P', 3: '720P', 4: '自定义',
                                        5: '2K', 6: '720P', 7: '2K', 8: '1080P', 9: '1080P', 10: 'low'})
         with self.database.read_connection() as connection:
-            bands = {row['k']: row['n'] for row in web_stats._bands(connection, 'ctx_quality', web_stats.QUALITY_BANDS)}
+            bands = {row['k']: row['n'] for row in web_stats._bands(connection, ('1=1', []), 'ctx_quality', web_stats.QUALITY_BANDS)}
         self.assertEqual((bands['1080P'], bands['2K'], bands['720P'], bands['low']), (4, 2, 2, 1))
         with self.database.read_connection() as connection:
             center = repair_center.snapshot(connection, {}, cloud_pending=0)

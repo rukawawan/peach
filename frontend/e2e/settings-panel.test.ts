@@ -110,27 +110,32 @@ describe('设置面板', () => {
     const getOrder = () => toolbar.locator('button').evaluateAll((nodes, ids) =>
       nodes.map(node => node.id).filter(id => ids.includes(id)), buttons);
     const list = page.locator('#topToolbarOrderSetting');
-    const notifications = list.getByRole('switch', { name: '显示通知中心', exact: true });
+    const hideNotifications = list.getByRole('button', { name: '隐藏 通知中心', exact: true });
+    const resetMenu = list.getByRole('button', { name: '顶部工具栏排序设置', exact: true });
     try {
       await stubServer(page);
       await page.goto(`${requiredEnv('PEACH_E2E_ORIGIN')}/`, { waitUntil: 'load' });
       await openPanel(page);
       assert.deepEqual(await getOrder(), buttons);
+      assert.equal(await resetMenu.count(), 0);
       await list.locator('[data-sidebar-key="notificationCenter"][data-sidebar-move="-1"]').click();
       const reordered = ['immerseBtn', 'wallBtn', 'selectMode', 'notificationCenter', 'density', 'tutorialBtn'];
       assert.deepEqual(await getOrder(), reordered);
-      await notifications.press('Space');
-      assert.deepEqual((await stored(page)).topToolbar, { order: reordered, hidden: ['notificationCenter'] });
+      await hideNotifications.click();
+      const hiddenLast = ['immerseBtn', 'wallBtn', 'selectMode', 'density', 'tutorialBtn', 'notificationCenter'];
+      assert.deepEqual((await stored(page)).topToolbar, { order: hiddenLast, hidden: ['notificationCenter'] });
+      assert.equal(await resetMenu.count(), 0);
       await page.locator('#settingsClose').click();
       assert.equal(await toolbar.locator('#notificationCenter').isVisible(), false);
       assert.equal(await toolbar.locator('#q').isVisible(), true);
       await page.reload();
       await openPanel(page);
-      assert.deepEqual(await getOrder(), reordered);
-      assert.equal(await notifications.isChecked(), false);
-      await notifications.press('Space');
-      assert.deepEqual(await getOrder(), reordered);
-      await list.getByRole('button', { name: '恢复默认', exact: true }).click();
+      assert.deepEqual(await getOrder(), hiddenLast);
+      assert.equal(await hideNotifications.count(), 0);
+      await list.locator('[data-sidebar-add]').click();
+      assert.deepEqual(await getOrder(), hiddenLast);
+      await resetMenu.click();
+      await page.getByRole('menuitem', { name: '恢复顶部工具栏默认顺序', exact: true }).click();
       assert.deepEqual(await getOrder(), buttons);
       assert.deepEqual((await stored(page)).topToolbar, { order: buttons, hidden: [] });
       await page.locator('#settingsClose').click();
@@ -211,7 +216,7 @@ describe('设置面板', () => {
       await settle(page);
       assert.equal(await page.evaluate(() => document.documentElement.classList.contains('dark')), false);
       await openPanel(page);
-      await page.locator('#themeSetting label:has(input[value="dark"])').click();
+      await page.locator('#themeSetting [data-preference-choice="dark"]').click();
       await page.waitForFunction(() => document.documentElement.classList.contains('dark'));
       assert.equal((await stored(page)).theme, 'dark');
 
@@ -219,7 +224,7 @@ describe('设置面板', () => {
       await settle(page);
       assert.equal(await page.evaluate(() => document.documentElement.classList.contains('dark')), true, '刷新后主题没有保持');
       await openPanel(page);
-      assert.equal(await page.locator('#themeSetting input[value="dark"]').isChecked(), true, '刷新后面板里选中的不是深色');
+      assert.equal(await page.locator('#themeSetting [data-preference-choice="dark"]').isChecked(), true, '刷新后面板里选中的不是深色');
     } finally {
       await context.close();
     }
@@ -286,14 +291,14 @@ describe('设置面板', () => {
       const tones = () => page.evaluate(() => (window as unknown as { __uiTones: number }).__uiTones);
       const box = page.locator('#uiSoundsSetting');
       assert.equal(await box.isChecked(), true, '界面音效默认没有打开');
-      await box.click();
+      await page.locator('label[data-setting-row]:has(#uiSoundsSetting)').click();
       assert.equal(await box.isChecked(), false);
       assert.equal((await stored(page)).uiSounds, false);
       const silent = await tones();
       await page.locator(PANEL).getByRole('tab', { name: '浏览与播放', exact: true }).click();
       await page.locator(PANEL).getByRole('tab', { name: '外观与导航', exact: true }).click();
       assert.equal(await tones(), silent, '关掉界面音效之后点分区还在出声');
-      await box.click();
+      await page.locator('label[data-setting-row]:has(#uiSoundsSetting)').click();
       assert.equal((await stored(page)).uiSounds, true);
       await page.locator(PANEL).getByRole('tab', { name: '浏览与播放', exact: true }).click();
       assert.ok(await tones() > silent, '打开界面音效之后点分区不出声');
@@ -310,12 +315,12 @@ describe('设置面板', () => {
       await openPanel(page);
       const grid = page.locator('#homeGlowControls [data-glow-grid]');
       await grid.waitFor({ state: 'visible', timeout: 10_000 });
-      const target = grid.locator('[data-glow-preset][aria-pressed="false"]').first();
+      const target = grid.locator('[data-glow-preset][aria-checked="false"]').first();
       const key = await target.getAttribute('data-glow-preset');
       const label = await target.getAttribute('aria-label');
       await target.click();
       await page.waitForFunction((preset) => document.querySelector(
-        `#homeGlowControls [data-glow-preset="${preset}"]`)?.getAttribute('aria-pressed') === 'true', key);
+        `#homeGlowControls [data-glow-preset="${preset}"]`)?.getAttribute('aria-checked') === 'true', key);
       assert.equal(await page.locator('#homeGlowControls [data-glow-preset-name]').textContent(), label);
       assert.equal((await stored(page)).homeGlow.preset, key);
 
@@ -323,16 +328,16 @@ describe('设置面板', () => {
       if (await page.locator('[data-glow-field="strength"]').isHidden()) {
         await grid.locator('[data-glow-preset="ash"]').click();
       }
-      const dial = page.locator('[data-glow-dial="strength"] [role="slider"]');
-      const before = Number(await dial.getAttribute('aria-valuenow'));
+      const dial = page.locator('[data-glow-dial="strength"]').getByRole('slider');
+      const before = Number(await dial.inputValue());
       await dial.focus();
       await page.keyboard.press(before > 0 ? 'ArrowLeft' : 'ArrowRight');
       const expected = before > 0 ? before - 1 : before + 1;
-      await page.waitForFunction((value) => document.querySelector(
-        '[data-glow-dial="strength"] [role="slider"]')?.getAttribute('aria-valuenow') === String(value), expected);
+      await page.waitForFunction((value) => document.querySelector<HTMLInputElement>(
+        '[data-glow-dial="strength"] input[type="range"]')?.value === String(value), expected);
       assert.equal((await stored(page)).homeGlow.strength, expected, '拉条改的强度没有落盘');
 
-      await page.locator('#homeGlowSetting').click();
+      await page.locator('label[data-setting-row]:has(#homeGlowSetting)').click();
       await page.locator('#homeGlowControls [data-glow-setting]').waitFor({ state: 'hidden', timeout: 5_000 });
       assert.ok(await page.locator('#sidebarGlowTitle').isVisible());
       assert.ok(await page.locator('#homeGlowSetting').isVisible());
@@ -348,9 +353,9 @@ describe('设置面板', () => {
     const { page } = opened;
     try {
       await openPanel(page, 'JAV 与新作');
-      await page.locator('#javImageSetting label:has(input[value="thumbnail"])').click();
+      await page.locator('#javImageSetting [data-preference-choice="thumbnail"]').click();
       assert.equal((await stored(page)).javImage, 'thumbnail');
-      assert.equal(await page.locator('#javImageSetting input[value="thumbnail"]').isChecked(), true);
+      assert.equal(await page.locator('#javImageSetting [data-preference-choice="thumbnail"]').isChecked(), true);
 
       await page.locator(PANEL).getByRole('tab', { name: '浏览与播放', exact: true }).click();
       await pick(page, '#defaultSortSetting', 'seed');

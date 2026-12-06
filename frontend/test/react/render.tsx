@@ -94,6 +94,10 @@ export const submit = (form: Element | null | undefined) => act(async () => {
 export const buttonNamed = (name: string, root: ParentNode = document) =>
   [...root.querySelectorAll('button')].find((button) => button.textContent?.trim() === name) ?? null;
 
+/** 按可见文字找打开着的菜单里的一项（`role="menuitem"`）。 */
+export const menuItemNamed = (name: string, root: ParentNode = document) =>
+  [...root.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')].find((item) => item.textContent?.trim() === name) ?? null;
+
 /** 按可见文字找链接，同样默认从整页找。 */
 export const linkNamed = (name: string, root: ParentNode = document) =>
   [...root.querySelectorAll('a')].find((link) => link.textContent?.trim() === name) ?? null;

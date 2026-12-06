@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type ClipboardEventHandler, type DragEvent } from 'react';
-import { RiCloseLine, RiFileTextLine, RiVideoLine } from '@remixicon/react';
-import { Button } from '@/components/base/buttons/button';
+import { fileDropHandlers } from '../../core/file-drop';
+import { useEffect, useRef, useState, type ClipboardEventHandler } from 'react';
+import { RiFileTextLine, RiVideoLine } from '@remixicon/react';
+import { AttachmentThumb } from '../components/attachment-thumb';
 import { encodeFile, IMAGE_BYTES } from '../feedback/capture';
 import { ErrorText } from '../settings/section';
 import { assistantCopy } from './assistant-workspace';
@@ -85,7 +86,6 @@ export function useAssistantAttachment(disabled: boolean) {
   const [error, setError] = useState('');
   const input = useRef<HTMLInputElement>(null);
   const active = useRef<AbortController | null>(null);
-  const dragDepth = useRef(0);
   useEffect(() => () => active.current?.abort(), []);
   useEffect(() => {
     if (!file) return;
@@ -94,7 +94,6 @@ export function useAssistantAttachment(disabled: boolean) {
   }, [file]);
   useEffect(() => {
     if (disabled) {
-      dragDepth.current = 0;
       setDragging(false);
     }
   }, [disabled]);
@@ -148,32 +147,10 @@ export function useAssistantAttachment(disabled: boolean) {
     if (files.length > 1) setError(copy('oneFile'));
     else void attach(files[0]);
   };
-  const hasFiles = (event: DragEvent) => event.dataTransfer.types.includes('Files');
-  const dropTarget = {
-    onDragEnter(event: DragEvent<HTMLDivElement>) {
-      if (!hasFiles(event)) return;
-      event.preventDefault();
-      if (!disabled && ++dragDepth.current === 1) setDragging(true);
-    },
-    onDragOver(event: DragEvent<HTMLDivElement>) {
-      if (!hasFiles(event)) return;
-      event.preventDefault();
-      event.dataTransfer.dropEffect = disabled ? 'none' : 'copy';
-    },
-    onDragLeave() {
-      if (dragDepth.current && --dragDepth.current === 0) setDragging(false);
-    },
-    onDrop(event: DragEvent<HTMLDivElement>) {
-      const files = event.dataTransfer.files;
-      if (!files.length && !hasFiles(event)) return;
-      event.preventDefault();
-      dragDepth.current = 0;
-      setDragging(false);
-      if (disabled) return;
-      if (files.length > 1) setError(copy('oneFile'));
-      else if (files.length) void attach(files[0]);
-    },
-  };
+  const dropTarget = fileDropHandlers(disabled, setDragging, files => {
+    if (files.length === 1) void attach(files[0]);
+    else setError(copy('oneFile'));
+  });
   const fileInput = <input ref={input} type="file" accept={accept} hidden aria-label={copy('add')}
     onChange={event => {
       const [selected] = event.currentTarget.files ?? [];
@@ -187,14 +164,14 @@ export function useAssistantAttachment(disabled: boolean) {
     && Object.hasOwn(videoTypes, readingFile.name.slice(readingFile.name.lastIndexOf('.')).toLowerCase()));
   const FileIcon = video ? RiVideoLine : RiFileTextLine;
   const preview = name ? <div key={selection} className="flex min-w-0 items-center gap-2.5">
-    <div data-ai-attachment-card="" data-ready={Boolean(readyFile) || undefined} data-show-completion={showCompletion || undefined} title={name}
-      className="relative flex size-14 shrink-0 flex-col justify-end overflow-hidden rounded-xl border border-border-button-default bg-background-secondary-default p-1.5">
+    <AttachmentThumb title={name} removeLabel={copy('remove')} onRemove={clear}
+      attrs={{ 'data-ai-attachment-card': '', 'data-ready': Boolean(readyFile) || undefined, 'data-show-completion': showCompletion || undefined }}>
       {readyFile?.kind === 'image'
         ? <img data-ai-attachment-ready="" src={readyFile.preview} alt={copy('imagePreview')} className="absolute inset-0 size-full object-cover" />
-        : <>
+        : <span className="absolute inset-0 flex flex-col justify-end p-1.5">
           <FileIcon size={18} className="absolute start-1.5 top-1.5 text-foreground-icon-secondary" aria-hidden />
           <span data-ai-attachment-name="" className="truncate text-caption-1-regular text-text-secondary">{name}</span>
-        </>}
+        </span>}
       <svg data-ai-attachment-progress="" data-phase={readingFile ? percent === undefined ? 'indeterminate' : 'reading' : 'ready'}
         data-fast={fastCompletion || undefined} viewBox="0 0 56 56"
         className="pointer-events-none absolute inset-0 size-full text-accent-600" aria-hidden>
@@ -206,11 +183,7 @@ export function useAssistantAttachment(disabled: boolean) {
         className="pointer-events-none absolute end-0.5 top-0.5 rounded-full bg-background-primary-default/90 px-1 text-caption-1-medium text-badge-new-text tabular-nums">
         {readyFile ? '100%' : percent === undefined ? '…' : `${percent}%`}
       </span>
-      <Button type="button" size="xs" iconOnly variant="ghost" leadingIcon={RiCloseLine}
-        data-ai-attachment-remove=""
-        className="absolute end-0.5 top-0.5 size-5"
-        aria-label={copy('remove')} title={copy('remove')} onClick={clear} />
-    </div>
+    </AttachmentThumb>
     {readingFile ? <span role="progressbar" aria-label={copy('reading')} aria-valuenow={percent}
       className="min-w-0 text-caption-1-regular text-text-secondary">
       <span data-copy-key="catalog.libraryAssistant.attachment.reading">{copy('reading')}</span>
@@ -218,6 +191,6 @@ export function useAssistantAttachment(disabled: boolean) {
   </div> : null;
   return {
     file: readyFile, reading: Boolean(readingFile), clear, fileInput, choose: () => input.current?.click(),
-    onPaste, dropTarget, dragging: dragging && !disabled, preview, status: error ? <ErrorText>{error}</ErrorText> : null,
+    onPaste, dropTarget, dragging: dragging && !disabled, preview, status: error ? <ErrorText className="basis-full">{error}</ErrorText> : null,
   };
 }

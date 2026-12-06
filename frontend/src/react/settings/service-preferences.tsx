@@ -1,24 +1,21 @@
 /* Peach 配置中的采集档位与来源更新偏好，读写复用设置接口和查询缓存。 */
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
 import { appSettingsStore } from '@peach/appearance';
 import { SettingsRow } from '@/components/application/settings/settings-rows';
 import { Select, SelectItem } from '@/components/base/select/select';
-import { Switch } from '@/components/base/switch/switch';
-import { Input } from '@/components/base/input/input';
 import { Button } from '@/components/base/buttons/button';
 
 import { FOLLOW_INITIAL_RANGE_OPTIONS } from '../../application/initial-follow-ranges';
 import { errorMessage } from '../../api';
-import { boundedPreference } from '../../number-setting';
 import { momentText } from '../activity/tasks';
-import { ActionSpinner } from '../components/action-spinner';
 import { Note } from '../components/note';
 import {
   SCHEDULE_RUNS, SCHEDULES, SETTINGS_KEY, THUMBNAIL_JOBS_KEY, fetchSettings, fetchThumbnailJobs, schedulePollInterval,
   useRunSchedule, useSaveSchedule, useSaveSettings, useSaveThumbnailMode, type FollowScheduleStatus,
 } from '../settings-panel/settings-data';
+import { NumberSetting } from '../settings-panel/number-setting';
 import { ErrorText, Rows, Section, Stack, TaskCenterLink } from './section';
 import { TaskProgress } from '../components/task-progress';
 import { activityKind } from '../../activity-kinds';
@@ -137,55 +134,33 @@ export function FollowPreferenceRows({ receipt }: { receipt(message: string): vo
   );
 }
 
-/* 关注与订阅源两份定时共用的一行：开关加间隔分钟数。间隔框只在开着时出现；关掉再开填回关掉前的那个数，
-   记在 `peach.number.<id>`，跟着这台浏览器走。 */
+/* 关注与订阅源两份定时共用的一行：开关加间隔分钟数，用设置里那枚 `NumberSetting`。间隔框只在开着时出现；
+   关掉再开填回关掉前的那个数，记在 `peach.number.<id>`，跟着这台浏览器走。 */
 const SCHEDULE_ROWS = {
   follow: {
     id: 'followScheduleSetting', label: () => t('settings:followFetch.autoCheck'), help: () => t('settings:followSchedule.autoCheckHelp'),
-    input: () => t('settings:followSchedule.autoCheckInterval'), name: 'follow-interval',
+    input: () => t('settings:followSchedule.autoCheckInterval'),
     running: () => t('settings:followSchedule.checking'), activity: 'follow-check', failure: () => t('settings:followSchedule.lastCheckFailed'),
   },
   feed: {
     id: 'feedScheduleSetting', label: () => t('settings:followFetch.feedSchedule'), help: () => t('settings:followSchedule.feedScheduleHelp'),
-    input: () => t('settings:followSchedule.feedScheduleInterval'), name: 'feed-interval',
+    input: () => t('settings:followSchedule.feedScheduleInterval'),
     running: () => t('settings:followSchedule.fetchingFeeds'), activity: 'feed-check', failure: () => t('settings:followSchedule.lastFetchFailed'),
   },
 } as const;
 
 function ScheduleRow({ kind }: { kind: keyof typeof SCHEDULES }) {
   const row = SCHEDULE_ROWS[kind];
-  const { key, fetch, fallback } = SCHEDULES[kind];
+  const { key, fetch } = SCHEDULES[kind];
   const status = useQuery({ queryKey: key, queryFn: ({ signal }) => fetch(signal),
     refetchOnMount: 'always', refetchInterval: schedulePollInterval });
   const save = useSaveSchedule(kind);
   const data = status.data;
-  const storage = `peach.number.${row.id}`;
-  const remembered = useRef(boundedPreference(Number(localStorage.getItem(storage)), 15, 10080, fallback));
-  const [savingFrom, setSavingFrom] = useState<'switch' | 'interval'>('switch');
-  const [draft, setDraft] = useState(String(fallback));
-  const [invalid, setInvalid] = useState(false);
-  useEffect(() => {
-    if (data?.enabled) {
-      remembered.current = data.interval_minutes;
-      setDraft(String(data.interval_minutes));
-    }
-  }, [data]);
-  const blocked = !data?.available || status.isFetching || save.isPending;
-  const commit = () => {
-    const minutes = Number(draft);
-    if (!Number.isInteger(minutes) || minutes < 15 || minutes > 10080) { setInvalid(true); return }
-    setInvalid(false);
-    if (!data?.enabled || blocked || minutes === data.interval_minutes) return;
-    remembered.current = minutes;
-    localStorage.setItem(storage, String(minutes));
-    setSavingFrom('interval');
-    save.mutate(minutes);
-  };
+  const [savingFrom, setSavingFrom] = useState<'toggle' | 'value'>('toggle');
+  // 保存失败时服务端的值没变，控件按读回的状态重画一遍，不留在拨过去的那一档。
+  const [failures, setFailures] = useState(0);
   const error = save.error || status.error;
-  const saving = save.isPending ? <span role="status" className="flex items-center gap-1 text-body-2-regular text-text-secondary">
-    <ActionSpinner className="size-4" />{t('settings:shared.saving')}
-  </span> : null;
-  /* 只读端没有定时：说一句「只在主设备上运行」，不画开关。 */
+  /* 只读端没有定时：说一句「只在主设备上运行」，开关灰着。 */
   const description = data && !data.available ? t('settings:followSchedule.primaryOnly') : row.help();
   return (
     <>
@@ -193,28 +168,15 @@ function ScheduleRow({ kind }: { kind: keyof typeof SCHEDULES }) {
         {/* 间隔框只在开着时出现；这一行按有框的高度留位，读回状态时下面几行不跟着动。
             控件这一侧不收缩：窄屏上让左边的说明换行，不让开关与间隔框压到说明上。 */}
         <div id={row.id} className="flex min-h-9 shrink-0 flex-wrap items-center justify-end gap-2">
-          <Switch aria-label={row.label()} isSelected={data?.enabled === true} isDisabled={!data?.available}
-            aria-disabled={blocked || undefined} aria-busy={(save.isPending && savingFrom === 'switch') || undefined}
-            onChange={(on) => {
-              if (blocked) return;
-              localStorage.setItem(storage, String(remembered.current));
-              setSavingFrom('switch');
-              save.mutate(on ? remembered.current : 0);
+          <NumberSetting key={failures} id={row.id} label={row.input()} toggleLabel={row.label()} switchFirst
+            value={data ? (data.enabled ? data.interval_minutes : 0) : null} disabled={data ? !data.available : false}
+            saving={save.isPending ? savingFrom : null}
+            onApply={(minutes) => {
+              setSavingFrom(minutes > 0 && data?.enabled ? 'value' : 'toggle');
+              save.mutate(minutes, { onError: () => setFailures((count) => count + 1) });
             }} />
-          {savingFrom === 'switch' ? saving : null}
-          {data?.enabled ? <div className="flex items-center gap-2">
-            <Input type="number" inputMode="numeric" name={row.name} autoComplete="off"
-              aria-label={row.input()} className="w-21 sm:w-24"
-              value={draft} onChange={(value) => { setDraft(value); setInvalid(false) }} onBlur={commit}
-              onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); commit() } }}
-              isDisabled={!data.available} isReadOnly={status.isFetching || save.isPending} isInvalid={invalid}
-              aria-busy={(save.isPending && savingFrom === 'interval') || undefined} />
-            <span className="text-body-2-regular text-text-secondary">{t('settings:numberSetting.unitMinutes')}</span>
-          </div> : null}
-          {savingFrom === 'interval' ? saving : null}
         </div>
       </SettingsRow>
-      {invalid ? <Stack><ErrorText>{t('settings:followSchedule.invalidInterval')}</ErrorText></Stack> : null}
       {data?.running
         ? <Stack><TaskProgress embedded kind={activityKind(row.activity)} label={row.running()} /></Stack> : null}
       <ScheduleFailure kind={kind} status={data} title={row.failure()} />

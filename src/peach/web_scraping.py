@@ -1,40 +1,17 @@
 """采集设置与有界来源连接检查；凭据只写本机。"""
 import hashlib
-import json
 import time
 import httpx
 
 from PIL import Image
 
-from .scraping_access import SOURCES, SourcePaused, SourceTransport, describe, save
+from .scraping_access import SOURCES, SourcePaused, describe, save
 from .source_browser_login import cancel_source_browser_login
 
-from . import interface_text
+from . import browser_transport, interface_text
 from .coded_text import coded
 from .source_checks import check_javdb_session, check_source
 from .user_messages import UserValueError, failure_fields
-
-
-def _kept_cover_size(target, incoming, incoming_size, installed, previous):
-    """本机封面不比来源这张差时回它的尺寸；该换、或本机还没有封面时回 `None`。
-
-    本机那张的图片角色按装它时的来源认：边车记着来源地址就按它，否则按采集日志里
-    上一次成功的那条。比较口径与批处理脚本同一个 `candidate_improves`。
-    """
-    from .jav_cover_fetch import candidate_for, candidate_improves, candidate_quality
-    if not target.is_file():
-        return None
-    if isinstance(installed, dict) and installed.get("source_url"):
-        current = candidate_for(str(installed["source_url"]))
-    else:
-        current = previous[0] if previous is not None else None
-    with Image.open(target) as image:
-        current_size = image.size
-    if candidate_improves(
-            incoming, incoming_size[0] * incoming_size[1],
-            candidate_quality(current), current_size[0] * current_size[1]):
-        return None
-    return current_size
 
 
 def w_scraping_cover(contract, body):
@@ -103,79 +80,66 @@ def _result(code: str, **params) -> dict:
     return {"result": interface_text.text(f"server:{code}", params), "result_code": code, "result_params": params}
 
 
+def _comparison_error(code, exc, receipt):
+    states = receipt.get('sources', {}).values()
+    statuses = {state['http_status'] for state in states if isinstance(state.get('http_status'), int)}
+    network_failed = any(state.get('kind') == 'network' or 'Connect' in state.get('reason', '')
+                         for state in states)
+    diagnostics = receipt.get('diagnostics', {})
+    reason, parts = _unavailable_reason(exc, network_failed, statuses)
+    details = []
+    for key, label in DIAGNOSTIC_LABELS.items():
+        if diagnostics.get(key):
+            details += [*([_said("labels.webScraping.diagnosticSeparator")] if details else []),
+                        _said(label, count=diagnostics[key])]
+    if details:
+        head = [_said("errors.webScraping.candidateChecksFailed")] if reason == "unusable_candidate" else parts
+        parts = [*head, *details, _said("labels.webScraping.keptAfterDetails")]
+    else:
+        parts = [*parts, _said("labels.webScraping.kept")]
+    # 一句由几段拼成：`error_parts` 每段一个 code，界面逐段取译文；`error` 是拼好的 zh-CN 原文。
+    return {"ok": False, "code": code, "reason": reason, "error": _rendered(parts), "error_parts": parts}
+
+
 def _fetch_cover(contract, code):
-    from .cover_artwork import install_cover, is_user_cover
-    from .jav_cover_fetch import (best_cover, HostLimitedTransport, Unavailable, dmm_portrait,
-                                 fc2_cover_candidates, logged_success_evidence)
-    from .review_csv import read_rows
+    from . import cover_review, jav_poster_crop
+    from .cover_artwork import is_user_cover
+    from .cover_source_sweep import background_provider, review_file
+    from .jav_cover_fetch import Unavailable, fc2_cover_candidates, logged_rows, logged_success_evidence
+    from .library_processing import SourceBudget
     target = contract.cover_root / (code + ".jpg")
-    # 编辑资料里换上的封面不联网替换；要换回刮削封面，在编辑资料里点「恢复刮削封面」（ADR-0165）。
-    if is_user_cover(target):
+    if is_user_cover(target) or jav_poster_crop.is_manual(jav_poster_crop.read_sidecar(target)):
         return {"ok": True, "code": code, "reason": "kept_existing", **_result("labels.webScraping.keptUserCover")}
-    sidecar = target.with_suffix(".scraping.json")
-    try:
-        installed = json.loads(sidecar.read_text(encoding="utf-8"))
-        if (time.time() - float(installed["checked_at"]) < 86400 and target.is_file()
-                and hashlib.sha256(target.read_bytes()).hexdigest() == installed["raw_sha256"]):
-            return {"ok": True, "code": code, **_result(
-                "labels.webScraping.reusedCover", width=installed["width"], height=installed["height"]), **{
-                key: installed[key] for key in ("width", "height", "raw_sha256")}}
-    except (OSError, ValueError, KeyError, TypeError):
-        installed = None
-    raw = SourceTransport(contract.follow_secrets_root, max_requests=80,
-                          max_bytes=32 * 1024 * 1024, max_seconds=180)
-    transport = HostLimitedTransport(raw, 1.5)
-    statuses = set()
-    diagnostics = {}
-    network_failed = False
-
-    def observed(request, timeout, limit):
-        nonlocal network_failed
-        try:
-            response = transport(request, timeout, limit)
-        except httpx.TransportError:
-            network_failed = True
-            raise
-        statuses.add(response.status)
-        return response
-
+    provider = background_provider(contract.follow_secrets_root, public_cache=contract.candidate_root / 'jav-public',
+                                   budget=SourceBudget(requests=80, bytes=32 * 1024 * 1024, seconds=180))
+    raw = provider.transport.inner
     try:
         fc2 = fc2_cover_candidates(contract.candidate_root / "fc2-candidate-log.csv").get(code)
-        log = contract.candidate_root / "cover-fetch-log.csv"
-        previous = logged_success_evidence(read_rows(log), code) if log.is_file() else None
-        prior = tuple(item for item in (fc2, previous[0] if previous else None) if item)
-        candidate, size, data = best_cover(observed, code, 0, diagnostics=diagnostics,
-                                          prior_candidates=prior,
-                                          metadata_root=contract.follow_sources_root / "metadata" / "javinizer-go")
-        kept_size = _kept_cover_size(target, candidate, size, installed, previous)
-        if kept_size is not None:
-            partial = network_failed or any(s >= 400 and s != 404 for s in statuses)
-            return {"ok": True, "code": code, "reason": "kept_existing", **_result(
-                "labels.webScraping.keptLocalPartial" if partial else "labels.webScraping.keptLocalNoBetter",
-                localWidth=kept_size[0], localHeight=kept_size[1], width=size[0], height=size[1])}
-        evidence = {"code": code, "width": size[0], "height": size[1],
-                    "source": candidate.source, "source_url": candidate.url,
-                    "raw_sha256": hashlib.sha256(data).hexdigest(),
-                    "installed_sha256": hashlib.sha256(data).hexdigest(),
-                    "checked_at": time.time(), "resolver": "peach-jav-cover-v1"}
-        install_cover(target, code, data, size, evidence=evidence,
-                      portrait=dmm_portrait(observed, candidate.url))
-        return {"ok": True, "code": code, **_result("labels.webScraping.coverSaved"), "width": size[0],
-                "height": size[1], "requests": raw.requests, "bytes": raw.bytes}
+        previous = logged_success_evidence(logged_rows(contract.candidate_root / "cover-fetch-log.csv"), code)
+        prior = cover_review.review_status(target)
+        checked = max((site.get("checked_at", 0) for site in prior.get("sources", {}).values()), default=0)
+        refresh = bool(prior.get("complete") and checked and time.time() - checked >= 86400)
+        changed, receipt = review_file(provider, target, previous=previous, fc2=fc2,
+                                       metadata_root=contract.follow_sources_root / "metadata" / "javinizer-go",
+                                       deadline=time.monotonic() + 180, refresh=refresh)
+        with Image.open(target) as image:
+            width, height = image.size
+        result = {"ok": True, "code": code, "width": width, "height": height,
+                  "requests": raw.requests, "bytes": raw.bytes, "complete": bool(receipt.get("complete"))}
+        if changed:
+            return {**result, **_result("labels.webScraping.coverSaved")}
+        if prior.get("complete") and result["complete"] and checked and not refresh and not raw.requests:
+            return {**result, "raw_sha256": hashlib.sha256(target.read_bytes()).hexdigest(),
+                    **_result("labels.webScraping.reusedCover", width=width, height=height)}
+        if best := receipt.get("best_size"):
+            return {**result, "reason": "kept_existing", **_result(
+                "labels.webScraping.keptLocalNoBetter" if result["complete"] else "labels.webScraping.keptLocalPartial",
+                localWidth=width, localHeight=height, width=best[0], height=best[1])}
+        key = "labels.webScraping.kept" if result["complete"] else "errors.javCoverFetch.catalogUnfinished"
+        return {**result, "reason": "kept_existing", **_result(key)}
     except Unavailable as exc:
-        reason, parts = _unavailable_reason(exc, network_failed, statuses)
-        details = []
-        for key, label in DIAGNOSTIC_LABELS.items():
-            if diagnostics.get(key):
-                details += [*([_said("labels.webScraping.diagnosticSeparator")] if details else []),
-                            _said(label, count=diagnostics[key])]
-        if details:
-            head = [_said("errors.webScraping.candidateChecksFailed")] if reason == "unusable_candidate" else parts
-            parts = [*head, *details, _said("labels.webScraping.keptAfterDetails")]
-        else:
-            parts = [*parts, _said("labels.webScraping.kept")]
-        # 一句由几段拼成：`error_parts` 每段一个 code，界面逐段取译文；`error` 是拼好的 zh-CN 原文。
-        return {"ok": False, "code": code, "reason": reason, "error": _rendered(parts), "error_parts": parts}
+        receipt = cover_review.review_status(target)
+        return _comparison_error(code, exc, receipt)
     except SourcePaused as exc:
         return {"ok": False, "code": code, "reason": "paused", **failure_fields(exc)}
     except httpx.TransportError:
@@ -189,7 +153,7 @@ def _fetch_cover(contract, code):
                 **_error("api.scraping.coverProcessingFailed", errorType=type(exc).__name__),
                 "error_type": type(exc).__name__}
     finally:
-        transport.close()
+        provider.close()
 
 
 def q_scraping(contract, _args):
@@ -197,6 +161,7 @@ def q_scraping(contract, _args):
     return {"sources": [describe(contract.follow_secrets_root, source) for source in SOURCES
                         if source != "instagram"],
             "browser_mode": browser_mode(contract.follow_secrets_root),
+            "browser_available": browser_transport.interactive_browser() is not None,
             "instagram_status": interface_text.text(f"server:{INSTAGRAM_STATUS_CODE}"),
             "instagram_status_code": INSTAGRAM_STATUS_CODE}
 
@@ -209,6 +174,8 @@ def w_scraping_settings(contract, body):
     """一个来源的连接方式与 Cookie；只带 `browser_mode` 时改后台采集浏览器的模式（窗口／无窗口）。"""
     if "browser_mode" in body and "source" not in body:
         from .scraping_access import save_browser_mode
+        if browser_transport.interactive_browser() is None:
+            raise UserValueError("errors.scrapingAccess.browserUnavailable")
         return {"ok": True, "browser_mode": save_browser_mode(contract.follow_secrets_root,
                                                               str(body.get("browser_mode") or ""))}
     source = str(body.get("source", ""))

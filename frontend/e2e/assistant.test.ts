@@ -335,7 +335,11 @@ describe('AI 助手和模型设置', () => {
       const resetAvatar = drawer.getByRole('button', { name: '恢复默认头像', exact: true });
       assert.equal(await resetAvatar.count(), 0);
       const profileRows = drawer.locator('[data-ai-profile-fields]');
-      assert.equal(await profileRows.locator('[data-ai-profile-row="name"]').evaluate(row => getComputedStyle(row, '::after').insetInlineEnd), '0px');
+      /* 分隔线是设置行自己的下边线：左边在卡片内缩 12px 处起，右边通到卡片边缘。 */
+      assert.deepEqual(await profileRows.locator('[data-ai-profile-row="name"]').evaluate(row => {
+        const card = row.parentElement!.getBoundingClientRect(), box = row.getBoundingClientRect();
+        return [getComputedStyle(row).borderBottomWidth, Math.round(box.left - card.left), Math.round(card.right - box.right)];
+      }), ['1px', 12, 0]);
       await drawer.getByRole('textbox', { name: '名称', exact: true }).fill('Preview assistant');
       const calmSelector = '[data-ai-avatar-expression]:has(input[aria-label="平静"])';
       const calm = drawer.locator(calmSelector);
@@ -434,13 +438,13 @@ describe('AI 助手和模型设置', () => {
         await setup.getByRole('img', { name: 'Claude', exact: true }).waitFor({ state: 'visible' });
         await setup.getByRole('link', { name: '配置 AI 服务', exact: true }).waitFor({ state: 'visible' });
         await choices.getByRole('button', { name: '快速搜索', exact: true }).click();
-        const modelSearch = choices.getByRole('textbox', { name: '搜索模型', exact: true });
+        const modelSearch = choices.getByRole('searchbox', { name: '搜索模型', exact: true });
         await setup.waitFor({ state: 'hidden' });
         const closeModelSearch = choices.getByRole('button', { name: '关闭模型搜索', exact: true });
         await closeModelSearch.hover();
         await closeModelSearch.focus();
         assert.equal(await modelSearch.evaluate(input => {
-          const shell = input.closest('[data-input-size]')?.querySelector(':scope > div[data-rac]');
+          const shell = input.closest('[role="group"]');
           return shell ? getComputedStyle(shell).outlineStyle : null;
         }), 'none');
         await modelSearch.fill('deepseek');
@@ -585,6 +589,34 @@ describe('AI 助手和模型设置', () => {
       ['fixture-extra', 'fixture-other', 'fixture-third']);
       await menu.getByRole('tab', { name: 'DeepSeek', exact: true }).click();
       await menu.getByRole('radio', { name: 'Default fixture', exact: true }).waitFor();
+    } finally {
+      await opened.close();
+    }
+  });
+
+  it('模型列表在弹窗里内层滚动，只在那一侧还有内容时渐隐', { timeout: 45_000 }, async () => {
+    const models = Array.from({ length: 24 }, (_, index) => ({
+      id: `fixture-${index}`, label: `Fixture ${index}`, efforts: ['default'], default_efforts: {} }));
+    const opened = await visit(browser, '/settings/ai', DESKTOP, async page => {
+      await page.route('**/api/ai-library/connections', route => route.fulfill({ json: { settings_editable: true, providers: [
+        { id: 'openai', label: 'OpenAI', model: 'fixture-0', configured: true }] } }));
+      await page.route('**/api/ai-library/search-models?provider=*', route => route.fulfill({ json: { models } }));
+    });
+    try {
+      const { page } = opened;
+      await page.getByRole('region', { name: 'OpenAI', exact: true })
+        .getByRole('button', { name: '管理可见模型', exact: true }).click();
+      const list = page.getByRole('dialog', { name: '管理可见模型', exact: true }).locator('[data-ordered-preference-scroll]');
+      await list.waitFor();
+      const fades = (scrollTop: number) => list.evaluate(async (node, top) => {
+        node.scrollTop = top === Infinity ? node.scrollHeight : top;
+        for (let frame = 0; frame < 4; frame++) await new Promise(requestAnimationFrame);
+        const style = getComputedStyle(node);
+        return [style.getPropertyValue('--ordered-fade-top') || '0', style.getPropertyValue('--ordered-fade-bottom') || '0'];
+      }, scrollTop);
+      assert.deepEqual(await fades(0), ['0', '24px'], '列表在顶端时只该在底边渐隐');
+      assert.deepEqual(await fades(120), ['24px', '24px'], '列表滚到中间时上下都该渐隐');
+      assert.deepEqual(await fades(Infinity), ['24px', '0'], '列表到底时只该在顶边渐隐');
     } finally {
       await opened.close();
     }

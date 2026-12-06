@@ -439,6 +439,62 @@ class UpdateTaskTests(unittest.TestCase):
         self.assertEqual(self.db.read_bytes(), b'not sqlite')
         update_tasks.release(self.db, token)
 
+    def test_a_registration_cut_off_mid_write_does_not_block_installation(self):
+        # 写登记时进程被结束，`active/` 里留下原子写的空临时文件，名字也以 .json 结尾。
+        active = update_tasks.state_for(self.db) / 'active'
+        active.mkdir(parents=True)
+        leftover = active / '.0123abcd.json.deadbeef0000.tmp.json'
+        leftover.write_text('', encoding='utf-8')
+        self.assertEqual(update_tasks.running(self.db, task_rows=False), [])
+        self.assertFalse(leftover.exists())
+        token = update_tasks.reserve(self.db)
+        self.assertTrue(update_tasks.wait_quiescent(self.db, timeout=0))
+        update_tasks.release(self.db, token)
+
+    def test_an_unreadable_registration_is_set_aside_with_its_bytes(self):
+        active = update_tasks.state_for(self.db) / 'active'
+        active.mkdir(parents=True)
+        (active / 'broken.json').write_bytes(b'\x00\x00\x00')
+        with self.assertLogs('peach.update_tasks', 'WARNING'):
+            self.assertEqual(update_tasks.running(self.db, task_rows=False), [])
+        self.assertEqual(list(active.iterdir()), [])
+        moved = list((update_tasks.state_for(self.db) / 'unreadable').iterdir())
+        self.assertEqual(len(moved), 1)
+        self.assertTrue(moved[0].name.endswith('-active-broken.json'))
+        self.assertEqual(moved[0].read_bytes(), b'\x00\x00\x00')
+        with update_tasks.activity(self.db, 'scan'):
+            self.assertEqual(update_tasks.running(self.db, task_rows=False), ['scan'])
+
+    def test_an_unreadable_reservation_names_the_file_and_stays_in_place(self):
+        # 预约读不出来时无法判断有没有安装在进行，不自动处理，只把文件和错误讲清楚。
+        reservation = update_tasks.state_for(self.db) / 'install.json'
+        reservation.parent.mkdir(parents=True)
+        reservation.write_text('{"pid": ', encoding='utf-8')
+        with self.assertLogs('peach.update_tasks', 'WARNING'), self.assertRaises(update_tasks.UpdateBusy) as caught:
+            update_tasks.register(self.db, 'scan')
+        self.assertEqual(caught.exception.code, 'errors.updateTasks.stateUnreadable')
+        self.assertEqual(caught.exception.params,
+                         {'file': str(Path('state/update-tasks/install.json')), 'error': 'JSONDecodeError'})
+        self.assertIn(str(Path('state/update-tasks/install.json')), str(caught.exception))
+        self.assertTrue(reservation.exists())
+
+    def test_a_briefly_locked_state_file_is_read_after_the_sharing_violation_clears(self):
+        reservation = update_tasks.state_for(self.db) / 'install.json'
+        reservation.parent.mkdir(parents=True)
+        reservation.write_text(json.dumps({'pid': os.getpid(), 'token': 't'}), encoding='utf-8')
+        original = Path.read_text
+        attempts = []
+
+        def flaky(path, *args, **kwargs):
+            if path == reservation and len(attempts) < 2:
+                attempts.append(path)
+                raise PermissionError(32, 'The process cannot access the file')
+            return original(path, *args, **kwargs)
+
+        with patch.object(Path, 'read_text', flaky):
+            self.assertTrue(update_tasks.is_pausing(self.db))
+        self.assertEqual(len(attempts), 2)
+
     def test_installer_migration_uses_the_selected_data_directory_and_skips_empty_installs(self):
         config = settings_file.load_config(environ={'PEACH_DATA_ROOT': str(self.root)})
         with patch.object(settings_file, 'load_config', return_value=config), patch(

@@ -1,6 +1,7 @@
 """用户自配 Torznab 索引器：有界请求、候选筛选与质量排序。
 
-XML 模型由 torznab 解析；请求、凭据与番号判据由 Peach 管理。搜索只返回候选，
+XML 模型由 torznab 解析；请求、凭据与番号判据由 Peach 管理。只用 torznab 的解析器：它自带的
+requests 请求层没有响应大小上限，异常里还可能带上含 apikey 的完整 URL。搜索只返回候选，
 下载由用户逐条提交现有云下载入口。配置以一份本机凭据文件原子保存。
 
 OneJAV 一类索引器只给种子文件、不给磁力与 infohash：这类条目经索引器自己的下载代理
@@ -21,6 +22,7 @@ from xml.etree.ElementTree import ParseError, fromstring
 
 import bencode2
 import httpx
+from .endpoint_labels import endpoint_label
 from .task_retry import transient_delay
 from torznab.exceptions import TorznabAPIError
 from torznab.parser import parse_capabilities, parse_torznab
@@ -88,6 +90,14 @@ class Indexers:
             for row in self.load()], "max_indexers": MAX_INDEXERS}
 
     def save(self, body: dict) -> dict:
+        revision = self.credentials.revision(CREDENTIAL)
+        if isinstance(body, dict) and body.get("action") == "remove_api_key":
+            current = self.load()
+            target = next((item for item in current if item["key"] == body.get("key")), None)
+            if target is None:
+                raise UserValueError("errors.resourceSearch.invalidIndexerKey")
+            target["api_key"] = ""
+            return self._write(current, revision)
         rows = body.get("indexers") if isinstance(body, dict) else None
         if not isinstance(rows, list) or len(rows) > MAX_INDEXERS:
             raise UserValueError("errors.resourceSearch.tooManyIndexers", {"max": MAX_INDEXERS})
@@ -101,9 +111,12 @@ class Indexers:
             name = str(row.get("name") or "").strip()
             if not re.fullmatch(r"[a-zA-Z0-9_-]{1,48}", key) or key in keys:
                 raise UserValueError("errors.resourceSearch.invalidIndexerKey")
-            if not name or len(name) > 80:
+            if len(name) > 80:
                 raise UserValueError("errors.resourceSearch.invalidIndexerName")
             address = endpoint(row.get("url"))
+            if not name:
+                supplied = [item.get("name") for item in rows if isinstance(item, dict)]
+                name = endpoint_label(address, [*supplied, *(item["name"] for item in saved)])
             old = previous.get(key, {})
             secret = str(row.get("api_key") or "").strip()
             if not secret and not row.get("clear_api_key") and old.get("url") == address:
@@ -113,7 +126,11 @@ class Indexers:
             saved.append(dict(key=key, name=name, url=address, api_key=secret,
                               enabled=row.get("enabled") is True))
             keys.add(key)
-        self.credentials.save(CREDENTIAL, {"indexers": json.dumps(saved, ensure_ascii=False)})
+        return self._write(saved, revision)
+
+    def _write(self, rows, revision):
+        if not self.credentials.save_if_unchanged(CREDENTIAL, {"indexers": json.dumps(rows, ensure_ascii=False)}, revision):
+            raise UserValueError("errors.resourceSearch.indexersChanged", status_code=409)
         return self.public()
 
 

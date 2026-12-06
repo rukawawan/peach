@@ -11,6 +11,7 @@ import { ColumnFilterStudioAvatar } from '../components/column-filter-avatar';
 import { useEntityNames } from '../use-entity-names';
 import type { DiscoveryPerson } from './discovery-faces';
 import type { ReleaseFacetStudio } from './jav';
+import { CountBadge } from '../components/status-label';
 
 type Studio = Omit<ReleaseFacetStudio, 'count'>;
 interface FacetOption<T> { id: string; value: T; count: number }
@@ -47,7 +48,7 @@ export function StudioFacet({ studio, count, pressed, onClick, showCount = true 
   return <CatalogStudioTile name={studio.name} logo={studio.has_logo ? logoUrl(studio.name, 'icon', studio.logo_version) : undefined}
     fallback={leadingGraphemes(studio.name, 2)} pressed={pressed} onClick={onClick}
     title={t('catalog:javReleases.facetCount', { name: studio.name, count })}>
-    {showCount ? <span data-count-badge="">{count}</span> : null}
+    {showCount ? <CountBadge variant="inline" badge="" value={count} /> : null}
   </CatalogStudioTile>;
 }
 

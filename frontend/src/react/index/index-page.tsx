@@ -6,6 +6,7 @@
  *
  * 页头只有标题、读数、版式切换和过滤框；页面级的切换（厂牌／事务所、本地／在线）是页头
  * 下面那排 Tabs。标签页的读数住在浮层下排，页头不再重复一遍。 */
+import { cx } from '@/utils/cx';
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import type { SortingState } from '@tanstack/react-table';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -13,9 +14,10 @@ import { Radio } from 'react-aria-components';
 
 import { refitNativeImages } from '@peach/card-art';
 import { requestErrorMessage } from '@peach/legacy/core';
-import { indexSkeletonHtml, spinnerHtml } from '@peach/legacy/ui';
+import { indexSkeletonHtml } from '@peach/legacy/ui';
 
 import { Button, ButtonLink } from '@/components/base/buttons/button';
+import { IndexTablePanel } from './index-list';
 import { IndexSearch } from './index-search';
 import { librarySuggest, SUGGEST_KIND_OF } from '../search/library-suggest';
 import { DataTableFooter } from '../components/table-controls';
@@ -37,6 +39,7 @@ import { SkeletonContent } from '../components/skeleton-content';
 import { pageNavigationReady } from '../../history/page-navigation';
 import { SEGMENTED_TRACK, SEGMENT_ICON, SegmentedRadioGroup as RadioGroup } from '../components/segmented';
 import { spriteGlyph } from '../components/sprite-glyph';
+import { radioGroupKeys, radioKey } from '../components/radio-keys';
 import type { OnlineAuthor, OnlineTag } from '../follow/online-vocab';
 import {
   INDEX_TITLES, IDENTITY_CATEGORIES, ONLINE_TAG_CATEGORIES, TAG_CATEGORIES, countText, flatItems, indexOrder, indexQuery, indexRoute, indexSource, isCompany,
@@ -52,6 +55,7 @@ import { NewCatalogProfile } from './catalog-membership';
 import { TagEditor, useTagStatusCounts } from './tag-operations';
 import { FilterActionButton } from '../components/filter-glass';
 import { t } from '../../i18n';
+import { ActionSpinner } from '../components/action-spinner';
 
 /* 厂牌与事务所是两种实体，不是同一份数据的两种筛选：厂牌出片，事务所出人。所以这个开关切的
    是地址。场记板归厂牌，公文包归事务所，字形各说各的那一件事。 */
@@ -77,7 +81,7 @@ function LayoutSwitch(
   return (
     <RadioGroup aria-label={t('catalog:peopleIndex.layout', { title: INDEX_NOUNS[kind] })} orientation="horizontal" value={layout}
       onChange={(next) => onChange(next as PeopleLayout)} data-index-layout=""
-      className={`flex-none ${SEGMENTED_TRACK}`}>
+      className={cx('flex-none', SEGMENTED_TRACK)}>
       {peopleLayouts(kind).map(([value, label, symbol]) => {
         const Glyph = spriteGlyph(symbol);
         return (
@@ -187,8 +191,8 @@ export function IndexPage(props: IndexProps) {
   const hiddenCount = result.data?.pages[0]?.hidden ?? 0;
   const hiddenView = category === 'hidden';
   const hiddenButton = rosterKind && (hiddenCount > 0 || hiddenView) ? (
-    <Button variant={hiddenView ? 'primary' : 'secondary'} size="small" aria-pressed={hiddenView} data-roster-hidden=""
-      onClick={() => go({ category: hiddenView ? 'all' : 'hidden' })}>{t('catalog:rosterActions.hiddenView', { count: hiddenCount })}</Button>
+    <Button variant={hiddenView ? 'primary' : 'secondary'} size="small" {...radioKey(hiddenView)} data-roster-hidden=""
+      onClick={() => { if (!hiddenView) go({ category: 'hidden' }) }}>{t('catalog:rosterActions.hiddenView', { count: hiddenCount })}</Button>
   ) : null;
   /* 「已隐藏」里的都恢复了就回到全部，不停在一页空结果上。 */
   useEffect(() => {
@@ -243,6 +247,9 @@ export function IndexPage(props: IndexProps) {
 
   const categories = (onlineTags ? ONLINE_TAG_CATEGORIES : TAG_CATEGORIES).filter(hasEntries);
 
+  const changeSearch = (next: string) => { if (next !== q) go({ q: next }, !!next) };
+  const search = <IndexSearch fullWidth={listView} label={kind === 'tags' ? t('catalog:tagManager.filterTags') : t('catalog:peopleIndex.filterTitle', { title: noun })}
+    value={q} onQuery={changeSearch} suggest={{ key: kind, kind: SUGGEST_KIND_OF[kind], load: librarySuggest([SUGGEST_KIND_OF[kind]!]) }} />;
   const body = () => {
     if (pending) {
       return null;
@@ -273,7 +280,7 @@ export function IndexPage(props: IndexProps) {
           {title}
         </h2>
         {isPeople(kind) ? (
-          <span data-index-count="" className="text-caption-1-regular leading-5 whitespace-nowrap text-text-secondary tabular-nums max-board-narrow:order-1 max-board-narrow:basis-full">
+          <span data-index-count="" className="text-caption-1-regular whitespace-nowrap text-text-secondary tabular-nums max-board-narrow:order-1 max-board-narrow:basis-full">
             {/* 没取到就没有读数：「0 项」读起来是「名册是空的」，和报错说的是两件事。 */}
             <AsyncText text={pending ? undefined : result.isError && !nextPageError ? '' : readout} busy={pending}
               placeholder={<span aria-hidden className="skeleton-sheen inline-block h-3.5 w-24 rounded-md" />} />
@@ -293,8 +300,7 @@ export function IndexPage(props: IndexProps) {
           </Button> : null}
         </div> : null}
         {/* 标签页有筛选浮层，查找在浮层下排（`TagFilters`）；其余名册没有浮层，留在页头。 */}
-        {kind === 'tags' ? null : <IndexSearch label={t('catalog:peopleIndex.filterTitle', { title: noun })} value={q} onQuery={(next) => { if (next !== q) go({ q: next }, !!next) }}
-          suggest={{ key: kind, kind: SUGGEST_KIND_OF[kind], load: librarySuggest([SUGGEST_KIND_OF[kind]!]) }} />}
+        {kind !== 'tags' && !listView ? search : null}
       </div>
       {kind === 'performers' || kind === 'creators' ? (
         <BoardNavLinks tabs={PEOPLE_TABS} value={onlineAuthors ? 'online' : kind} label={t('catalog:peopleIndex.roster')}
@@ -312,27 +318,28 @@ export function IndexPage(props: IndexProps) {
         onCategory={next => go({ category: next })} onView={next => go({ view: next })}
         onJump={at => root.current?.querySelector(`[data-alpha-group="${at}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })} /> : <>
       {kind === 'performers' && scope === 'local' ? (
-        <div aria-label={t('catalog:peopleIndex.identityCategory')} className={IDENTITY_ROW_CLASS}>
+        <div role="radiogroup" aria-label={t('catalog:peopleIndex.identityCategory')} className={IDENTITY_ROW_CLASS} onKeyDown={radioGroupKeys}>
           {IDENTITY_CATEGORIES.filter((entry) => entry[0] === category || hasEntries(entry)).map(([key, label]) => (
             <Button key={key} variant={category === key ? 'primary' : 'secondary'} size="small"
-              aria-pressed={category === key} onClick={() => go({ category: key })}>{label}</Button>
+              {...radioKey(category === key)} onClick={() => go({ category: key })}>{label}</Button>
           ))}
           {hiddenButton}
         </div>
       ) : hiddenButton ? (
-        <div className={IDENTITY_ROW_CLASS}>
-          <Button variant={hiddenView ? 'secondary' : 'primary'} size="small" aria-pressed={!hiddenView}
+        <div role="radiogroup" aria-label={t('catalog:peopleIndex.filterTitle', { title: INDEX_NOUNS[kind] })} className={IDENTITY_ROW_CLASS}
+          onKeyDown={radioGroupKeys}>
+          <Button variant={hiddenView ? 'secondary' : 'primary'} size="small" {...radioKey(!hiddenView)}
             onClick={() => go({ category: 'all' })}>{t('catalog:shared.all')}</Button>
           {hiddenButton}
         </div>
       ) : null}
       {kind === 'tags' ? (
         <TagFilters categories={categories} category={category} online={onlineTags}
-          actions={onlineTags ? <FilterActionButton onPress={() => setAddingTagRule(true)}>
+          actions={onlineTags ? <FilterActionButton data-copy-interact="" onPress={() => setAddingTagRule(true)}>
             <span data-copy-key="catalog.tagManager.addRule">{t('catalog:tagManager.addRule')}</span>
           </FilterActionButton> : undefined}
           readout={result.isPending ? undefined : readout}
-          search={{ value: q, onQuery: (next) => { if (next !== q) go({ q: next }, !!next) } }}
+          {...(!listView && { search: { value: q, onQuery: changeSearch } })}
           status={{ hidden: false, blocked: false, ...tagCounts, onChange: (hidden) => { if (hidden) openManager('hidden') },
             ...(onlineTags ? { onBlocked: () => openManager('blocked') } : {}) }}
           letters={groups.map(([letter]) => letter)} view={view}
@@ -341,11 +348,13 @@ export function IndexPage(props: IndexProps) {
           onJump={(at) => root.current?.querySelector(`[data-alpha-group="${at}"]`)
             ?.scrollIntoView({ block: 'start', behavior: 'smooth' })} />
       ) : null}
+      <IndexTablePanel list={listView} label={onlineAuthors ? t('catalog:peopleIndex.nounOnlineCreators') : title} search={search}>
       <div data-index-body=""><SkeletonContent pending={pending} skeletonHtml={() => kind === 'tags'
         ? tagSkeletonHtml({ mode:view, pageSize:pagination.pageSize, selecting: props.selectMode })
         : indexSkeletonHtml({ kind, layout, mode: view, selecting: props.selectMode })}>
         {body()}
       </SkeletonContent></div>
+      </IndexTablePanel>
       {kind === 'tags' && !pending && !result.isError ? <div className="mt-5">
         <DataTableFooter label={t('catalog:shared.tags')} total={total ?? items.length} pagination={pagination} onChange={changePage} unit={t('catalog:peopleIndex.footerUnit')} pageUnit={t('catalog:peopleIndex.footerPageUnit')} pageSizes={TAG_PAGE_SIZES} />
       </div> : null}
@@ -355,9 +364,8 @@ export function IndexPage(props: IndexProps) {
               说不出「还在走」和「点了没反应」的区别。用户按下的键走 Spinner（同播放墙的「载入更多」），
               键上的字不变，键宽留够放下转圈，下面的内容不跟着跳。 */}
           <Button variant="secondary" data-index-more="" className="min-w-31"
-            {...busyProps(result.isFetchingNextPage)}
+            {...busyProps(result.isFetchingNextPage)} leadingIcon={result.isFetchingNextPage ? ActionSpinner : undefined}
             onClick={() => { if (!result.isFetchingNextPage) void result.fetchNextPage({ cancelRefetch: false }) }}>
-            {result.isFetchingNextPage ? <span className="contents" dangerouslySetInnerHTML={{ __html: spinnerHtml(t('catalog:peopleIndex.loadingNext')) }} /> : null}
             {t(nextPageError ? 'catalog:shared.retryNow' : 'catalog:shared.loadMore')}
           </Button>
           {nextPageError ? <Note tone="error">{requestErrorMessage(result.error)}</Note> : null}

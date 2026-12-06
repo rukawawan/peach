@@ -136,14 +136,8 @@
 }
 .peach-react [data-follow-detail] [data-follow-detail-summary]:has(+ [data-follow-summary-toggle]) { margin-bottom: 4px; }
 .peach-react [data-follow-detail] [data-follow-summary-toggle] { flex-shrink: 0; align-self: flex-start; margin: 0 0 16px -8px; }
-/* 「媒体未取得」与两句取回失败的提示：小一档正文字号（`--fs-sm`）、1.7 行高，警示色。 */
-.peach-react [data-follow-detail] [data-follow-media-issue] {
-  margin: 18px 0 8px;
-  font-size: var(--fs-sm);
-  line-height: 1.7;
-  color: var(--drop);
-  overflow-wrap: anywhere;
-}
+/* 「媒体未取得」与两句取回失败的提示：语气由里面的 Note 给，这里只管和上下文的间距。 */
+.peach-react [data-follow-detail] [data-follow-media-issue] { margin: 18px 0 8px; }
 .peach-react [data-follow-detail] [data-follow-media-issue][hidden] { display: none; }
 .peach-react [data-follow-detail] [data-follow-resources] {
   display: flex;
@@ -195,4 +189,4 @@
 }
 .peach-react [data-follow-detail] [data-follow-hidden-thumbs] svg { width: 11px; height: 11px; stroke: currentColor; fill: none; }
 
-.peach-react [data-follow-detail] [data-follow-state] { flex: none; font-size: var(--fs-xs); color: var(--drop); }
+.peach-react [data-follow-detail] [data-follow-state]:not(:empty) { margin: 0 0 12px; }

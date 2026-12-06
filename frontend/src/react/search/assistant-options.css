@@ -7,6 +7,10 @@
   --color-button-ghost-disabled-foreground: var(--color-text-tertiary);
 }
 
+[data-ai-search-workspace] {
+  --color-button-ghost-hover: var(--glass-control-hover);
+}
+
 [data-ai-search-history] button[aria-current="true"] {
   background: var(--color-background-tertiary-default);
 }
@@ -63,24 +67,12 @@ body:has([data-ai-agent-settings]) [data-feedback-launcher] { visibility: hidden
   }
   [data-ai-avatar-shape][data-off-arc] { transition-property: opacity; }
 }
+/* 行与分隔线是设置行（`../components/settings-row.tsx`）自己的；这里只把字段框的描边撤掉，
+   名称、标签、简介三格直接坐在卡面上。 */
 [data-ai-profile-fields] { --color-border-button-default: transparent; }
-[data-ai-profile-row]:not(:last-child)::after {
-  content: '';
-  position: absolute;
-  inset-inline: calc(var(--spacing) * 3);
-  inset-block-end: 0;
-  height: 1px;
-  background: var(--color-separator-border);
-  pointer-events: none;
-}
-[data-ai-profile-fields] > [data-ai-profile-row] { @apply py-2.5 pe-2.5; }
-[data-ai-profile-fields] > [data-ai-profile-row]::after {
-  inset-inline-end: 0;
-  background: color-mix(in srgb, var(--color-separator-border) 48%, transparent);
-}
 [data-ai-profile-fields] :is(input, textarea) { border: 0; border-radius: var(--radius-xl); box-shadow: none; }
 [data-ai-profile-fields] textarea { @apply min-h-16 py-2.5; }
-[data-ai-profile-row="description"] > :first-child { justify-content: start; padding-block-start: 6px; }
+[data-ai-profile-row="description"] > :first-child { align-self: start; padding-block-start: 6px; }
 [data-ai-avatar-swatch] {
   --avatar-swatch: var(--assistant-avatar-tint, var(--color-foreground-icon-secondary));
   background:
@@ -108,9 +100,6 @@ body:has([data-ai-agent-settings]) [data-feedback-launcher] { visibility: hidden
 [data-ai-help-markdown] a { @apply text-accent-600 underline underline-offset-2; }
 [data-ai-help-markdown] :not(pre) > code { @apply rounded-sm bg-background-tertiary-default px-1 font-mono; }
 [data-ai-help-markdown] [data-code-block] pre { overflow-wrap: normal; word-break: normal; }
-[data-ai-help-table] .bui-table :is(th, td) { @apply h-auto px-3 py-2 align-top; }
-[data-ai-help-table] .bui-table th { @apply border-t-0 bg-transparent; }
-[data-ai-help-table] .bui-table tbody tr:last-child { @apply border-b-0; }
 [data-ai-help-table] td code { white-space: nowrap; }
 
 [data-ai-search-composer] {
@@ -146,11 +135,6 @@ body:has([data-ai-agent-settings]) [data-feedback-launcher] { visibility: hidden
 [data-ai-search-composer] button[data-ai-composer-trigger="start"] {
   position: relative;
   color: var(--color-text-primary);
-  background: var(--color-background-secondary-default);
-}
-
-[data-ai-search-composer] button[data-ai-composer-trigger="start"]:is(:hover, [aria-expanded="true"]) {
-  background: var(--color-background-tertiary-default);
 }
 
 [data-ai-composer-trigger="start"][aria-expanded="true"] > svg {
@@ -169,7 +153,7 @@ body:has([data-ai-agent-settings]) [data-feedback-launcher] { visibility: hidden
 
 [data-ai-attachment-progress][data-phase="ready"] rect { opacity: 0; }
 
-[data-ai-attachment-card]:not([data-ready]) [data-ai-attachment-remove] {
+[data-ai-attachment-card]:not([data-ready]) [data-attachment-remove] {
   inset-block: auto 2px;
 }
 
@@ -181,7 +165,7 @@ body:has([data-ai-agent-settings]) [data-feedback-launcher] { visibility: hidden
   opacity: 0;
 }
 
-[data-ai-attachment-card][data-show-completion] [data-ai-attachment-remove] {
+[data-ai-attachment-card][data-show-completion] [data-attachment-remove] {
   opacity: 0;
   visibility: hidden;
 }
@@ -200,7 +184,7 @@ body:has([data-ai-agent-settings]) [data-feedback-launcher] { visibility: hidden
     transition: opacity 160ms ease-out;
   }
 
-  [data-ai-attachment-card][data-ready] :is([data-ai-attachment-percent], [data-ai-attachment-remove]) {
+  [data-ai-attachment-card][data-ready] :is([data-ai-attachment-percent], [data-attachment-remove]) {
     transition: opacity 150ms ease-out;
   }
 
@@ -261,7 +245,7 @@ body:has([data-ai-agent-settings]) [data-feedback-launcher] { visibility: hidden
   transform: rotate(180deg);
 }
 
-[data-ai-search-composer] button[data-ai-composer-trigger="end"][aria-expanded="true"] {
+[data-ai-search-composer] button[data-ai-composer-trigger="end"][aria-expanded="true"]:not(:hover) {
   background: var(--color-background-secondary-default);
 }
 
@@ -475,7 +459,6 @@ body:has([data-ai-agent-settings]) [data-feedback-launcher] { visibility: hidden
   border-radius: calc(infinity * 1px);
 }
 [data-ai-attachment-drop-hint] { border-radius: inherit; }
-[data-ai-attachment-remove] { @apply rounded-full bg-background-primary-default/80 p-0; }
 [data-ai-copy-reply] { box-shadow: none; }
 [data-ai-date-bounds] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 [data-ai-avatar-shape] { opacity: var(--avatar-opacity, 1); }
@@ -497,15 +480,26 @@ body:has([data-ai-agent-settings]) [data-feedback-launcher] { visibility: hidden
 [data-ai-button="footer"], [data-ai-library-picker] button[aria-haspopup="listbox"] {
   color: var(--color-text-secondary);
 }
-[data-ai-button="footer"]:hover { color: var(--color-text-primary); }
+[data-ai-button="footer"]:not(:disabled, [aria-disabled="true"]):hover {
+  color: var(--color-text-primary);
+}
 [data-ai-button="footer"] > span {
   @apply text-caption-1-regular;
 }
-[data-ai-library-picker] button[aria-haspopup="listbox"] {
-  @apply text-caption-1-medium;
-  border-color: transparent;
+[data-ai-library-picker], [data-ai-button="footer"][aria-haspopup="menu"] {
+  min-inline-size: 7.125rem;
+}
+[data-ai-search-workspace] [data-ai-library-picker] button[data-rac][aria-haspopup="listbox"] {
+  @apply h-6 gap-0.5 px-2 py-0 text-caption-1-regular;
+  border: 0;
   border-radius: calc(infinity * 1px);
   background: transparent;
   box-shadow: none;
 }
-[data-conversation-token-bar] > span { flex-grow: var(--conversation-token-weight); }
+[data-ai-library-picker] button[aria-haspopup="listbox"] > span > span { gap: var(--spacing); }
+[data-ai-library-picker] button[aria-haspopup="listbox"] > svg { width: var(--icon-inline); height: var(--icon-inline); }
+[data-ai-search-workspace] [data-ai-button="round"]:not(:disabled, [aria-disabled="true"]):hover,
+[data-ai-library-picker] button[aria-haspopup="listbox"]:not(:disabled, [aria-disabled="true"]):hover {
+  background-color: var(--color-button-ghost-hover);
+  color: var(--color-text-primary);
+}

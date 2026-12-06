@@ -1,3 +1,4 @@
+import { cx } from '@/utils/cx';
 import { useState } from 'react';
 import { RiBuildingLine, RiGlobalLine } from '@remixicon/react';
 import { siteMarkUrl } from '@peach/legacy/core';
@@ -9,7 +10,7 @@ export function MarkImage({ src }: { src: string }) {
   const [failed, setFailed] = useState('');
   if (!src || failed === src) return <RiGlobalLine aria-hidden className={MARK} />;
   return <img src={src} alt="" width={16} height={16} loading="lazy" onError={() => setFailed(src)}
-    className={`${MARK} rounded-none object-contain`} />;
+    className={cx(MARK, 'rounded-none object-contain')} />;
 }
 
 /** 采集来源的站标由本站缓存或随应用提供的静态资源承载。 */

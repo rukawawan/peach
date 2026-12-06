@@ -105,13 +105,13 @@ _CLOUD_HELP_URL = "https://www.clouddrive2.com/help.html"
 _CLOUD_HELP_LABEL = "pages.setup.cloudHelpLink"
 
 
-def missing_mount_dependencies(*, windows: bool) -> list[dict[str, object]]:
+def missing_mount_dependencies(*, system: str | None = None) -> list[dict[str, object]]:
     """云盘挂载缺的软件：每项一句「未检测到」和它的下载入口，由 `/api/setup/questions` 交给首启页。
 
     `message`、`download_label` 是 zh-CN 原句，旁边的 `<键>_code`、`<键>_params` 给页面按当前语言渲染。"""
     from .media_configuration import mount_dependencies
     rows = []
-    for row in mount_dependencies(system='win32' if windows else 'darwin'):
+    for row in mount_dependencies(system=system):
         if row['available']:
             continue
         message = _setup_text("pages.setup.mountMissing", {"name": row["name"]})
@@ -474,6 +474,13 @@ def _setup_guard(request: Request, *, submit: bool) -> None:
         raise HTTPException(status_code=403, detail=message_fields("api.pages.submitFromSetup"))
 
 
+@router.get("/api/setup/mount-dependencies")
+def setup_mount_dependencies(request: Request):
+    from .media_configuration import mount_dependencies
+    _setup_guard(request, submit=False)
+    return mount_dependencies()
+
+
 @router.get("/api/setup/questions")
 def setup_questions(request: Request):
     """首启表单要画的一切：题目与顺序、默认值、题面与说明、可选项、平台差异与开关初始态。
@@ -523,7 +530,7 @@ def setup_questions(request: Request):
         "cloud": {"help": interface_text.text(f"server:{_CLOUD_HELP}"), "help_code": _CLOUD_HELP,
                   "link": {"url": _CLOUD_HELP_URL, "label": interface_text.text(f"server:{_CLOUD_HELP_LABEL}"),
                            "label_code": _CLOUD_HELP_LABEL},
-                  "dependencies": missing_mount_dependencies(windows=windows)},
+                  "dependencies": missing_mount_dependencies()},
         "access_enabled": _access_on_by_default(asked),
         "scan_now": True,
         "history_guide": False,
@@ -571,7 +578,7 @@ def _submitted_media_rows(rows: object) -> dict[str, list]:
 async def setup_submit_json(request: Request):
     """首启提交：校验一份答卷，全对就落盘；错误按题目 key 回给页面写回原位。
 
-    正文形态见 `docs/OPERATIONS.md`「首次设置的内部流程」。正文先换成扁平 dict：媒体
+    正文形态见 `docs/zh-CN/dev/RUNTIME_INTERNALS.md`「首次设置」。正文先换成扁平 dict：媒体
     文件夹三列是列表，其余是字串。错误按题目的 key 收集，访问密码的错误在 `access_password`；
     先报全部字段错误，字段都对了才看设置文件在不在（409，并发提交或重发，不能覆盖别人刚
     写好的那份）。

@@ -107,11 +107,11 @@ describe('自动更新', () => {
     expect(disabled()).toBe(false);
   });
 
-  it('源码运行锁住自动下载，检查频率那一行不带说明，失败原因留在分区里且不报成功', async () => {
+  it('源码运行隐藏自动下载，检查频率那一行不带说明，失败原因留在分区里且不报成功', async () => {
     vi.stubGlobal('fetch', fetchMock(400, { detail: '设置正在保存' }));
     const receipt = vi.fn();
     const host = await mount(<AutomaticUpdates initial={{ ...automatic, mode: 'check', download_available: false }} receipt={receipt} />);
-    expect(switches(host)[1]!.disabled).toBe(true);
+    expect(switches(host)).toHaveLength(1);
     const interval = [...host.querySelectorAll('p')].find((p) => p.textContent === '检查频率');
     expect(interval?.nextElementSibling).toBeNull();
     await submit(host.querySelector('form'));
@@ -316,12 +316,15 @@ describe('检查更新', () => {
     const host = await mount(<ReleaseUpdates initial={{ ...docker, state: 'available', latest_version: '1.0.0', message: '有新镜像可拉取。' }} />);
     const updates = section(host, '检查更新')!;
     expect(updates.textContent).toContain('Docker 镜像');
-    const list = updates.querySelector('ol[aria-label="在宿主机上更新"]');
-    expect([...list!.querySelectorAll('code')].map((code) => code.textContent)).toEqual(['docker compose pull', 'docker compose up -d']);
+    const toggle = buttonNamed('查看宿主机命令', updates);
+    expect(toggle?.getAttribute('aria-expanded')).toBe('false');
+    await click(toggle);
+    expect(toggle!.getAttribute('aria-expanded')).toBe('true');
+    expect([...updates.querySelector('ol')!.querySelectorAll('code')].map((code) => code.textContent)).toEqual(['docker compose pull', 'docker compose up -d']);
     expect(buttonNamed('下载并安装', updates)).toBeNull();
     expect([...updates.querySelectorAll('a')].some((a) => a.textContent === '下载新版本')).toBe(false);
     const current = await mount(<ReleaseUpdates initial={{ ...docker, state: 'current', latest_version: '0.9.0', message: '已是最新测试版。' }} />);
-    expect(current.querySelector('ol[aria-label="在宿主机上更新"]')).toBeNull();
+    expect(current.querySelector('ol')).toBeNull();
   });
 
   it('已是最新就不再提示可用更新，也不给安装键', async () => {
@@ -332,27 +335,29 @@ describe('检查更新', () => {
   });
 });
 
-it('卸载默认保留数据，勾选完全卸载后确认文案点名要删的东西，受理后锁住', async () => {
+it('卸载确认列出两种范围，按住对应操作后只提交所选范围', async () => {
   const modal = vi.spyOn(legacyUi, 'confirmModal');
   const fetcher = fetchMock(200, { message: 'Peach 将在几秒后退出并卸载。' });
   vi.stubGlobal('fetch', fetcher);
   const host = await mount(<UninstallSettings uninstall={uninstall} receipt={vi.fn()} />);
   const area = host.querySelector('#uninstallPeach')!;
   expect(area.textContent).toContain('原始媒体文件保留');
-  const full = area.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-  expect(full.checked).toBe(false);
-  expect([...area.querySelectorAll('details p')].map(p => p.textContent)).toEqual(['fixture', 'fixture/cache']);
+  expect(area.querySelector('input[type="checkbox"]')).toBeNull();
+  const toggle = buttonNamed('数据目录', area)!;
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  await click(toggle);
+  const paths = document.getElementById(toggle.getAttribute('aria-controls')!)!;
+  expect([...paths.querySelectorAll('p')].map(p => p.textContent)).toEqual(['fixture', 'fixture/cache']);
   // 每条路径自己带一颗打开键：要删的是哪几个目录，看一眼比照着路径再翻一遍快。
-  expect([...area.querySelectorAll('details button[aria-label="查看文件位置"]')]).toHaveLength(2);
+  expect([...paths.querySelectorAll('button[aria-label="查看文件位置"]')]).toHaveLength(2);
   await click(buttonNamed('卸载 Peach', area));
   expect(modal.mock.calls[0]?.[0]).toMatchObject({ title: '卸载 Peach', danger: true, confirmLabel: '卸载 Peach' });
-  expect(String(modal.mock.calls[0]?.[0].body)).toContain('设置、本地数据库、观看记录与缓存保留');
+  const options = modal.mock.calls[0]![0];
+  expect(options.choices?.map(choice => [choice.key, choice.holdToConfirm])).toEqual([['app', true], ['full', true]]);
+  expect(options.choices?.[0]?.description).toContain('观看记录与缓存保留');
+  expect(options.choices?.[1]?.description).toContain('凭据和缓存');
   expect(fetcher).not.toHaveBeenCalled();
-  await click(full);
-  await click(buttonNamed('卸载 Peach', area));
-  const options = modal.mock.calls[1]![0];
-  expect(String(options.body)).toContain('凭据和缓存');
-  await act(async () => { await options.onConfirm?.(); });
+  await act(async () => { await options.choices?.[1]?.onConfirm(); });
   expect(sentBody(fetcher)).toEqual({ delete_data: true, confirmation: 'uninstall-peach' });
   expect(area.querySelector('[role="status"]')?.textContent).toBe('Peach 将在几秒后退出并卸载。');
   expect(buttonNamed('卸载 Peach', area)?.disabled).toBe(true);

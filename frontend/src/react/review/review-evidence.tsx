@@ -2,8 +2,10 @@
  *
  * 看这几帧、然后读这一句，是同一件事的两半，所以它们合成卡片中段那一个框。候选表单和
  * 身份证据不进框：它们每一项自己就是一个框，再套一层就是框中框。 */
+import { cx } from '@/utils/cx';
 import { useEffect, useState } from 'react';
-import { RiExternalLinkLine, RiPlayLine } from '@remixicon/react';
+import { RiExternalLinkLine } from '@remixicon/react';
+import { OpenDetailsIcon } from '../components/action-icons';
 import { VisuallyHidden } from 'react-aria-components';
 
 import { Button, ButtonLink } from '@/components/base/buttons/button';
@@ -13,6 +15,7 @@ import { SelectionActions } from '../components/selection-actions';
 import { busyProps } from '../settings/use-action';
 import type { ReviewAsset, ReviewRow } from './review';
 import { t } from '../../i18n';
+import { Note } from '../components/note';
 
 /** 只放行 http(s) 与站内绝对路径。候选文件里那一列什么都可能有。 */
 const webUrl = (value = '') => (/^https?:\/\//i.test(value) ? value : '');
@@ -39,7 +42,7 @@ function RequestedSourceImage({ source }: { source: string }) {
         className="absolute inset-0 skeleton-sheen" /> : null}
       {source && (status === 'loading' || status === 'ready')
         ? <img src={source} alt={t('manage:reviewEvidence.candidateImageAlt')} referrerPolicy="no-referrer" decoding="async"
-            className={`size-full object-contain ${status === 'loading' ? 'invisible' : ''}`} onLoad={() => setStatus('ready')}
+            className={cx('size-full object-contain', status === 'loading' && 'invisible')} onLoad={() => setStatus('ready')}
             onError={() => setStatus('failed')} />
         : source ? <div className="flex flex-col items-center gap-2">
             {status === 'failed' ? <span className="text-body-2-regular text-text-secondary">{t('manage:reviewEvidence.imageNotFound')}</span> : null}
@@ -70,7 +73,7 @@ export function OriginAsset(
         <b title={name} className="w-full truncate text-body-medium text-text-primary">
           {asset.code || name || t('manage:reviewEvidence.originalVideo')}
         </b>
-        <Button variant="secondary" size="small" leadingIcon={RiPlayLine}
+        <Button variant="secondary" size="small" leadingIcon={OpenDetailsIcon}
           onClick={() => openItem(asset.id)}>{t('manage:reviewEvidence.openOriginal')}</Button>
       </div>
     </div>
@@ -92,7 +95,7 @@ export function EntityHead(
     <div className="flex min-w-0 items-center gap-3">
       {/* `card-art` 的 `avatarInner` 是唯一那份「有图走图、没图退首字母」的实现，页面不重画一遍。 */}
       <button type="button" aria-label={t('manage:reviewEvidence.openCreator', { name })} onClick={() => openEntity(kind, name)}
-        className={`relative inline-grid size-11 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-full bg-media-placeholder text-caption-1-medium text-text-secondary outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring ${LEGACY_AVATAR_IMG}`}
+        className={cx('relative inline-grid size-11 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-full bg-media-placeholder text-caption-1-medium text-text-secondary outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring', LEGACY_AVATAR_IMG)}
         dangerouslySetInnerHTML={{ __html: avatar }} />
       <div className="flex min-w-0 flex-col items-start">
         <button type="button" onClick={() => openEntity(kind, name)} data-inline-action=""
@@ -151,7 +154,7 @@ export function IdentityEvidence(
           ))}
         </ul>
       </> : <p className="text-body-2-regular text-text-secondary">{t('manage:reviewEvidence.noLocalSamples')}</p>}
-      {note ? <p role="status" className="text-body-2-regular text-text-error-primary">{note}</p> : null}
+      {note ? <Note tone="error">{note}</Note> : null}
     </section>
   );
 }
@@ -195,7 +198,7 @@ export function AssetPicker(
           return (
             <button key={asset.id} type="button" aria-pressed={on} title={asset.name}
               onClick={(event) => toggle(index, event.shiftKey)}
-              className={`relative aspect-card-cover cursor-pointer overflow-hidden rounded-surface bg-media-placeholder outline-none transition-opacity focus-visible:ring-2 focus-visible:ring-border-focus-ring ${on ? 'opacity-100 ring-2 ring-border-button-active ring-inset' : 'opacity-50'}`}>
+              className={cx('relative aspect-card-cover cursor-pointer overflow-hidden rounded-surface bg-media-placeholder outline-none transition-opacity focus-visible:ring-2 focus-visible:ring-border-focus-ring', on ? 'opacity-100 ring-2 ring-border-button-active ring-inset' : 'opacity-50')}>
               <img src={`/poster?id=${asset.id}&c=4`} alt="" loading="lazy"
                 className="size-full object-cover" />
               {/* 勾选的样子归注册表里那一枚：这里不另画一个，免得同一页出现两种「已选」。 */}

@@ -49,11 +49,11 @@ export function MaintenanceSettings(
     <SectionToc inline label={t('settings:configurationPage.contents')} entries={entries}>
       <MaintenanceGroup entry={updates}>
         {data.updates ? <ReleaseUpdates initial={data.updates} initialJob={data.update_job} /> : null}
-        {data.automatic_updates ? <AutomaticUpdates initial={data.automatic_updates} receipt={receipt} /> : null}
+        {data.automatic_updates?.available ? <AutomaticUpdates initial={data.automatic_updates} receipt={receipt} /> : null}
         <UpgradeRepairs lastCapacityCheckPassed={data.storage?.budget?.last_check?.paused === false} />
       </MaintenanceGroup>
       <MaintenanceGroup entry={runtime}>
-        <StartupSettingsSection active={active} initial={data.startup} receipt={receipt} />
+        {(data.startup_supported ?? data.startup?.available) ? <StartupSettingsSection active={active} initial={data.startup} receipt={receipt} /> : null}
         {data.storage ? <BackgroundWorkSettings receipt={receipt} /> : null}
         {data.storage ? <StorageSettings initial={data.storage} receipt={receipt} active={active} /> : null}
         <Facts facts={data.facts} receipt={receipt} />
@@ -99,29 +99,25 @@ export function AutomaticUpdates({ initial, receipt }: { initial: AutomaticUpdat
       { mode, interval_hours: hours }, 'POST', signal), () => receipt(t('settings:shared.settingsSaved')));
   };
 
-  const help = !initial.available
-    ? t('settings:automaticUpdates.needsTray')
-    : initial.download_available
-      ? t('settings:automaticUpdates.confirmInstall')
-      : undefined;
+  const checkHelp = t(initial.available ? 'settings:autoUpdate.autoCheckHelp' : 'settings:automaticUpdates.needsTray');
   return (
     <Section id="automaticUpdates" guide="automatic-updates" title={t('settings:autoUpdate.title')} onSubmit={submit}>
       <Rows>
-        <SettingsRow label={t('settings:autoUpdate.autoCheck')} description={t('settings:autoUpdate.autoCheckHelp')}>
+        <SettingsRow label={t('settings:autoUpdate.autoCheck')} description={checkHelp}>
           <Switch aria-label={t('settings:autoUpdate.autoCheck')} isSelected={mode !== 'off'} isDisabled={!initial.available}
             onChange={(on) => setMode(on ? 'check' : 'off')} />
         </SettingsRow>
-        <SettingsRow label={t('settings:autoUpdate.autoDownload')} description={t('settings:autoUpdate.autoDownloadHelp')}>
-          <Switch aria-label={t('settings:autoUpdate.autoDownload')} isSelected={mode === 'download'}
-            isDisabled={!initial.available || !initial.download_available || mode === 'off'}
-            onChange={(on) => setMode(on ? 'download' : 'check')} />
-        </SettingsRow>
-        <SettingsRow label={t('settings:autoUpdate.frequency')} description={help}>
+        <SettingsRow label={t('settings:autoUpdate.frequency')}>
           <Select aria-label={t('settings:autoUpdate.frequency')} selectedKey={String(hours)} isDisabled={!initial.available || mode === 'off'}
             onSelectionChange={(key) => { if (key !== null) setHours(Number(key)); }}>
             {INTERVALS.map(([key, name]) => <SelectItem key={key} id={key}>{name}</SelectItem>)}
           </Select>
         </SettingsRow>
+        {initial.download_available ? <SettingsRow label={t('settings:autoUpdate.autoDownload')} description={t('settings:autoUpdate.autoDownloadHelp')}>
+          <Switch aria-label={t('settings:autoUpdate.autoDownload')} isSelected={mode === 'download'}
+            isDisabled={!initial.available || !initial.download_available || mode === 'off'}
+            onChange={(on) => setMode(on ? 'download' : 'check')} />
+        </SettingsRow> : null}
       </Rows>
       {action.error ? <Stack divided><ErrorText>{action.error}</ErrorText></Stack> : null}
       <Footer>
@@ -167,33 +163,35 @@ function Facts({ facts: loaded, receipt }: { facts: ConfigurationFact[]; receipt
 export function UninstallSettings(
   { uninstall, receipt }: { uninstall: UninstallState; receipt(message: string): void },
 ) {
-  const [removeData, setRemoveData] = useState(false);
   const [accepted, setAccepted] = useState('');
+  const uninstallScope = async (deleteData: boolean) => {
+    const result = await apiSend<{ message: string }>('/api/configuration/uninstall', {
+      delete_data: deleteData, confirmation: 'uninstall-peach',
+    });
+    setAccepted(serverText(result) || result.message);
+  };
   const remove = () => void confirmModal({
-    title: t('settings:uninstall.title'),
-    holdToConfirm: true,
-    danger: true,
-    body: removeData
-      ? t('settings:uninstall.confirmFull')
-      : t('settings:uninstall.confirmAppOnly'),
-    confirmLabel: t('settings:uninstall.title'),
-    onConfirm: async () => {
-      const result = await apiSend<{ message: string }>('/api/configuration/uninstall', { delete_data: removeData, confirmation: 'uninstall-peach' }); // 服务端校验的确认值，用户不输入
-      setAccepted(serverText(result) || result.message);
-    },
+    title: t('settings:uninstall.title'), confirmLabel: t('settings:uninstall.title'),
+    danger: true, holdToConfirm: true,
+    body: t(uninstall.full_available ? 'settings:uninstall.help' : 'settings:uninstall.confirmAppOnly'),
+    choices: uninstall.full_available ? [
+      { key: 'app', label: t('settings:uninstall.appOnly'), description: t('settings:uninstall.confirmAppOnly'),
+        holdToConfirm: true, onConfirm: () => uninstallScope(false) },
+      { key: 'full', label: t('settings:uninstall.full'), description: t('settings:uninstall.confirmFull'),
+        danger: true, holdToConfirm: true, onConfirm: () => uninstallScope(true) },
+    ] : undefined,
+    onConfirm: () => uninstallScope(false),
   });
   // 底栏左边一句说这颗按钮此刻意味着什么：拦住卸载的理由（源码安装、更新还在跑）和按下去
   // 之后的回执都在答「这颗现在能不能按」，摆在正文末尾就得先读完整段说明才找得到。
   const status = accepted || codedText(uninstall, 'message');
+  if (!uninstall.available) return <Section id="uninstallPeach" guide="uninstall" title={t('settings:uninstall.title')}>
+    <Stack><Help>{status}</Help></Stack>
+  </Section>;
   const paths = [...new Set([uninstall.data_root, ...uninstall.directories])];
   return (
     <Section id="uninstallPeach" guide="uninstall" title={t('settings:uninstall.title')}>
-      {uninstall.available ? <Stack><Help>{t('settings:uninstall.help')}</Help></Stack> : null}
-      <Rows>
-        <SettingsRow label={t('settings:uninstall.full')} description={t('settings:uninstall.fullHelp')}>
-          <Switch aria-label={t('settings:uninstall.full')} isSelected={removeData} isDisabled={!uninstall.full_available || Boolean(accepted)} onChange={setRemoveData} />
-        </SettingsRow>
-      </Rows>
+      <Stack><Help>{t('settings:uninstall.help')}</Help></Stack>
       <Stack divided>
         <Disclosure summary={t('settings:shared.dataDirectory')}>
           {paths.map((path) => (
@@ -202,7 +200,7 @@ export function UninstallSettings(
         </Disclosure>
       </Stack>
       <Footer status={status ? <p role={accepted ? 'status' : undefined}>{status}</p> : null}>
-        <Button variant="secondary" disabled={!uninstall.available || Boolean(accepted)} onClick={remove}>{t('settings:uninstall.title')}</Button>
+        <Button variant="secondary" disabled={Boolean(accepted)} onClick={remove}>{t('settings:uninstall.title')}</Button>
       </Footer>
     </Section>
   );

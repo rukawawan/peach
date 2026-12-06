@@ -5,7 +5,9 @@ import { useRef } from 'react';
 
 import { avatarInner } from '@peach/card-art';
 
+import { Focusable } from 'react-aria-components';
 import { Button } from '@/components/base/buttons/button';
+import { Tooltip, TooltipTrigger } from '@/components/base/tooltip/tooltip';
 import { Checkbox } from '@/components/base/checkbox/checkbox';
 import { Chip } from '@/components/base/badges/chip';
 import { cx } from '@/utils/cx';
@@ -14,7 +16,8 @@ import { FIELDSET_FOOT } from '../components/fieldset-layout';
 import { EmptyState } from '../components/empty-state';
 import { rowSelectionOperation, useWorkContextMenu, type WorkContextOperation } from '../components/work-context-menu';
 import { useOverlayScrollbar } from '../components/overlay-scrollbar';
-import { RiArrowGoBackLine, RiCheckLine, RiEyeOffLine, RiImageLine, RiPlayLine, RiTimeLine, RiUserLine } from '@remixicon/react';
+import { RiArrowGoBackLine, RiCheckLine, RiEyeOffLine, RiImageLine, RiTimeLine, RiUserLine } from '@remixicon/react';
+import { OpenDetailsIcon } from '../components/action-icons';
 import { busyProps } from '../settings/use-action';
 import { CandidateChoices, PendingGenres } from './candidate-form';
 import { ComparisonText } from './comparison-text';
@@ -25,6 +28,7 @@ import {
   canApprove, ENTITY_REVIEW_KINDS, rowEvidence, rowFieldName, rowSubject, rowTags, rowTitle,
 } from './review';
 import { t } from '../../i18n';
+import { Note } from '../components/note';
 
 /* 卡面与管理页同层；来源选择是卡内唯一带单选边框的表单。 */
 const CARD = cardClass({
@@ -41,7 +45,7 @@ const COMPARISON_SHOWN = 2;
 /* 一排卡等高，长出来的那部分在卡内滚。高度随内容走的话，一行里几张卡参差不齐，
    眼睛要在每张卡上重新找「判定」在哪；身份回配那一类要放下来源图和样本列表，高一档。 */
 const CARD_HEIGHT = (category: ReviewCategory) =>
-  (category === 'western_identity' ? 'h-review-card-tall' : 'h-review-card');
+  (category === 'western_identity' ? 'sm:h-review-card-tall' : 'sm:h-review-card');
 
 export interface CardHandlers {
   openItem(id: number): void;
@@ -147,10 +151,10 @@ export function ReviewCard(props: ReviewCardProps) {
       ? <h4 className={cx(HEADING_LINE, 'flex-wrap gap-2')}>
           {/* Chip 自己不截断：外面套一层封顶的裁切框，超长的字段名不撑出卡外，全文在 title 里。 */}
           <span title={fieldName} className="flex max-w-full min-w-0 overflow-hidden rounded-md"><Chip variant="caption" color="neutral">{fieldName}</Chip></span>
-          <span title={subject} className="min-w-0 truncate text-body-medium text-text-primary">{subject}</span>
+          <span title={subject} className="min-w-0 wrap-anywhere text-body-medium text-text-primary sm:truncate">{subject}</span>
         </h4>
       : <h4 className={HEADING_LINE}>
-          <span title={title} className="min-w-0 truncate text-body-medium text-text-primary">{title}</span>
+          <span title={title} className="min-w-0 wrap-anywhere text-body-medium text-text-primary sm:truncate">{title}</span>
         </h4>;
 
   const menu = useWorkContextMenu();
@@ -161,7 +165,7 @@ export function ReviewCard(props: ReviewCardProps) {
         run: () => handlers.openEntity(subjectKind, subjectName) });
     } else if (row.asset_id) {
       const assetId = row.asset_id;
-      operations.push({ id: 'open', label: t('catalog:mediaActions.open'), icon: RiPlayLine,
+      operations.push({ id: 'open', label: t('catalog:mediaActions.open'), icon: OpenDetailsIcon,
         run: () => handlers.openItem(assetId) });
     }
   }
@@ -209,7 +213,7 @@ export function ReviewCard(props: ReviewCardProps) {
           外面这一层只为放那条覆盖式滚动条的轨道：它按 `absolute` 铺，得有一个只裹着
           滚动块本身的定位祖先，否则会跑到整页的右边缘去。 */}
       <div className="relative mx-5 flex min-w-0 min-h-0 flex-1 flex-col">
-        <div ref={body} className="flex min-w-0 min-h-0 flex-1 flex-col gap-4 overflow-y-auto py-4">
+        <div ref={body} className="flex min-w-0 min-h-0 flex-1 flex-col gap-4 py-4 sm:overflow-y-auto">
           {/* 数据库规范名当标题，抓取来源给的写法（多为罗马音）留作副标题。 */}
           {row.source_name
             ? <p className="text-body-2-regular text-text-secondary">{t('manage:reviewCard.sourceSpelling', { name: row.source_name })}</p>
@@ -271,13 +275,19 @@ export function ReviewCard(props: ReviewCardProps) {
           onClick={() => onDecide('skipped')}>{t('manage:reviewDecision.later')}</Button> : <Button
           variant={queueView === 'ignored' ? 'primary' : 'secondary'} size="small" disabled={locked} {...busyProps(busy)}
           onClick={() => onDecide('restore')}>{t('manage:reviewDecision.moveToPending')}</Button>}
-        {queueView !== 'ignored' ? <Button variant="primary" size="small" disabled={locked || !approvable} {...busyProps(busy)}
-          title={approvable ? undefined : t('manage:reviewCard.cannotApproveHint')}
-          onClick={() => onDecide('approved')}>
-          {approvable ? t('manage:reviewDecision.approve') : t('manage:reviewCard.cannotApprove')}
-        </Button> : null}
+        {queueView !== 'ignored' ? approvable
+          ? <Button variant="primary" size="small" disabled={locked} {...busyProps(busy)} onClick={() => onDecide('approved')}>
+            {t('manage:reviewDecision.approve')}
+          </Button>
+          /* 通不过时键仍可聚焦（`aria-disabled`，不是原生 disabled）：原因放在悬停与聚焦都能看到的提示里。 */
+          : <TooltipTrigger>
+            <Focusable>
+              <Button variant="primary" size="small" aria-disabled disabled={locked}>{t('manage:reviewCard.cannotApprove')}</Button>
+            </Focusable>
+            <Tooltip size="md">{t('manage:reviewCard.cannotApproveHint')}</Tooltip>
+          </TooltipTrigger> : null}
         {problem
-          ? <p role="status" className="w-full text-body-2-regular text-text-error-primary">{problem}</p>
+          ? <Note tone="error" className="w-full">{problem}</Note>
           : null}
       </footer>
     </section>

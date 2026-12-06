@@ -74,7 +74,7 @@ describe('首次运行页', { skip: origin && media && dataRoot ? false : '只�
       const paints = await palette.locator('[data-accent-ball]').evaluateAll(elements =>
         elements.map(element => getComputedStyle(element).backgroundImage));
       assert.equal(new Set(paints).size, 12, '来源色板显示十二种独立颜色');
-      await palette.getByRole('button', { name: '无颜色', exact: true }).click();
+      await palette.getByRole('radio', { name: '无颜色', exact: true }).click();
       await palette.waitFor({ state: 'detached' });
       assert.equal(await page.getByRole('textbox', { name: '数据库中的路径前缀' }).count(), 0,
         '普通首次设置不需要填写内部路径');
@@ -88,9 +88,10 @@ describe('首次运行页', { skip: origin && media && dataRoot ? false : '只�
       await page.getByRole('button', { name: '选择数据目录' }).waitFor({ state: 'visible' });
       assert.deepEqual((await layout(page)).offenders, []);
 
-      await page.getByRole('button', { name: '继续', exact: true }).click();
-      await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '媒体目录 1');
-      assert.equal(await folder.getAttribute('aria-invalid'), 'true');
+      await page.getByRole('button', { name: '稍后添加', exact: true }).click();
+      await page.getByRole('heading', { name: '在哪里使用 Peach？' }).waitFor();
+      await page.getByRole('button', { name: '返回', exact: true }).click();
+      await folder.waitFor({ state: 'visible' });
       await folder.fill(join(media, 'missing'));
       const selectedData = join(dataRoot, 'custom-data');
       await page.locator('#f-data_root').fill(selectedData);

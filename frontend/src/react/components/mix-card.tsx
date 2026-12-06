@@ -7,6 +7,7 @@
  * 卡是媒体卡，不是 Board 的填充卡：透明底、无内边距，面只在封面那一块。纸边、翻页、
  * 徽标底色与叠放头像的让位几何写在 `../styles.css` 的 `[data-mix-*]` 那一组规则里：
  * 伪元素、`color-mix` 与相邻兄弟选择器在工具类里写不出来。 */
+import { cx } from '@/utils/cx';
 import { useCallback, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { avatarInner, representativeOf } from '@peach/card-art';
 import { firstGrapheme } from '@peach/legacy/core';
@@ -94,14 +95,14 @@ function Avatars({ faces, fallback, onOpenEntity }: {
   faces: readonly MixCardFace[]; fallback: string; onOpenEntity: MixCardProps['onOpenEntity'];
 }) {
   if (!faces.length) {
-    return <span data-mix-initial="" aria-hidden className={`${RING} mt-0.5`}>{fallback}</span>;
+    return <span data-mix-initial="" aria-hidden className={cx(RING, 'mt-0.5')}>{fallback}</span>;
   }
   return (
     <div data-mix-avatars="">
       {faces.slice(0, 5).map((face) => (
         <button key={`${face.kind}:${face.id}`} type="button" title={t('shell:mixCard.openProfile', { name: face.name })}
           aria-label={t('shell:mixCard.openProfile', { name: face.name })} onClick={() => onOpenEntity(face.kind, face.name)}
-          className={`${RING} cursor-pointer outline-none`}
+          className={cx(RING, 'cursor-pointer outline-none')}
           dangerouslySetInnerHTML={{ __html: avatarInner(face.name, face, representativeOf(face.name), face.kind) }} />
       ))}
     </div>

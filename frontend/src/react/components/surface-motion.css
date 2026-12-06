@@ -10,11 +10,8 @@
 }
 .peach-react [data-moving-surface="selection"] {
   border-radius: var(--radius-md);
-  background: var(--color-background-primary-default);
+  background: var(--segment-selected);
   box-shadow: var(--shadow-card);
-}
-.dark .peach-react [data-moving-surface="selection"] {
-  background: var(--color-background-primary-hover);
 }
 .peach-react [data-surface-host="selection"][data-surface-ready] :is([data-selected], [aria-selected="true"]) {
   background: transparent;
@@ -28,7 +25,7 @@
   --color-dropdown-item-hover-background: var(--color-background-secondary-hover);
 }
 @media (hover: hover) and (pointer: fine) {
-  .peach-react [data-surface-host="hover"][data-surface-ready] button:is(:hover, :focus-visible) {
+  .peach-react [data-surface-host="hover"][data-surface-ready] :is(button:is(:hover, :focus-visible), [role="menuitem"][data-focused]) {
     background: transparent;
   }
 }
@@ -56,6 +53,5 @@
 @media (prefers-reduced-motion: reduce) {
   .peach-react [data-modal-side="right"] [data-modal-surface] { transition: none; }
 }
-[data-progress-animated] { transition: transform var(--motion-content); }
 .task-stage-change { animation: task-stage-in var(--motion-content) backwards; }
 @keyframes task-stage-in { from { opacity: .65; } to { opacity: 1; } }

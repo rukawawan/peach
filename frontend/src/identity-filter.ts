@@ -16,7 +16,8 @@ export const IDENTITY_ROW_CLASS = 'mb-4 flex flex-wrap gap-2';
 export function identityFilterSkeletonHtml(category: string): string {
   const known = IDENTITY_CATEGORIES.some(([key]) => key === category) ? category : 'all';
   const buttons = IDENTITY_CATEGORIES.map(([key, label]) => islandButton({
-    variant: key === known ? 'primary' : 'secondary', size: 'small', label, attrs: `aria-pressed="${key === known}"`,
+    variant: key === known ? 'primary' : 'secondary', size: 'small', label,
+    attrs: `role="radio" aria-checked="${key === known}" tabindex="${key === known ? 0 : -1}"`,
   })).join('');
-  return `<div class="peach-react"><div aria-label="${t('catalog:peopleIndex.identityCategory')}" class="${IDENTITY_ROW_CLASS}">${buttons}</div></div>`;
+  return `<div class="peach-react"><div role="radiogroup" aria-label="${t('catalog:peopleIndex.identityCategory')}" class="${IDENTITY_ROW_CLASS}">${buttons}</div></div>`;
 }

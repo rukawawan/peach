@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import shutil
@@ -270,7 +271,7 @@ def require_verified(worker: Path, target_branch: str, paths: Iterable[str], *,
 
 
 ISSUE_LINK = re.compile(
-    r"(?:Refs|Close[sd]?|Fix(?:e[sd])?|Resolve[sd]?)[ \t]+"
+    r"(?:Refs|Completes|Close[sd]?|Fix(?:e[sd])?|Resolve[sd]?)[ \t]+"
     r"(?:(?:[\w.-]+/[\w.-]+)?#[1-9]\d*|https://github\.com/[\w.-]+/[\w.-]+/issues/[1-9]\d*)",
     re.IGNORECASE)
 
@@ -391,7 +392,8 @@ def merge_message(branch: str, pull_request: dict[str, object]) -> str:
 
 
 def integrate(repo: Path, worker_branch: str, target_branch: str = "master", *,
-              lock_timeout: float = 1800) -> dict[str, object]:
+              lock_timeout: float = math.inf) -> dict[str, object]:
+    """等全量锁与测试入口一致：默认不设时限，按到达先后排队（ADR-0187）；超时作废排队票，重来就到了队尾。"""
     folder = test_evidence.evidence_dir(repo)
     folder.mkdir(parents=True, exist_ok=True)
     try:
@@ -444,6 +446,8 @@ def _refresh_worker(main: Path, worker_branch: str, target_branch: str, *,
     relocked = "frontend/package-lock.json" in moved
     if bundle:
         _rebuild_bundle(worker, before, install=relocked)
+    if changelog.CHANGELOG in overlap and changelog.tidy(worker):
+        _commit_as_branch(worker, before, [changelog.CHANGELOG], _subject("changelogSubject"))
     print(t("agent_worktree.rebasedReverifying", branch=target_branch), file=sys.stderr, flush=True)
     _verify_worker(main, worker, frontend=relocked and not bundle)
     after = _git(worker, "rev-parse", "HEAD").stdout.strip()
@@ -459,11 +463,18 @@ def _refresh_worker(main: Path, worker_branch: str, target_branch: str, *,
 BUNDLE = "web/dist/"
 
 
-def bundle_subject() -> str:
-    """重建提交的主题。提交历史用源语言写，不跟本机界面语言走。"""
+def _subject(key: str) -> str:
+    """入口补提交的主题。提交历史用源语言写，不跟本机界面语言走。"""
     from peach import interface_text
-    return interface_text.text("dev:agent_worktree.bundleSubject", {}, interface_text.SOURCE_LANGUAGE,
+    return interface_text.text(f"dev:agent_worktree.{key}", {}, interface_text.SOURCE_LANGUAGE,
                                root=interface_text.DEV_LOCALES)
+
+
+def _commit_as_branch(worker: Path, before: str, paths: list[str], subject: str) -> None:
+    """入口替分支补的提交沿用分支头的署名，署名门槛照常认它。"""
+    authors = "\n".join(f"Co-Authored-By: {value}" for value in co_author.values(worker, before))
+    _git(worker, "add", "--all", "--", *paths)
+    _git(worker, "commit", "-m", subject, *(("-m", authors) if authors else ()))
 
 
 def _merges_by_union(repo: Path, path: str) -> bool:
@@ -488,9 +499,7 @@ def _rebuild_bundle(worker: Path, before: str, *, install: bool) -> None:
                 raise WorkspaceError(t("agent_worktree.rebuildFailed", log=log))
     if not _git(worker, "status", "--porcelain", "--", BUNDLE).stdout.strip():
         return
-    authors = "\n".join(f"Co-Authored-By: {value}" for value in co_author.values(worker, before))
-    _git(worker, "add", "--all", "--", BUNDLE)
-    _git(worker, "commit", "-m", bundle_subject(), *(("-m", authors) if authors else ()))
+    _commit_as_branch(worker, before, [BUNDLE], _subject("bundleSubject"))
 
 
 def _venv_python(root: Path) -> Path:
@@ -582,6 +591,10 @@ def _integrate_locked(repo: Path, worker_branch: str,
     _install_hooks(main)
     _git(main, "-c", f"{MASTER_WRITER}=integrate", "merge", "--no-ff", "--no-edit",
          "-m", merge_message(worker_branch, pull_request), worker_head)
+    if changelog.CHANGELOG in worker_files & target_files and changelog.tidy(main):
+        # 文档分支不在锁内 rebase，并集合并就发生在这次 merge 里：整理结果并进同一个合并提交。
+        _git(main, "add", "--", changelog.CHANGELOG)
+        _git(main, "-c", f"{MASTER_WRITER}=integrate", "commit", "--amend", "--no-edit", "-q")
     _git(main, "worktree", "unlock", str(workers[0]), check=False)
     return {
         "ok": True,
@@ -1076,6 +1089,7 @@ def main() -> int:
     merge = sub.add_parser("integrate")
     merge.add_argument("--branch", required=True)
     merge.add_argument("--target", default="master")
+    merge.add_argument("--lock-timeout", type=float, default=math.inf, help=t("test_runner.helpLockTimeout"))
     sweep = sub.add_parser("prune")
     sweep.add_argument("--target", default="master")
     sweep.add_argument("--branch", help=t("agent_worktree.helpPruneBranch"))
@@ -1083,6 +1097,8 @@ def main() -> int:
                        help=t("agent_worktree.helpApply"))
     sub.add_parser("processes", help=t("agent_worktree.helpProcesses"))
     args = parser.parse_args()
+    if args.command == "integrate" and not args.lock_timeout >= 0:
+        parser.error(t("test_runner.lockTimeoutRange"))
     try:
         if args.command == "create":
             result = create(args.repo, args.agent, args.task, args.root)
@@ -1095,7 +1111,7 @@ def main() -> int:
         elif args.command == "processes":
             result = processes(args.repo)
         else:
-            result = integrate(args.repo, args.branch, args.target)
+            result = integrate(args.repo, args.branch, args.target, lock_timeout=args.lock_timeout)
     except WorkspaceError as exc:
         print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False))
         return 2

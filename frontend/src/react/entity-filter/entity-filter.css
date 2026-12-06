@@ -70,7 +70,7 @@
   cursor: pointer;
 }
 .peach-react [data-media-view]:hover,
-.peach-react [data-media-view][aria-pressed="true"] {
+.peach-react [data-media-view]:is([aria-pressed="true"], [aria-checked="true"]) {
   color: var(--glass-text);
 }
 .peach-react [data-media-view] svg {
@@ -120,7 +120,7 @@
   cursor: pointer;
 }
 .peach-react [data-entity-state]:hover,
-.peach-react [data-entity-state][aria-pressed="true"] {
+.peach-react [data-entity-state]:is([aria-pressed="true"], [aria-checked="true"]) {
   color: var(--glass-text);
 }
 

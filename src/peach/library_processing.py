@@ -109,7 +109,7 @@ MISS_TTL_SECONDS = 7 * 24 * 3600
 #: 主机间隔。默认 2 秒；javdb 按出口 IP 计配额，这一档由用户定（2026-09-22 定为 3 秒，
 #: 每分钟 20 页）。参照面：每分钟 40～50 页实测会招来 3～7 天的封 IP，`harvest_directory_links`
 #: 那条批量线仍按 5 秒跑。撞上 403 不再是盲等 24 小时——`scraping_access.FIRST_BLOCKED_PAUSE`
-#: 先停 15 分钟，连着再撞才翻倍，所以这一档收紧的代价是有限且可观测的（docs/SOURCING.md）。
+#: 先停 15 分钟，连着再撞才翻倍，所以这一档收紧的代价是有限且可观测的（docs/zh-CN/dev/SCRAPING_INTERNALS.md「撞上 403 或验证页之后」）。
 SOURCE_INTERVALS = {'javdb.com': 3.0, 'jdbstatic.com': 3.0}
 #: 按 `SOURCE_INTERVALS` 等的那一份间隔，整个进程共用。想要作品资料采集、新作资料采集、资料处理
 #: 各起各的 provider，间隔若各算各的，几条同时跑时问同一主机的请求就叠在一起，配额照样按
@@ -452,7 +452,7 @@ class CoverKept(NotFound):
 
 
 def cover_settled(path):
-    """网络封面按 1600px 判断高清；用户提供的本地图片和 FC2 商品图保留尺寸门槛。
+    """自动采集的旧图按本地线索决定是否仍需搜站，新装首图按补查进度判断。
 
     编辑资料里换上的封面一律算定稿（ADR-0165）：后台不再为它去找更好的。
     """
@@ -462,10 +462,15 @@ def cover_settled(path):
     from .cover_artwork import is_user_cover
     if is_user_cover(Path(path)):
         return True
+    from . import cover_review, jav_poster_crop
+    if jav_poster_crop.is_manual(jav_poster_crop.read_sidecar(Path(path))):
+        return True
     try:
         evidence = json.loads(Path(path).with_suffix('.scraping.json').read_text(encoding='utf-8'))
     except (OSError, ValueError):
         evidence = {}
+    if cover_review.managed(Path(path), evidence):
+        return not cover_review.stock_search_needed(Path(path), evidence, size, cover_review.review_status(Path(path)))
     from .community_catalog import origin_of
     if origin_of(str(evidence.get('source_url') or '')) in ('javdb', 'javbus'):
         return False
@@ -947,7 +952,31 @@ class LibraryMetadataProvider:
         GraphQL（`sources/dmm.py`，ADR-0059）。"""
         return self.site(source, code, deadline=deadline)
 
-    def cover(self, code, cover_root, *, deadline=None, evidence=(), snapshots=(), absent=()):
+    def _review_cover(self, code, cover_root, deadline, evidence, snapshots, route):
+        from .jav_cover_fetch import Unavailable
+        from . import cover_review
+        target = cover_root / (code + '.jpg')
+        kept = target.is_file()
+        if route is not None:
+            snapshots = [(site, payload) for site, payload in snapshots if site in route]
+        if not kept and snapshots:
+            cover_review.publish_first(self, code, cover_root, snapshots, deadline)
+            if target.is_file():
+                return True
+        prior = cover_review._load(target.with_suffix('.scraping.json')) if kept else {}
+        if route is not None or (kept and cover_review.managed(target, prior)) or cover_review.review_status(target):
+            changed = cover_review.sweep(self, target, snapshots=snapshots, deadline=deadline,
+                                         hints=evidence, route=route)
+            if not target.is_file():
+                if cover_review.review_result(target):
+                    raise NotFound('errors.libraryProcessing.noCover')
+                raise Unavailable('errors.javCoverFetch.catalogUnfinished')
+            return changed
+        if not kept:
+            cover_review.begin_review(target)
+        return None
+
+    def cover(self, code, cover_root, *, deadline=None, evidence=(), snapshots=(), absent=(), route=None):
         """官方大图优先；没有就用社区来源里两个图源对得上的那张；再没有就用官方小图。
 
         小图也比没有封面强（素人系官方图只有 300×300），但社区来源的大图只有被另一个
@@ -971,6 +1000,9 @@ class LibraryMetadataProvider:
         if cover_settled(target):
             return False
         kept = measure_image_file(target)
+        reviewed = self._review_cover(code, cover_root, deadline, evidence, snapshots, route)
+        if reviewed is not None:
+            return reviewed
         mark = self.excused
         official, verified_by, problems, siblings = None, (), [], ()
         #: 取到封面时没答上的那几处（`(phrase, 是否冷却)`），调用方据此留一条诊断。
@@ -2511,8 +2543,10 @@ class _RemoteSession:
                current_started_at=time.time(), current_deadline_at=time.time() + budget, current_source=None)
         try:
             provider = self.provider()
+            route_options = ({'route': lineup} if metadata_routes.classify(code, *_studio_evidence(row))
+                             in (self._routes or {}) else {})
             covers = int(provider.cover(code, cover_root, deadline=deadline_after(budget),
-                                        evidence=_studio_evidence(row), snapshots=snapshots, absent=absent))
+                                        evidence=_studio_evidence(row), snapshots=snapshots, absent=absent, **route_options))
             raw = getattr(provider, 'cover_problems', None)
             problems = [said for said, _paused in raw] if isinstance(raw, list) else []
             if problems:
@@ -2529,7 +2563,9 @@ class _RemoteSession:
                 issue(row, phrase('errors.libraryProcessing.someCoverSourcesUnfetched',
                                   {'problems': joined_phrases([said for said, _paused in raw])}), action=action)
         except NotFound:
-            self._record_miss('cover', code, lineup)
+            from .cover_review import review_result
+            if review_result(cover_root / (code + '.jpg')) is not False:
+                self._record_miss('cover', code, lineup)
             issue(row, MISS_MESSAGES[action], action=action, retryable=True)
         except Exception as error:
             _raise_task_failure(error)
@@ -3351,8 +3387,10 @@ def _generate_previews(config, rows, database, *, update, issue, guard,
         except InterruptedError:
             raise
         except (OSError, ValueError, subprocess.SubprocessError, PreviewUnavailable, OcrUnavailable) as error:
-            from .error_reporting import event
-            event('library-preview', error, asset_id=row['id'])
+            from .error_reporting import event, local_event
+            # 沿用本进程已判定的 OCR 不可用时没有启动引擎，只记本机日志，首次判定已经上报过。
+            report = local_event if getattr(error, 'repeated', False) else event
+            report('library-preview', error, asset_id=row['id'])
             message = (said_of(error) if isinstance(error, (ValueError, PreviewUnavailable, OcrUnavailable)) else
                        phrase('errors.libraryProcessing.previewTimeout') if isinstance(error, subprocess.SubprocessError)
                        else phrase('errors.libraryProcessing.previewFailed'))

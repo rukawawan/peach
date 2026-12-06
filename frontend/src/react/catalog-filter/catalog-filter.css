@@ -189,7 +189,7 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.peach-react [data-catalog-view]:not([data-filter-field]):is(:hover, [aria-pressed="true"]) { color: var(--glass-text); }
+.peach-react [data-catalog-view]:not([data-filter-field]):is(:hover, [aria-pressed="true"], [aria-checked="true"]) { color: var(--glass-text); }
 .peach-react [data-catalog-view]:focus-visible {
   outline: 2px solid var(--tungsten);
   outline-offset: 2px;

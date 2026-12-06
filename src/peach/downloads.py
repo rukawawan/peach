@@ -332,7 +332,7 @@ class OfflineProvider(Protocol):
 
 PROVIDER_LABELS = {"115": "115", "pikpak": "PikPak"}
 #: 本地下载器不参与云下载的默认渠道表；只在渠道发现里出现。
-LOCAL_PROVIDER_LABELS = {"qbittorrent": "qBittorrent"}
+LOCAL_PROVIDER_LABELS = {"qbittorrent": "qBittorrent", "transmission": "Transmission", "aria2": "aria2"}
 
 # ---------------------------------------------------------------- 时间
 
@@ -444,7 +444,7 @@ class DownloadTask:
     @property
     def location(self) -> str:
         """渠道关联的媒体来源。本地下载器写入的是本地来源。"""
-        if self.provider == "qbittorrent":
+        if self.provider in LOCAL_PROVIDER_LABELS:
             return "local"
         return self.provider.split(":", 2)[1] if self.provider.startswith("clouddrive:") else self.provider
 
@@ -597,25 +597,31 @@ class DownloadStore:
         return [DownloadTask.from_row(row) for row in rows]
 
     @staticmethod
-    def _search(q: str) -> tuple[str, tuple[str, ...]]:
+    def _search(q: str, reconciliation: bool) -> tuple[str, tuple[str, ...]]:
         """按番号、标题或文件名找任务的条件与参数；空词不加条件。`%`、`_` 当普通字符。"""
         needle = q.strip()
+        states = tuple(sorted(TRACKED_STATES)) if reconciliation else ()
+        conditions = []
+        if reconciliation:
+            marks = ','.join('?' for _ in states)
+            conditions.append(f"state IN ({marks}) AND coalesce(failure_detail, '') <> ''")
         if not needle:
-            return "", ()
+            return ' AND '.join(conditions), states
         pattern = "%" + needle.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"
         columns = ("code", "title", "display_name", "remote_name")
-        return ("(" + " OR ".join(f"{column} LIKE ? ESCAPE '!'" for column in columns) + ")",
-                (pattern,) * len(columns))
+        conditions.append("(" + " OR ".join(f"{column} LIKE ? ESCAPE '!'" for column in columns) + ")")
+        return " AND ".join(conditions), states + (pattern,) * len(columns)
 
-    def count(self, q: str = "") -> int:
-        search, values = self._search(q)
+    def count(self, q: str = "", *, reconciliation: bool = False) -> int:
+        search, values = self._search(q, reconciliation)
         with self.database.read_connection() as connection:
             return connection.execute(
                 "SELECT count(*) FROM download_task" + (f" WHERE {search}" if search else ""), values).fetchone()[0]
 
-    def page(self, limit: int, before_id: int | None = None, *, offset: int = 0, q: str = "") -> list[DownloadTask]:
+    def page(self, limit: int, before_id: int | None = None, *, offset: int = 0, q: str = "",
+             reconciliation: bool = False) -> list[DownloadTask]:
         """按提交顺序读取一页；状态更新时间不影响分页位置。"""
-        search, values = self._search(q)
+        search, values = self._search(q, reconciliation)
         conditions = (["id<?"] if before_id is not None else []) + ([search] if search else [])
         where = " WHERE " + " AND ".join(conditions) if conditions else ""
         args = ((before_id,) if before_id is not None else ()) + values + (limit,)
@@ -1034,6 +1040,19 @@ class DownloadSettings:
         self._write(config)
         return config
 
+    def section(self, body, declared_roots, previous, key):
+        """只验证当前卡片，保留其它渠道设置及升级标记。"""
+        if key == "qbittorrent":
+            values, _ = self._qbittorrent(body, declared_roots=declared_roots, saved=False, problems=())
+            return replace(previous, qbittorrent_address=values[0], qbittorrent_save_path=values[1],
+                           qbittorrent_media_root=values[2])
+        cloud = self._parse({k: v for k, v in body.items() if not k.startswith("qbittorrent_")},
+                            declared_roots=declared_roots)
+        pending = frozenset(k for k in previous.legacy_cloud_targets if cloud.targets.get(k) == previous.targets[k])
+        return replace(previous, clouddrive_address=cloud.clouddrive_address, targets=cloud.targets,
+                       pikpak_root=cloud.pikpak_root, wait_hours=cloud.wait_hours, legacy_cloud_targets=pending,
+                       edition_preferences=cloud.edition_preferences)
+
     def _write(self, config: DownloadConfig) -> None:
         payload = {**config.payload(), "legacy_cloud_targets": sorted(config.legacy_cloud_targets)}
         atomic_write_text(self.path, json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
@@ -1093,7 +1112,7 @@ class DownloadService:
         self.after_ingest = after_ingest
         self.channel_catalog = channel_catalog
         self.config = self.settings.load()
-        self._settings_lock = threading.Lock()
+        self._settings_lock = threading.RLock()
         #: 按 provider 记最近一次渠道级失败（`CHANNEL_FAILURES`），这个渠道下一次提交成功时撤掉。
         #: 只放在内存里：重启后第一次提交自然会再试一次。
         self._channel_alerts: dict[str, dict] = {}
@@ -1294,11 +1313,12 @@ class DownloadService:
         self.store.save(task)
         return task
 
-    def snapshot(self, limit: int = 100, *, before_id: int | None = None, page: int = 1, q: str = "") -> dict:
+    def snapshot(self, limit: int = 100, *, before_id: int | None = None, page: int = 1, q: str = "",
+                 reconciliation: bool = False) -> dict:
         limit = max(1, min(int(limit), 500))
-        total = self.store.count(q)
+        total = self.store.count(q, reconciliation=reconciliation)
         page = min(page, max(1, (total + limit - 1) // limit))
-        rows = self.store.page(limit + 1, before_id, offset=(page - 1) * limit, q=q)
+        rows = self.store.page(limit + 1, before_id, offset=(page - 1) * limit, q=q, reconciliation=reconciliation)
         tasks = rows[:limit]
         has_more = len(rows) > limit
         assets = self.store.display_assets(tasks)
@@ -1358,13 +1378,18 @@ class DownloadService:
         return self.store.get(task_id)
 
     def _provider_state(self, key: str) -> dict:
+        if key in {"transmission", "aria2"}:
+            from .downloads_rpc_settings import read_client
+            values = read_client(self.credentials, key)
+            return {"key": key, "label": LOCAL_PROVIDER_LABELS[key], "configured": bool(values.get("address") and
+                    values.get("media_root") and values.get("save_path")), "target": values.get("save_path", "")}
         if key == "qbittorrent":
             try:
                 fields = set(self.credentials.describe(QBITTORRENT_CREDENTIAL)["fields"])
             except CredentialError:
                 fields = set()
             configured = bool(
-                {"username", "password"} <= fields
+                ({"username", "password"} <= fields or "anonymous" in fields)
                 and self.config.qbittorrent_address
                 and self.config.qbittorrent_save_path
                 and self.config.qbittorrent_media_root)

@@ -58,7 +58,7 @@
   --icon-lead: calc(var(--text-body-medium--line-height, 1.25rem) + var(--text-caption-1-regular--line-height, 1rem));
 }
 
-/* 控件高度四档，用法见 `docs/DESIGN_GUIDELINES.md` 第 11 节；遗留壳 `web/css/01-base.css` 的 `:root` 同名同值。 */
+/* 控件高度四档，用法见 `docs/zh-CN/dev/DESIGN_GUIDELINES.md` 第 11 节；遗留壳 `web/css/01-base.css` 的 `:root` 同名同值。 */
 :root {
   --control-h-inline: 28px; /* 行内档：标签、标签删除、标题旁的小工具 */
   --control-h-compact: 32px; /* 紧凑档：行操作、卡片悬浮动作、卡内次级操作、筛选条 */
@@ -198,6 +198,24 @@
   --media-placeholder: color-mix(in srgb, var(--color-text-primary) 8%, transparent);
 }
 
+/* 深浅两档要落在不同层级的面，上游没有一个 token 两档都对，组件里就会写 `dark:` 改底色。
+ * 这几个值替组件切换明暗，组件只写一个工具类。`:root`、`.dark` 那份给渲染到子树外的浮层。
+ * - 分组面：浅色是页面底上的填充面，深色比页面亮一档。组头比组身深一档。
+ * - 分段选中面：深色的 primary 与轨道（tertiary）同为 neutral-800，深色改用悬停那档。
+ * - 透底悬停：盖在图上的小按钮悬停时透出底下的图。深色的悬停色本身带 60% 透明，浅色补同样的 60%。 */
+:where(:root, .peach-react) {
+  --group-surface: var(--color-background-secondary-default);
+  --group-header: var(--color-background-tertiary-default);
+  --segment-selected: var(--color-background-primary-default);
+  --hover-see-through: color-mix(in oklab, var(--color-background-primary-hover) 60%, transparent);
+}
+:where(.dark, .dark .peach-react) {
+  --group-surface: var(--color-background-primary-default);
+  --group-header: var(--color-background-secondary-default);
+  --segment-selected: var(--color-background-primary-hover);
+  --hover-see-through: var(--color-background-primary-hover);
+}
+
 /* 把上面几个值接成 `bg-card-footer`、`bg-card-hover`、`bg-media-placeholder` 颜色工具类。必须是 `inline`：普通
  * `@theme` 把 `--color-card-*: var(--card-*)` 声明在 `:root` 上，那里没有 `--card-*`，
  * 根上就解析成透明再往下继承，React 子树里的真值读不到。`inline` 让工具类在元素上直接写
@@ -209,6 +227,10 @@
   --color-card-footer: var(--card-footer, transparent);
   --color-card-hover: var(--card-hover, transparent);
   --color-media-placeholder: var(--media-placeholder);
+  --color-group-surface: var(--group-surface);
+  --color-group-header: var(--group-header);
+  --color-segment-selected: var(--segment-selected);
+  --color-hover-see-through: var(--hover-see-through);
 }
 
 /* BoardUI 这一族控件共用两档高度：Button 写着 `h-9`／`h-8`，Input 也是 36px／32px。
@@ -239,8 +261,8 @@
  * 悬停与聚焦仍归组件自己那圈 ring，所以这条只认没有这两个状态的那一刻；用 outline 而不是
  * ring，是因为 ring 的 box-shadow 归组件，改写它就会连带盖掉那两个状态。
  * 外壳是 TextField 下那个 React Aria Group（`data-rac`）；它没有 aria-label 时 role 落成
- * presentation，所以不能按 role 认。无框输入和失败态由各自样式处理。 */
-.peach-react [data-input-size]:not(:where([data-input-appearance="plain"]))
+ * presentation，所以不能按 role 认。无框、玻璃和失败态输入由各自样式处理。 */
+.peach-react [data-input-size]:not(:where([data-input-appearance="plain"], [data-glass-filter-fields] *))
   > div[data-rac]:not([data-hovered]):not([data-focus-within]):not([data-invalid]) {
   outline: 1px solid var(--color-border-button-default);
   outline-offset: -1px;
@@ -271,6 +293,28 @@
   color: var(--color-text-tertiary);
 }
 
+/* BoardUI 的 NumberField 让步进键那一组用 `-me-1` 伸进字段的右内边距，内容层因此横向溢出 4px。
+ * 这里把那 4px 从字段右内边距里扣掉、步进键不再外伸，步进键离框边的距离不变。
+ * 字段内边距 32px 高一档是 6px，36px 高一档是 8px。 */
+.peach-react div[data-rac]:has(> div > span > [slot="increment"]) {
+  padding-inline-end: var(--spacing);
+}
+
+.peach-react div[data-rac][class~="h-8"]:has(> div > span > [slot="increment"]) {
+  padding-inline-end: calc(var(--spacing) * 0.5);
+}
+
+.peach-react div[data-rac] > div > span:has(> [slot="increment"]) {
+  margin-inline-end: 0;
+}
+
+/* BoardUI 的 Input 与 Textarea 聚焦时把占位符提到正文色，空框看着像已经填了值；
+ * 这里让占位符聚焦前后都是同一档浅色。BoardUI 副本不改（ADR-0031）。 */
+.peach-react [data-input-size] input:focus::placeholder,
+.peach-react textarea:focus::placeholder {
+  color: var(--color-text-tertiary);
+}
+
 /* 框下的说明与原因常是服务端原话：长路径和无空格的串就地折行，不撑宽卡片。 */
 .peach-react [data-input-size] > [slot="errorMessage"],
 .peach-react [data-input-size] > [slot="description"] {
@@ -292,4 +336,12 @@
 
 .peach-react :is([class~="overflow-x-auto"], [data-horizontal-scroll])::-webkit-scrollbar {
   display: none;
+}
+
+[data-ai-provider-logo="opencode"]::before {
+  content: '';
+  height: 80%;
+  aspect-ratio: 4 / 5;
+  background-color: currentColor;
+  mask: url('./components/logos/opencode-logo-transparent-light.svg') center / contain no-repeat;
 }

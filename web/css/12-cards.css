@@ -259,7 +259,7 @@ body[data-density="dense"] .card:not(.feednewcard) .meta .size{flex:none;white-s
   .feednewrow:not(:where([data-contain-home-scroll] #feedNew *)){margin-left:calc(-1 * (var(--railW) + 16px));padding-left:calc(var(--railW) + 16px)}
 }
 /* 连不上图片主机那条 Note 与下面一行隔 12px：横排自己往上收了 8px，这里先垫回来。 */
-.feednetwork{margin-bottom:20px}
+[data-feed-network]{margin-bottom:20px}
 /* 这一行的一键插队（提示条或进度条）同理；没有排队的就整块不占位。 */
 [data-feed-cover-queue]:not(:empty){margin-bottom:20px}
 .feednewcard{flex:none;width:168px}

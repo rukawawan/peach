@@ -106,6 +106,17 @@ export function FollowManagePage(props: FollowManageProps) {
   const subscribed = new Set((feeds.data?.sources || []).map(
     (source) => source.entity_id ?? `source-${source.id}`)).size;
   const empty = Boolean(follow.data && feeds.data && !sources.length && !subscribed);
+  /* 读数卡点进本页的清单：先回到「关注列表」页签，等它画出来再滚过去，焦点跟着过去。 */
+  const openList = (id: string) => {
+    if (tab !== 'list') { setTab('list'); go({ tab: 'list' }) }
+    requestAnimationFrame(() => {
+      const target = document.getElementById(id);
+      if (!target) return;
+      const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      target.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
+      target.focus({ preventScroll: true });
+    });
+  };
 
   return (
     <Page>
@@ -122,12 +133,16 @@ export function FollowManagePage(props: FollowManageProps) {
 
       {/* 前四张是关注，后两张是 JAV 订阅源：订了几位、拉回来的新作还有几条没看。 */}
       <div className={STAT_STRIP_SIX} aria-label={t('follow:followManagePage.overview')}>
-        <MeasuredReading field="creators" figure={follow.data ? groups.length : undefined} failed={follow.isError} />
-        <MeasuredReading field="enabled" figure={follow.data ? enabled : undefined} total={sources.length} failed={follow.isError} />
-        <MeasuredReading field="failed" figure={follow.data ? broken : undefined} failed={follow.isError} />
-        <MeasuredReading field="updates" figure={follow.data ? data.counts?.new || 0 : undefined} failed={follow.isError} />
-        <MeasuredReading field="subscriptions" figure={feeds.data ? subscribed : undefined} failed={feeds.isError} />
-        <MeasuredReading field="releases" figure={feeds.data ? feeds.data.unread || 0 : undefined} failed={feeds.isError} />
+        <MeasuredReading field="creators" accent={0} figure={follow.data ? groups.length : undefined} failed={follow.isError}
+          onOpen={() => openList('follow-source-list')} />
+        <MeasuredReading field="enabled" accent={1} figure={follow.data ? enabled : undefined} total={sources.length} failed={follow.isError}
+          onOpen={() => openList('follow-source-list')} />
+        <MeasuredReading field="failed" accent={3} figure={follow.data ? broken : undefined} failed={follow.isError}
+          onOpen={() => openList('follow-source-list')} />
+        <MeasuredReading field="updates" accent={2} figure={follow.data ? data.counts?.new || 0 : undefined} failed={follow.isError} href="/follow" />
+        <MeasuredReading field="subscriptions" accent={4} figure={feeds.data ? subscribed : undefined} failed={feeds.isError}
+          onOpen={() => openList('follow-feed-list')} />
+        <MeasuredReading field="releases" accent={0} figure={feeds.data ? feeds.data.unread || 0 : undefined} failed={feeds.isError} href="/jav" />
       </div>
 
       <div className="flex flex-col gap-6">
@@ -147,8 +162,11 @@ export function FollowManagePage(props: FollowManageProps) {
             {t('follow:followManagePage.emptyBody')}
           </EmptyState> : null}
           {/* 订阅读数负责反馈首次等待，确认有订阅或读取失败后才显示订阅区。 */}
-          {!empty && (subscribed > 0 || feeds.isError) ? <FeedSources readOnly={readOnly} toast={toast}
-            selection={{ ids: feedSelected, onChange: setFeedSelected, onActivate: () => setSelected(new Set()) }} /> : null}
+          {!empty && (subscribed > 0 || feeds.isError) ? <div id="follow-feed-list" tabIndex={-1} className="scroll-mt-20 outline-none">
+            <FeedSources readOnly={readOnly} toast={toast}
+              selection={{ ids: feedSelected, onChange: setFeedSelected, onActivate: () => setSelected(new Set()) }} />
+          </div> : null}
+          <div id="follow-source-list" tabIndex={-1} className="scroll-mt-20 outline-none">
           {follow.data ? sources.length > 0 && <SourceList data={data} sort={sort} dir={dir} page={page} layout={layout}
             pageSize={pageSize} selected={selected} selecting={selecting} readOnly={readOnly} toast={toast}
             openFollow={openFollow}
@@ -160,11 +178,15 @@ export function FollowManagePage(props: FollowManageProps) {
             }}
             onPage={(next) => { setPage(next); go({ page: next }) }}
             onSelected={(next) => { setSelected(next); setFeedSelected(new Set()) }}
-            onLayout={(next) => {
+            onLayout={(next, nextPage) => {
               setLayout(next);
-              setPage(1);
               savePreference({ layout: next });
-              go({ page: 1 });
+              /* 换算出的页码与当前相同时不动地址栏：同一地址再走一次路由，壳会当作重新进入这一页，
+                 按存下的偏好把视图还原回去。 */
+              if (nextPage !== page) {
+                setPage(nextPage);
+                go({ page: nextPage });
+              }
             }}
             onPageSize={(next) => {
               setPageSize(next);
@@ -177,6 +199,7 @@ export function FollowManagePage(props: FollowManageProps) {
             : <div role="status" aria-label={t('follow:followManagePage.listLoading')} data-skeleton="">
               <div aria-hidden="true" inert dangerouslySetInnerHTML={{ __html: followListSurfaceSkeleton({ followLayout: layout, followSort: sort, followDir: dir, followPageSize: pageSize }) }} />
             </div>}
+          </div>
         </div> : null}
 
         {tab === 'add' ? <div role="tabpanel" id="follow-panel-add" aria-labelledby="follow-tab-add" className="flex flex-col gap-8">

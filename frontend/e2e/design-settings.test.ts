@@ -66,8 +66,13 @@ describe('设计决定：设置、口味、统计与筛选玻璃', () => {
         const cardBox = card.getBoundingClientRect();
         const detail = card.lastElementChild!.getBoundingClientRect();
         return {
-          filled: [...element.querySelectorAll('[role="meter"]')].map((bar) =>
-            Math.round(bar.querySelectorAll('rect')[1]!.getBoundingClientRect().width / bar.getBoundingClientRect().width * 100)),
+          filled: [...element.querySelectorAll('[role="meter"]')].map((bar) => {
+            const fill = bar.querySelector('[style*="translate"]')!;
+            const rail = fill.parentElement!.getBoundingClientRect();
+            const paint = fill.getBoundingClientRect();
+            const visible = Math.max(0, Math.min(rail.right, paint.right) - Math.max(rail.left, paint.left));
+            return Math.round(visible / rail.width * 100);
+          }),
           rows: [...element.querySelectorAll('article')].map((row) => getComputedStyle(row).borderBottomWidth),
           overflow: detail.right - (cardBox.right - parseFloat(getComputedStyle(card).paddingRight)),
           text: element.textContent ?? '',
@@ -84,33 +89,37 @@ describe('设计决定：设置、口味、统计与筛选玻璃', () => {
   });
 
   for (const viewport of VIEWPORTS) {
-    it(`口味维度排名宽屏跟雷达那一栏等高、窄屏按条数给高度，图拉高时条不变粗（${viewport.name}）`, { timeout: 60_000 }, async () => {
+    it(`口味维度排名宽屏跟雷达那一栏等高、窄屏每条一行放得下，拉高时行不变高（${viewport.name}）`, { timeout: 60_000 }, async () => {
       const opened = await openTaste(browser, viewport);
       try {
         const page = opened.page;
         const bars = page.locator('section[aria-label="口味维度排名"]');
-        await bars.locator('.recharts-bar-rectangle').first().waitFor({ state: 'visible', timeout: 15_000 });
+        await bars.locator('li').first().waitFor({ state: 'visible', timeout: 15_000 });
         await settle(page);
         const shown = await page.locator('section[aria-label="浏览器画像"]').evaluate((section) => {
           const radar = section.firstElementChild!.getBoundingClientRect();
-          const ranked = section.querySelector('section[aria-label="口味维度排名"]')!.getBoundingClientRect();
+          const ranked = section.querySelector('section[aria-label="口味维度排名"]')!;
           return {
             radar: radar.height,
-            ranked: ranked.height,
-            thickness: [...section.querySelectorAll('.recharts-bar-rectangle')]
-              .map((bar) => bar.getBoundingClientRect().height),
+            ranked: ranked.getBoundingClientRect().height,
+            rows: [...ranked.querySelectorAll('li')].map((row) => ({
+              height: row.getBoundingClientRect().height,
+              text: row.textContent ?? '',
+            })),
           };
         });
-        assert.equal(shown.thickness.length, TASTE_CATEGORIES.length);
+        assert.equal(shown.rows.length, TASTE_CATEGORIES.length);
+        // 每一行写着维度名和它的次数，用户不必悬停就读得到数。
+        assert.ok(shown.rows.every((row) => /\d/.test(row.text)), `有一行没写次数：${shown.rows.map((row) => row.text).join('、')}`);
         if (viewport.mobile) {
-          assert.ok(shown.ranked >= 32 * TASTE_CATEGORIES.length,
+          assert.ok(shown.ranked >= 36 * TASTE_CATEGORIES.length,
             `窄屏排行条只有 ${shown.ranked}px，${TASTE_CATEGORIES.length} 条挤不下`);
         } else {
           assert.ok(Math.abs(shown.ranked - shown.radar) < 2,
             `排行条 ${shown.ranked}px，雷达那一栏 ${shown.radar}px，两栏不等高`);
         }
-        // 26 是一格 32 里默认留出的粗细；图被拉高时多出来的高度拉开条距，不进条本身。
-        assert.ok(shown.thickness.every((height) => height <= 26.5), `条粗 ${shown.thickness.join('、')}px`);
+        // 36 是一行字的行高；整块被雷达拉高时多出来的高度留在上下，不进行本身。
+        assert.ok(shown.rows.every((row) => row.height <= 44.5), `行高 ${shown.rows.map((row) => row.height).join('、')}px`);
         assert.deepEqual(opened.problems, []);
       } finally {
         await opened.close();
@@ -204,9 +213,11 @@ describe('设计决定：设置、口味、统计与筛选玻璃', () => {
       };
       await assertBoundary(false);
       await openPanel(page, '浏览与播放');
-      const toggle = page.locator('#containHomeScrollSetting');
+      const toggle = page.getByRole('switch', { name: '限制首页横滑范围', exact: true });
+      const toggleRow = page.locator('label').filter({ has: toggle });
       assert.equal(await toggle.isChecked(), false);
-      await toggle.check();
+      await toggleRow.click();
+      assert.ok(await toggle.isChecked());
       await page.locator('html[data-contain-home-scroll]').waitFor({ state: 'attached', timeout: 5_000 });
       await closeSettings();
       await assertBoundary(true);
@@ -219,7 +230,8 @@ describe('设计决定：设置、口味、统计与筛选玻璃', () => {
       await assertBoundary(true);
       await openPanel(page, '浏览与播放');
       assert.ok(await toggle.isChecked());
-      await toggle.uncheck();
+      await toggleRow.click();
+      assert.equal(await toggle.isChecked(), false);
       await closeSettings();
       await assertBoundary(false);
     } finally {
@@ -275,7 +287,7 @@ describe('设计决定：设置、口味、统计与筛选玻璃', () => {
         nodes.map((node) => ({
           key: (node as HTMLElement).dataset.glowPreset,
           label: node.getAttribute('aria-label'),
-          pressed: node.getAttribute('aria-pressed'),
+          pressed: node.getAttribute('aria-checked'),
           ball: getComputedStyle(node.querySelector('[data-glow-ball]')!).backgroundImage,
         })));
       const inSettings = await chips('#homeGlowControls');
@@ -316,7 +328,7 @@ describe('设计决定：设置、口味、统计与筛选玻璃', () => {
       assert.ok(wide.steps.every((step) => step === 34), `设置里的色块没有挨着排：步长 ${wide.steps.join('/')}`);
       assert.equal(wide.startsAt, 0, '设置里的第一枚色块没有从这一行的内容左缘起');
       assert.equal(wide.overflow, false, '桌面宽度下色块越出了这一行');
-      assert.equal(await grid.getAttribute('role'), 'group');
+      assert.equal(await grid.getAttribute('role'), 'radiogroup');
       assert.ok(await grid.getAttribute('aria-label'), '预设色块那一组没有无障碍名称');
 
       const target = inSettings.find((chip) => chip.pressed === 'false')!;
@@ -324,13 +336,13 @@ describe('设计决定：设置、口味、统计与筛选玻璃', () => {
       await chip.focus();
       await opened.page.keyboard.press('Space');
       await opened.page.waitForFunction((key) => document.querySelector(
-        `#homeGlowControls [data-glow-preset="${key}"]`)?.getAttribute('aria-pressed') === 'true', target.key);
-      assert.equal(await grid.locator('[aria-pressed="true"]').count(), 1);
+        `#homeGlowControls [data-glow-preset="${key}"]`)?.getAttribute('aria-checked') === 'true', target.key);
+      assert.equal(await grid.locator('[aria-checked="true"]').count(), 1);
       assert.equal(await opened.page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.glowPreset
         && document.activeElement!.closest('#homeGlowControls [data-glow-grid]') ? (document.activeElement as HTMLElement).dataset.glowPreset : null),
         target.key, '选完之后焦点离开了刚选的那一枚色块');
       assert.equal(await opened.page.locator(`#boardGlowMenu [data-glow-preset="${target.key}"]`)
-        .getAttribute('aria-pressed'), 'true', '侧栏配色卡没有跟着换到同一档');
+        .getAttribute('aria-checked'), 'true', '侧栏配色卡没有跟着换到同一档');
       assert.equal(await opened.page.locator('#homeGlowControls [data-glow-preset-name]').textContent(), target.label);
       assert.equal(await opened.page.evaluate(() => JSON.parse(localStorage.getItem('peach.settings.v1')!).homeGlow.preset),
         target.key, '选中的那一档没有写进设置');
@@ -509,9 +521,9 @@ describe('设计决定：设置、口味、统计与筛选玻璃', () => {
             return [Math.round(rect.width), Math.round(rect.height)];
           };
           const group = getComputedStyle(panel.querySelector('[data-setting-group]:not([hidden]) [data-setting-card]')!);
-          const toggles = [...panel.querySelectorAll('[data-setting-group]:not([hidden]) [data-toggle]')];
+          const toggles = [...panel.querySelectorAll('[data-setting-group]:not([hidden]) [data-setting-switch]')];
           const on = panel.querySelector('#uiSoundsSetting')!, row = on.closest('[data-setting-row]')!;
-          const title = row.querySelector('b')!.getBoundingClientRect(), knob = on.getBoundingClientRect();
+          const title = row.querySelector('b')!.getBoundingClientRect(), knob = row.querySelector('[data-setting-switch]')!.getBoundingClientRect();
           const close = panel.querySelector('#settingsClose')!;
           const closeStyle = getComputedStyle(close);
           const closeRadius = closeStyle.borderTopLeftRadius;
@@ -521,8 +533,18 @@ describe('设计决定：设置、口味、统计与筛选玻璃', () => {
             group: [group.backgroundColor, group.borderTopLeftRadius],
             toggles: [...new Set(toggles.map((node) => box(node).join('×')))],
             toggleOnRow: knob.top < title.bottom && knob.left > title.right,
-            theme: [...panel.querySelectorAll('#themeSetting label')].map((node) => box(node).join('×')),
+            theme: [...panel.querySelectorAll('#themeSetting button')].map((node) => box(node).join('×')),
             themeIcon: box(panel.querySelector('#themeSetting svg')!).join('×'),
+            themeRound: [...panel.querySelectorAll('#themeSetting button, #themeSetting > div > span[aria-hidden]')]
+              .map((node) => getComputedStyle(node).borderTopLeftRadius),
+            themeTrack: [getComputedStyle(panel.querySelector('#themeSetting > div')!).backgroundColor,
+              getComputedStyle(panel.querySelector('#themeSetting > div')!).boxShadow.includes('1px')],
+            innerScrolls: [...panel.querySelectorAll('[data-sidebar-order]')].filter((node) =>
+              node.querySelector('[data-ordered-preference-scroll]')).map((node) => node.id),
+            themeGlyph: [...panel.querySelectorAll('#themeSetting svg')].map((node) => {
+              const style = getComputedStyle(node);
+              return `${style.fill}/${style.stroke === 'none' ? 'none' : 'stroke'}`;
+            }),
             close: [box(close).join('×'), rounded, closeStyle.paddingLeft],
             navDivider: nav.boxShadow.match(/-?\d+px/g),
           };
@@ -534,8 +556,12 @@ describe('设计决定：设置、口味、统计与筛选玻璃', () => {
         assert.deepEqual(shown.toggles, ['42×24'], `${viewport.name}：开关不是同一副 42×24`);
         // 开关只有 42px，跟标题同一行绰绰有余；跟着换行只是白占一行高度。
         assert.equal(shown.toggleOnRow, true, `${viewport.name}：开关没有留在标题那一行`);
-        assert.deepEqual(shown.theme, ['32×32', '32×32', '32×32'], `${viewport.name}：主题三档不是 32px 的圆`);
+        assert.deepEqual(shown.theme, ['28×28', '28×28', '28×28'], `${viewport.name}：主题三档应是侧栏明暗键同尺寸的 28px 圆键`);
         assert.equal(shown.themeIcon, '16×16');
+        assert.deepEqual(shown.themeRound, ['50%', '50%', '50%', '50%'], `${viewport.name}：主题键与选中滑块应是正圆`);
+        assert.deepEqual(shown.themeTrack, ['rgba(0, 0, 0, 0)', true], `${viewport.name}：主题键外框应是透明底加 1px 环`);
+        assert.deepEqual(shown.themeGlyph, ['none/stroke', 'none/stroke', 'none/stroke'], `${viewport.name}：主题键的线条图标被填成了实心`);
+        assert.deepEqual(shown.innerScrolls, [], `${viewport.name}：导航与侧栏筛选的排序列表应展开全高，由面板自己滚动`);
         assert.deepEqual(shown.close, ['24×24', true, '0px'], `${viewport.name}：设置关闭键采用 BoardUI 的 24px 圆钮`);
         assert.deepEqual(opened.problems, []);
       } finally {
@@ -607,7 +633,7 @@ describe('设计决定：设置、口味、统计与筛选玻璃', () => {
       await page.reload({ waitUntil: 'load' });
       await settle(page);
       await openPanel(page);
-      const row = page.locator(`${PANEL} [data-sidebar-add-row]`);
+      const row = page.locator(`${PANEL} #sidebarOrderSetting [data-sidebar-add-row]`);
       await row.scrollIntoViewIfNeeded();
       const shown = await row.evaluate((node) => {
         const probe = document.createElement('div');
@@ -725,7 +751,7 @@ describe('设计决定：设置、口味、统计与筛选玻璃', () => {
           const cards = [...node.querySelectorAll('[data-setting-card]')];
           return {
             right: Math.round(group.right - rect.right), left: rect.left >= group.left,
-            overflow: node.scrollWidth > node.clientWidth,
+            overflow: node.scrollWidth - node.clientWidth,
             cards: cards.map((card) => ({ radius: getComputedStyle(card).borderTopLeftRadius,
               left: card.getBoundingClientRect().left - group.left, right: group.right - card.getBoundingClientRect().right })),
             headings: [...node.querySelectorAll('[data-glow-group] > [data-settings-subheading]')].map((heading) => heading.textContent),
@@ -733,7 +759,7 @@ describe('设计决定：设置、口味、统计与筛选玻璃', () => {
         });
         assert.equal(shown.right, 0);
         assert.ok(shown.left);
-        assert.equal(shown.overflow, false, `${viewport.name}：参数块被内容顶宽`);
+        assert.equal(shown.overflow, 0, `${viewport.name}：参数块被内容顶宽 ${shown.overflow}px`);
         assert.deepEqual(shown.headings, ['光晕配色', '自定义颜色']);
         assert.equal(shown.cards.length, 2);
         for (const card of shown.cards) {
@@ -787,6 +813,18 @@ describe('设计决定：设置、口味、统计与筛选玻璃', () => {
         assert.ok(Math.abs(scrolling.popupWidth - scrolling.rowWidth) <= 1, JSON.stringify(scrolling));
         await colorRow.click();
 
+        // 数值写在滑杆右侧，不挂常驻气泡：气泡压在把手上方会把每行撑高。
+        const dials = await block.locator('[data-glow-field]').evaluateAll((nodes) => nodes.map((node) => ({
+          height: Math.round(node.getBoundingClientRect().height),
+          readout: node.querySelector('[data-glow-field-value]')?.textContent ?? '',
+          bubble: node.querySelector('[data-glow-dial]')?.textContent ?? '',
+        })));
+        for (const dial of dials) {
+          assert.equal(dial.height, 52, `${viewport.name}：光晕参数行应回到 --glowrow-min 那一档 ${JSON.stringify(dials)}`);
+          assert.match(dial.readout, /^\d+%$/);
+          assert.equal(dial.bubble, '', `${viewport.name}：光晕滑杆还挂着常驻数值气泡`);
+        }
+
         await block.locator('[data-glow-preset="native"]').click();
         await block.locator('[data-glow-native-note]').waitFor({ state: 'visible', timeout: 5_000 });
         const fields = await block.locator('[data-glow-field]').evaluateAll((nodes) => nodes
@@ -811,7 +849,7 @@ describe('设计决定：设置、口味、统计与筛选玻璃', () => {
       const shown = await tab.evaluate((element) => {
         const card = getComputedStyle(element);
         const after = getComputedStyle(element, '::after');
-        const footer = element.querySelector('small')!;
+        const footer = element.querySelector('section > div:last-child')!;
         const other = document.querySelector('#stats [role="tab"]:not([data-selected])')!;
         // `shadow-none` 是五层透明的 0px，不是字面的 none：看有没有一层带颜色。
         const shadowVisible = [...card.boxShadow.matchAll(/rgba?\([^)]*\)/g)]
@@ -925,7 +963,7 @@ describe('设计决定：设置、口味、统计与筛选玻璃', () => {
       const measure = (cell: string) => page.evaluate((cellSelector) => {
         const row = document.querySelector('#index [aria-label="身份分类"]');
         const box = row?.getBoundingClientRect();
-        const first = row?.querySelector('[aria-pressed="true"]')?.getBoundingClientRect();
+        const first = row?.querySelector('[aria-checked="true"]')?.getBoundingClientRect();
         return { row: box ? { top: box.top, left: box.left, height: box.height } : null,
           pressed: first ? { width: first.width, height: first.height } : null,
           cell: document.querySelector(cellSelector)?.getBoundingClientRect().top ?? null };

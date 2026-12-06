@@ -1,3 +1,4 @@
+import { cx } from '@/utils/cx';
 import { useMemo, useState, type ReactNode } from 'react';
 import { RiAddLine } from '@remixicon/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -5,11 +6,13 @@ import { Tab, TabPanel, Tabs, VisuallyHidden } from 'react-aria-components';
 import { Button, ButtonLink } from '@/components/base/buttons/button';
 import { Input } from '@/components/base/input/input';
 import { Textarea } from '@/components/base/textarea/textarea';
+import { Switch } from '@/components/base/switch/switch';
 import { Select, SelectItem } from '@/components/base/select/select';
 import { ApiError, apiGet, apiSend, errorMessage } from '../../api';
 import { aiConnectionsSkeleton } from '../../configuration-skeleton';
 import { t } from '../../i18n';
 import { AIProviderLabel, AIProviderLogo } from '../components/ai-provider-logo';
+import { desktopClient, NASBrowser, NASDesktop } from './nas-subscription';
 import { Note } from '../components/note';
 import { SectionToc } from '../components/section-toc';
 import { SEGMENT, SEGMENTED_TRACK, SegmentedTabList } from '../components/segmented';
@@ -37,6 +40,13 @@ export interface AIConnection extends ModelChoices {
   default_base_url?: string;
   key_url?: string;
   status?: OAuthStatus;
+  transfer_only?: boolean;
+  manage?: boolean;
+  manage_nas?: boolean;
+  pairable?: boolean;
+  open_mode?: boolean;
+  share_with_lan?: boolean;
+  sharing_off?: boolean;
   error?: string;
   email?: string;
   custom?: boolean;
@@ -97,6 +107,11 @@ export function AILibrarySettings({ active, receipt }: { active: boolean; receip
   const requestError = query.error instanceof ApiError ? query.error : null;
   const accessRestricted = requestError?.status === 401 || requestError?.status === 403;
   const errorCode = (requestError?.body as { message_code?: string } | null)?.message_code;
+  if (data && oauth && providers.length === 1) {
+    return <Section title={aiConnectionLabel(oauth)} icon={<AIProviderLogo provider="openai-oauth" className="size-5" />}>
+      <OAuthForm value={oauth} active={active} saved={saved} refresh={refresh} />
+    </Section>;
+  }
   return <div className="@container flex min-w-0 flex-col gap-5">
     {query.error ? <Note tone={accessRestricted ? 'warning' : 'error'} action={accessRestricted ? null
       : <Button size="small" type="button" variant="secondary" onClick={refresh} disabled={query.isFetching}>
@@ -379,10 +394,11 @@ function OpenAIMethods({ api, oauth, readOnly, active, saved, refresh }: {
 }) {
   const [method, setMethod] = useState(() => {
     const direct = new URLSearchParams(window.location.search).get('connection') === 'chatgpt';
-    return direct || (oauth && !api.configured && oauth.status !== 'disconnected') ? 'oauth' : 'key';
+    return oauth && (direct || (!api.configured && oauth.status !== 'disconnected')) ? 'oauth' : 'key';
   });
+  if (!oauth) return <ProviderForm value={api} active={active} saved={saved} readOnly={readOnly} />;
   return <Tabs selectedKey={method} onSelectionChange={key => setMethod(String(key))}>
-    <SegmentedTabList aria-label={t('settings:aiLibrary.connectionMethod')} className={SEGMENTED_TRACK + ' mt-3'}>
+    <SegmentedTabList aria-label={t('settings:aiLibrary.connectionMethod')} className={cx(SEGMENTED_TRACK, 'mt-3')}>
       <Tab id="key" className={SEGMENT}>API Key</Tab>
       <Tab id="oauth" className={SEGMENT}>
         <span data-copy-key="settings.aiLibrary.oauthTitle">{t('settings:aiLibrary.oauthTitle')}</span>
@@ -392,10 +408,7 @@ function OpenAIMethods({ api, oauth, readOnly, active, saved, refresh }: {
       <ProviderForm value={api} active={active && method === 'key'} saved={saved} readOnly={readOnly} />
     </TabPanel>
     <TabPanel id="oauth" shouldForceMount className="data-inert:hidden">
-      {oauth ? <OAuthForm value={oauth} active={active && method === 'oauth'} saved={saved} refresh={refresh} />
-        : <Stack><Note tone="warning">
-          <span data-copy-key="settings.aiLibrary.oauthHostRequired">{t('settings:aiLibrary.oauthHostRequired')}</span>
-        </Note></Stack>}
+      <OAuthForm value={oauth} active={active && method === 'oauth'} saved={saved} refresh={refresh} />
     </TabPanel>
   </Tabs>;
 }
@@ -448,16 +461,18 @@ function OAuthForm({ value, active, saved, refresh }: {
   const [model, setModel] = useState<string | null>(null);
   const [url, setUrl] = useState('');
   const [revocationUnconfirmed, setRevocationUnconfirmed] = useState(false);
+  const [share, setShare] = useState(false);
   const action = useAction();
   const status = value.status || 'disconnected';
   const pending = status === 'pending';
   const issue = status === 'error' || status === 'permission_required' ? chatgptAuthorizationIssue(value.error ?? status) : null;
-  const enabled = active && value.configured;
+  const canManage = value.manage !== false;
+  const enabled = active && value.configured && canManage && !value.transfer_only;
   const catalog = useAIModels(OAUTH_URL + '/models', value.id, '', enabled);
   const selected = pickModel(catalog, model ?? value.model);
   const busy = Boolean(action.busy);
   const command = (disconnect: boolean) => {
-    const data = disconnect ? { disconnect } : { model: value.model };
+    const data = disconnect ? { disconnect } : { model: value.model, share_with_lan: value.open_mode && share };
     const wasConfigured = value.configured || status === 'permission_required';
     void action.run(disconnect ? 'remove' : 'start', signal => apiSend<{ authorization_url?: string; revoked?: boolean }>(
       OAUTH_URL, data, 'POST', signal,
@@ -474,23 +489,36 @@ function OAuthForm({ value, active, saved, refresh }: {
       saved();
     });
   };
+  const showSharing = value.open_mode && canManage && (!value.transfer_only || value.configured);
+  const sharing = value.configured ? Boolean(value.share_with_lan) : share;
+  const updateSharing = (next: boolean) => {
+    if (!value.configured) { setShare(next); return; }
+    void action.run('share', signal => apiSend(OAUTH_URL, { set_sharing: next }, 'POST', signal), saved);
+  };
   return <>
     <Stack>
-      <div><StatusLabel tone={OAUTH_TONES[status]}>{t('settings:aiLibrary.oauthStatus.' + status)}</StatusLabel></div>
-      <Help><span className="select-text" data-copy-key="settings.aiLibrary.oauthHelp">{t('settings:aiLibrary.oauthHelp')}</span></Help>
+      <div><StatusLabel tone={OAUTH_TONES[status]}>{t(value.sharing_off ? 'settings:aiLibrary.oauthSharingOff' : 'settings:aiLibrary.oauthStatus.' + status)}</StatusLabel></div>
+      {value.configured && !canManage ? <Help>{t('settings:aiLibrary.oauthDeviceUse')}</Help>
+        : !value.transfer_only && canManage ? <Help><span className="select-text" data-copy-key="settings.aiLibrary.oauthHelp">{t('settings:aiLibrary.oauthHelp')}</span></Help> : null}
+      {showSharing ? <Switch isSelected={sharing} isDisabled={busy || pending} onChange={updateSharing}>
+        <span data-copy-key="settings.aiLibrary.oauthLanSharing">{t('settings:aiLibrary.oauthLanSharing')}</span>
+      </Switch> : null}
+      {value.transfer_only ? <NASBrowser pairable={Boolean(value.pairable)} owner={canManage} /> : null}
+      {value.manage_nas && desktopClient() && new URLSearchParams(location.search).get('nas') === '1' ? <NASDesktop /> : null}
       {value.email ? <Help>{value.email}</Help> : null}
-      <ModelPicker catalog={catalog} selected={selected} onChange={setModel} enabled={enabled}
-        disabled={busy || pending} hint={t('settings:aiLibrary.modelsAfterAuth')} savedModel={value.configured ? value.model : undefined} />
+      {canManage && !value.transfer_only ? <ModelPicker catalog={catalog} selected={selected} onChange={setModel} enabled={enabled}
+        disabled={busy || pending} hint={t('settings:aiLibrary.modelsAfterAuth')} savedModel={value.configured ? value.model : undefined} /> : null}
       {action.error ? <ErrorText>{action.error}</ErrorText> : null}
       {issue ? <ErrorText><span data-copy-key={issue.copyKey}>{issue.message}</span></ErrorText> : null}
       {revocationUnconfirmed ? <Help role="status">{t('settings:aiLibrary.oauthRevocationUnconfirmed')}</Help> : null}
     </Stack>
-    <Footer>
-      {value.configured ? <AIModelVisibilityButton connection={{ ...value, label: aiConnectionLabel(value) }} disabled={busy} /> : null}
+    {canManage ? <Footer>
+      {value.configured && !value.transfer_only ? <AIModelVisibilityButton connection={{ ...value, label: aiConnectionLabel(value) }} disabled={busy} /> : null}
       {status !== 'disconnected' ? <Button size="small" variant="secondary" disabled={busy}
         onClick={() => command(true)} {...busyProps(action.busy === 'remove')}>{t('settings:aiLibrary.oauthDisconnect')}</Button> : null}
-      {value.configured ? <Button size="small" disabled={busy || !selected || selected === value.model}
+      {value.configured && !value.transfer_only ? <Button size="small" disabled={busy || !selected || selected === value.model}
         onClick={saveModel} {...busyProps(action.busy === 'model')}>{t('settings:shared.saveSettings')}</Button>
+        : value.transfer_only ? <Button size="small" variant="secondary" onClick={refresh}>{t('settings:aiLibrary.oauthRefreshTransfer')}</Button>
         : pending && url ? <ButtonLink data-button-link="" size="small" href={url} target="_blank" rel="noopener noreferrer">
           <span data-copy-key="settings.aiLibrary.oauthContinue">{t('settings:aiLibrary.oauthContinue')}</span>
         </ButtonLink> : <Button size="small" disabled={busy}
@@ -499,12 +527,12 @@ function OAuthForm({ value, active, saved, refresh }: {
             {t(pending ? 'settings:aiLibrary.oauthResume' : 'settings:aiLibrary.oauthPrepare')}
           </span>
         </Button>}
-    </Footer>
+    </Footer> : value.transfer_only ? <Footer><Button size="small" variant="secondary" onClick={refresh}>
+      {t('settings:aiLibrary.oauthRefreshTransfer')}</Button></Footer> : null}
   </>;
 }
 
-const MAGPIE_BASE = 'http://127.0.0.1/v1';
-const MAGPIE_PORT = '3425';
+const MAGPIE_BASE = 'http://127.0.0.1:3425/v1';
 type EndpointMode = 'official' | 'magpie' | 'custom';
 
 function ProviderForm({ value, active, saved, cancel, readOnly = false, connectionKnown = true }: {
@@ -516,29 +544,24 @@ function ProviderForm({ value, active, saved, cancel, readOnly = false, connecti
   const [key, setKey] = useState('');
   const [verified, setVerified] = useState('');
   const [baseDraft, setBaseDraft] = useState<string | null>(null);
-  const [portDraft, setPortDraft] = useState<string | null>(null);
   const [modeDraft, setModeDraft] = useState<EndpointMode | null>(null);
   const [labelDraft, setLabelDraft] = useState<string | null>(null);
   const [protocolDraft, setProtocolDraft] = useState<AIConnection['protocol']>();
   const [manualDraft, setManualDraft] = useState<boolean | null>(null);
   const [readRequested, setReadRequested] = useState(false);
   const action = useAction();
-  const savedUrl = value.base_url ? new URL(value.base_url) : null;
-  const savedPort = savedUrl?.port ?? '';
-  if (savedUrl) savedUrl.port = '';
-  const savedBase = savedUrl?.href.replace(/\/$/, '') ?? '';
+  const savedBase = value.base_url ?? '';
   const mode = value.custom ? 'custom'
     : modeDraft ?? (value.id === 'openai' && savedBase === MAGPIE_BASE ? 'magpie' : savedBase ? 'custom' : 'official');
   const protocol = value.custom ? protocolDraft ?? value.protocol ?? 'openai' : undefined;
   const label = labelDraft ?? (value.id === 'custom' ? '' : value.label);
   const manual = value.custom && (manualDraft ?? value.manual_model ?? false);
   const base = baseDraft ?? savedBase;
-  const port = portDraft ?? savedPort;
-  const target = useMemo(() => ({ base_url: base.trim(), port: port.trim(), protocol }), [base, port, protocol]);
-  const targetChanged = target.base_url !== savedBase || target.port !== savedPort || (value.configured && protocol !== value.protocol);
+  const target = useMemo(() => ({ base_url: base.trim(), protocol }), [base, protocol]);
+  const targetChanged = target.base_url !== savedBase || (value.configured && protocol !== value.protocol);
   const needsKey = value.configured && targetChanged && !key.trim();
   const hasKey = Boolean(key.trim()) || (value.configured && !targetChanged);
-  const hasTarget = mode === 'official' || Boolean(target.base_url || (!value.custom && target.port));
+  const hasTarget = mode === 'official' || Boolean(target.base_url);
   const manualRead = targetChanged || (mode !== 'official' && Boolean(key.trim()));
   const enabled = active && !readOnly && hasKey && hasTarget && !manual && (!manualRead || readRequested);
   const catalog = useAIModels(AI_CONNECTIONS_URL + '/models', value.id, key.trim(), enabled, target);
@@ -547,7 +570,8 @@ function ProviderForm({ value, active, saved, cancel, readOnly = false, connecti
   const draft = { provider: value.id, model: selected, api_key: key, ...target,
     ...(value.custom ? { label: label.trim(), manual_model: Boolean(manual) } : {}) };
   const busy = readOnly || Boolean(action.busy);
-  const ready = active && hasKey && hasTarget && (!value.custom || Boolean(label.trim()))
+  const listed = mode !== 'official' && !manual && catalog.models.some(row => row.id === selected);
+  const ready = active && hasKey && hasTarget
     && (manual ? /^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$/.test(selected) : Boolean(selected) && enabled && !catalog.loading);
   const resetModel = () => {
     setReadRequested(false);
@@ -560,7 +584,6 @@ function ProviderForm({ value, active, saved, cancel, readOnly = false, connecti
     setModeDraft(next);
     if (next !== 'custom') {
       setBaseDraft(next === 'magpie' ? MAGPIE_BASE : '');
-      setPortDraft(next === 'magpie' ? MAGPIE_PORT : '');
     }
     resetTarget();
   };
@@ -581,7 +604,6 @@ function ProviderForm({ value, active, saved, cancel, readOnly = false, connecti
       void queryClient.invalidateQueries({ queryKey: aiSearchModelsKey(value.id) });
       setKey('');
       setBaseDraft(null);
-      setPortDraft(null);
       setModeDraft(null);
       setLabelDraft(null);
       setProtocolDraft(undefined);
@@ -601,7 +623,7 @@ function ProviderForm({ value, active, saved, cancel, readOnly = false, connecti
       </div> : null}
       {value.custom ? <>
         <Input label={t('settings:aiLibrary.customLabel')} value={label} maxLength={80} autoComplete="off"
-          isDisabled={busy} onChange={setLabelDraft} />
+          placeholder={t('settings:shared.endpointNameHint')} isDisabled={busy} onChange={setLabelDraft} />
         <div className="flex min-w-0 flex-col gap-1.5">
           <span className="text-body-medium text-text-primary" data-copy-key="settings.aiLibrary.protocol">
             {t('settings:aiLibrary.protocol')}
@@ -628,18 +650,13 @@ function ProviderForm({ value, active, saved, cancel, readOnly = false, connecti
         </Select>
       </div>}
       {mode !== 'official' ? <>
-        <div className="flex min-w-0 flex-col gap-3 @sm:flex-row">
-          <div className="min-w-0 flex-1"><Input label={t('settings:aiLibrary.baseUrl')} value={base}
+          <Input label={t('settings:aiLibrary.baseUrl')} value={base}
             placeholder={value.default_base_url ?? value.host} type="url" autoComplete="off" maxLength={512} isDisabled={busy}
-            onChange={text => { setBaseDraft(text); setModeDraft('custom'); resetTarget(); }} /></div>
-          <div className="@sm:w-28 @sm:shrink-0"><Input label={t('settings:aiLibrary.port')} value={port}
-            placeholder={t('settings:aiLibrary.defaultPort')} inputMode="numeric" autoComplete="off" maxLength={5} isDisabled={busy}
-            onChange={text => { setPortDraft(text); resetTarget(); }} /></div>
-        </div>
+            onChange={text => { setBaseDraft(text); setModeDraft('custom'); resetTarget(); }} />
         <Help><span data-copy-key="settings.aiLibrary.endpointHelp">{t('settings:aiLibrary.endpointHelp')}</span></Help>
       </> : null}
       <Input label="API Key" value={key} type="password" maxLength={2048}
-        onChange={text => { setBaseDraft(base); setPortDraft(port); setKey(text); resetModel(); }} autoComplete="new-password" isDisabled={busy}
+        onChange={text => { setBaseDraft(base); setKey(text); resetModel(); }} autoComplete="new-password" isDisabled={busy}
         placeholder={needsKey ? t('settings:aiLibrary.endpointKey') : value.configured ? t('settings:shared.savedLeaveBlank') : undefined}
         hint={t(mode === 'magpie' ? 'settings:aiLibrary.magpieKeyHelp' : 'settings:aiLibrary.keyPrivacy')} />
       {manual ? <Input label={t('settings:aiLibrary.manualModel')} value={model ?? (targetChanged ? '' : value.model)} autoComplete="off"
@@ -660,7 +677,7 @@ function ProviderForm({ value, active, saved, cancel, readOnly = false, connecti
         </Button>
       </div> : null}
       {action.error ? <ErrorText>{action.error}</ErrorText> : null}
-      {verified ? <Help role="status">{t('settings:aiLibrary.verified', { model: aiModelLabel(verified) })}</Help> : null}
+      {verified || listed ? <Help role="status">{t(listed ? 'settings:aiLibrary.modelListed' : 'settings:aiLibrary.verified', { model: aiModelLabel(verified || selected) })}</Help> : null}
     </Stack>
     <Footer>
       {cancel ? <Button type="button" variant="secondary" size="small" disabled={busy} onClick={cancel}>
@@ -672,8 +689,8 @@ function ProviderForm({ value, active, saved, cancel, readOnly = false, connecti
         {t(value.custom ? 'settings:aiLibrary.removeProvider' : 'settings:aiLibrary.disconnect')}
       </Button> : null}
       {manual ? null : <Button variant="secondary" type="button" size="small" disabled={busy || !ready} onClick={verify}
-        {...busyProps(action.busy === 'verify')}><span data-copy-key="settings.aiLibrary.verify">
-          {t('settings:aiLibrary.verify')}</span></Button>}
+        {...busyProps(action.busy === 'verify')}><span data-copy-key={listed ? 'settings.aiLibrary.recheck' : 'settings.aiLibrary.verify'}>
+          {t(listed ? 'settings:aiLibrary.recheck' : 'settings:aiLibrary.verify')}</span></Button>}
       <Button size="small" type="submit" disabled={busy || !ready} {...busyProps(action.busy === 'save')}>
         {t('settings:shared.saveSettings')}
       </Button>

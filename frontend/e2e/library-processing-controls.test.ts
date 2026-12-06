@@ -37,7 +37,7 @@ describe('扫描与采集控制', () => {
     const { page } = opened;
     try {
       await page.getByRole('button', { name: '更多同步方式', exact: true }).click();
-      await page.getByRole('dialog', { name: '同步方式' }).getByText('只扫描此目录', { exact: true }).click();
+      await page.getByRole('menu', { name: '同步方式' }).getByText('只扫描此目录', { exact: true }).click();
       const picker = page.getByRole('dialog', { name: '只扫描此目录', exact: true });
       const confirm = picker.getByRole('button', { name: '只扫描此目录', exact: true });
       assert.equal(await confirm.isEnabled(), false);
@@ -242,11 +242,13 @@ describe('扫描与采集控制', () => {
         assert.equal(await card.locator('[data-processing-controls]').count(), 0);
         assert.equal(await card.getByRole('button', { name: '同步新增文件', exact: true }).locator('svg').count(), 0);
         await card.getByRole('button', { name: '更多同步方式', exact: true }).click();
-        const menu = page.getByRole('dialog', { name: '同步方式', exact: true });
+        /* React Aria 的菜单用触发键做 aria-labelledby，读屏名称是「更多同步方式」。 */
+        const menu = page.getByRole('menu', { name: '更多同步方式', exact: true });
+        await menu.waitFor();
         assert.equal(await menu.locator('svg').count(), 0);
-        assert.equal(await menu.getByRole('button').count(), 9);
-        assert.equal(await menu.getByRole('group', { name: '日常同步', exact: true }).getByRole('button').count(), 3);
-        assert.equal(await menu.getByRole('group', { name: '媒体库维护', exact: true }).getByRole('button').count(), 6);
+        assert.equal(await menu.getByRole('menuitem').count(), 9);
+        assert.equal(await menu.getByRole('group', { name: '日常同步', exact: true }).getByRole('menuitem').count(), 3);
+        assert.equal(await menu.getByRole('group', { name: '媒体库维护', exact: true }).getByRole('menuitem').count(), 6);
         for (const label of ['仅发现新增文件', '只扫描此目录', '补全待处理影片', '同步所有媒体库', '扫描全部文件', '补全资料与预览', '仅补全影片资料', '仅补全封面', '仅补全预览图']) {
           await menu.getByText(label, { exact: true }).waitFor();
         }
@@ -296,7 +298,7 @@ describe('扫描与采集控制', () => {
         await dialog.getByText('JAV 文件 60 个 · 不同番号 40 个', { exact: true }).waitFor();
         const centering = await dialog.locator('.processing-effort-panel').evaluate(el => {
           const panel = el.getBoundingClientRect();
-          const modal = el.closest('dialog')!.getBoundingClientRect();
+          const modal = el.closest('[data-modal-surface]')!.getBoundingClientRect();
           return Math.abs((panel.left + panel.right) / 2 - (modal.left + modal.right) / 2);
         });
         assert.ok(centering < 1, `处理强度面板居中偏差 ${centering}px`);
@@ -313,10 +315,10 @@ describe('扫描与采集控制', () => {
         assert.match(await sources.nth(0).innerText(), /示例网盘 A[\s\S]*代理/);
         assert.match(await sources.nth(1).innerText(), /示例网盘 B[\s\S]*直连/);
         assert.equal(await sources.locator('svg, img').count(), 2);
-        const modalBody = dialog.locator('.ui-geist-modal-body');
+        const modalBody = dialog.locator('[data-modal-body]');
         assert.equal(await modalBody.getAttribute('data-overlay-scrollbar'), 'true');
-        // 外框自己不滚，只有正文滚；外框不裁边（框里的下拉要能伸出去），所以是 visible 而不是 hidden。
-        assert.ok(!['auto', 'scroll'].includes(await dialog.evaluate(el => getComputedStyle(el).overflowY)), '弹窗外框自己不该滚');
+        // 外框放得下标题、正文与操作条时自己不滚，只有正文滚。
+        assert.ok(await dialog.evaluate(el => el.scrollHeight <= el.clientHeight), '弹窗外框自己不该滚');
         assert.equal(await sources.first().evaluate(el => getComputedStyle(el.parentElement!).overflowY), 'visible',
           '确认弹窗明细不应嵌套纵向滚动');
         const frame = () => dialog.locator('[data-modal-header],[data-modal-footer]').evaluateAll(parts =>

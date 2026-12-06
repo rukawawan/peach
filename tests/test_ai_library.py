@@ -9,7 +9,8 @@ import unittest
 from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+from urllib.parse import quote
 
 import httpx
 from fastapi import FastAPI
@@ -36,7 +37,7 @@ class AILibraryTests(unittest.TestCase):
         )
         self.addCleanup(self.contract.stop_background_jobs)
         self.state = SimpleNamespace(
-            settings=SimpleNamespace(secrets_root=self.root / "secrets"),
+            settings=SimpleNamespace(secrets_root=self.root / "secrets", access_path=self.root / "secrets" / "access.json", token="test-token"),
             web_contract=self.contract, http_transport=SimpleNamespace(client=object()),
         )
         with self.contract.write_transaction() as conn:
@@ -92,7 +93,7 @@ class AILibraryTests(unittest.TestCase):
             result = web_ai_help.search(
                 self.state, {**payload, "summarize": True}, allow_oauth=False, on_usage=None, prompt_language="en",
             )
-            self.assertEqual(result, {"answer": "Keep the /data volume.", "sources": expected_sources})
+            self.assertEqual(result, {"answer": "Keep the /data volume.", "answer_origin": "model", "sources": expected_sources})
             self.assertEqual(json.loads(infer.call_args.kwargs["text"]),
                              {"question": payload["query"], "sources": expected_sources})
 
@@ -117,6 +118,36 @@ class AILibraryTests(unittest.TestCase):
                                            on_usage=None, prompt_language="en"),
                         {"answer": "", "sources": []},
                     )
+
+    def test_help_citations_match_a_unique_paragraph_and_a_returned_source_excerpt(self):
+        paragraph = "Keep the data volume."
+        repeated = "Check your settings."
+        answer = "\n\n".join([paragraph, repeated, repeated])
+        evidence = {"paragraph": paragraph, "source": 2, "quote": "persistent volume"}
+        sources = [{"excerpt": "Mount the media directory."}, {"excerpt": "Use a persistent volume for data."}]
+        citations = [evidence, evidence, {**evidence, "source": 0}, {**evidence, "source": 3},
+                     {**evidence, "quote": "Back up your files."}, {**evidence, "paragraph": repeated},
+                     {**evidence, "paragraph": "A different answer."}]
+        infer = Mock(return_value=InferenceResult("fixture", {"answer": answer, "citations": citations}))
+        result = web_ai_help._summarize_reply(infer, None, {"question": "Where is my data?"},
+                                             {"sources": sources}, {})
+        self.assertEqual(result["answer"], answer)
+        self.assertEqual(result["citations"], [{"paragraph": paragraph, "source": 2}])
+
+    def test_bundled_help_links_its_paragraph_to_the_same_returned_manual(self):
+        guide = help_guide.find_guide("", "install", "zh-CN")[0]
+        page, fragment = guide["url"].split("#")
+        url = f"{page}#{quote(fragment)}"
+        for returned, expected in [(url, True), (url + "-other", False)]:
+            with self.subTest(url=returned), patch.object(help_repository, "sources", return_value=[
+                {"kind": "code", "url": page + "#L3", "excerpt": "Implementation."},
+                {"kind": "manual", "url": returned, "excerpt": "Versioned Docker instructions."}
+            ]):
+                result = web_ai_help.search(self.state, {"query": "Docker?", "topic": "install"},
+                                            allow_oauth=False, on_usage=None, prompt_language="zh-CN", public_topic_only=True)
+                self.assertEqual(result["answer"], guide["excerpt"])
+                self.assertEqual(result.get("citations", []),
+                                 [{"paragraph": guide["excerpt"], "source": 2}] if expected else [])
 
     def test_official_help_remains_available_for_known_topics_when_website_fails(self):
         with (
@@ -149,6 +180,25 @@ class AILibraryTests(unittest.TestCase):
             )
         self.assertEqual(result["sources"], [{"url": "https://peach.video/help/#access", "excerpt": "开启局域网访问。"}])
 
+    def test_every_help_manual_points_to_a_section_of_the_document_in_its_language(self):
+        """Read each configured chapter through the same extractor used for online manuals."""
+        repo = Path(__file__).resolve().parents[1]
+
+        def local(fetch, url, **_):
+            return (repo / url.split("/v0/", 1)[1]).read_text(encoding="utf-8")
+
+        with patch.object(help_repository, "_get", side_effect=local):
+            for language in ("zh-CN", "en"):
+                locations = [help_guide.manual(topic, language) for topic in help_guide.GUIDES]
+                locations += [help_guide.manual_location(location, language)
+                              for related in help_repository._RELATED_DOCS[language].values() for location in related]
+                for location in locations:
+                    if location.startswith("https://"):
+                        continue
+                    with self.subTest(language=language, location=location):
+                        self.assertEqual(location.startswith("zh-CN/"), language == "zh-CN")
+                        self.assertIsNotNone(help_repository._manual(None, help_repository.REPO, "v0", "docs/" + location))
+
     def test_help_keeps_the_relevant_bundled_guide_when_the_website_page_lacks_that_section(self):
         markdown = (
             "## https://peach.video/help/ (score: 0.9)\n\n"
@@ -163,11 +213,42 @@ class AILibraryTests(unittest.TestCase):
                 self.state, {"query": "采集超时怎么设置代理"}, allow_oauth=False, on_usage=None, prompt_language="zh-CN",
             )
         self.assertTrue(result["bundled"])
-        self.assertTrue(result["sources"][0]["url"].endswith("SOURCING.md#采集连接与网盘读取"))
+        self.assertTrue(result["sources"][0]["url"].endswith("guide/SOURCES.md#采集连接与网盘读取"))
+
+    def test_english_help_keeps_the_localized_manual_when_only_code_and_chinese_search_results_exist(self):
+        code = {"kind": "code", "url": "https://github.com/peach-mitao/peach/blob/example/proxy.py#L1",
+                "excerpt": "def http_client():"}
+        markdown = "## https://peach.video/help/#proxy (score: 0.9)\n\n检查代理设置。"
+        with (
+            patch.object(help_repository, "sources", return_value=[code]),
+            httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(
+                200, headers={"content-type": "text/markdown"}, text=markdown))) as client,
+            patch.object(web_ai_help.peach_proxy, "website_client", return_value=nullcontext(client)),
+        ):
+            result = web_ai_help.search(self.state, {"query": "Why does the proxy time out?", "topic": "proxy"},
+                                        allow_oauth=False, on_usage=None, prompt_language="en", public_topic_only=True)
+        guide = result["sources"][0]
+        self.assertTrue(guide["url"].endswith("/docs/guide/SOURCES.md#fetching-connections-and-cloud-drive-reads"))
+        self.assertEqual(result["sources"][1:], [code])
+        self.assertEqual(result["citations"], [{"paragraph": guide["excerpt"], "source": 1}])
+
+    def test_manual_reference_uses_the_checkout_or_the_matching_release(self):
+        reference = help_guide.repository_ref
+        self.addCleanup(reference.cache_clear)
+        with patch.object(help_guide, "PROJECT_ROOT", self.root):
+            for version, expected in [("0.64.0", help_guide.HELP_ROUTING["unreleased_revisions"]["0.64.0"]),
+                                      ("1.2.3", "v1.2.3")]:
+                with self.subTest(version=version), patch.object(help_guide, "__version__", version):
+                    reference.cache_clear()
+                    self.assertEqual(reference(), expected)
+            (self.root / ".git").touch()
+            with patch.object(help_guide.VersionManager, "head_commit", return_value="a" * 40):
+                reference.cache_clear()
+                self.assertIn("/blob/" + "a" * 40 + "/docs/guide/", help_guide.find_guide("", "assistant", "en")[0]["url"])
 
     def test_troubleshooting_help_uses_startup_and_playback_guides(self):
         documents = {
-            "TESTING_DESKTOP.md": "## 开始使用\n\n先检查安装包。\n\n## 反馈问题\n\n如何提交反馈。",
+            "INSTALL_WINDOWS.md": "## 开始使用\n\n先检查安装包。\n\n## 反馈问题\n\n如何提交反馈。",
             "OPERATIONS.md": "## 播放与转码\n\n检查文件和转码设置。",
             "DOCKER.md": "## 健康检查与容器日志\n\n查看容器启动日志。",
         }
@@ -226,7 +307,7 @@ class AILibraryTests(unittest.TestCase):
         with (
             httpx.Client(transport=httpx.MockTransport(fetch)) as client,
             patch.object(help_repository.peach_proxy, "http_client", return_value=nullcontext(client)),
-            patch.object(help_repository, "__version__", "1.2.3"),
+            patch.object(help_repository, "repository_ref", return_value="v1.2.3"),
         ):
             sources = help_repository.sources(self.root / "secrets", "app_home")
         self.assertEqual([row["kind"] for row in sources], ["manual", "code", "issue", "discussion"])
@@ -246,6 +327,7 @@ class AILibraryTests(unittest.TestCase):
         ):
             result = web_ai_help.search(self.state, {"query": "为什么馆藏首页空白"}, allow_oauth=False,
                                         on_usage=None, prompt_language="zh-CN")
+        self.assertEqual(result["answer_origin"], "guide")
         self.assertIn("全部媒体库", result["answer"])
         self.assertEqual(result["sources"], [source])
 
@@ -812,6 +894,115 @@ class AILibraryTests(unittest.TestCase):
             routes_api.ai_connections(request(host_address, site="cross-site"), Response())
         self.assertEqual(cross_site.exception.detail["message_code"], "api.auth.submitFromSettings")
 
+    def test_shared_subscription_is_scoped_to_private_devices_and_cannot_manage_the_account(self):
+        from fastapi import HTTPException, Request, Response
+        from peach import access, routes_api
+
+        from ipaddress import IPv4Address
+        access.save(self.state.settings.access_path, "")
+        host, peer = (str(IPv4Address(bytes((192, 168, 1, tail)))) for tail in (10, 11))
+        request = Request({"type": "http", "method": "GET", "scheme": "http", "path": "/",
+                           "headers": [(b"host", host.encode()), (b"sec-fetch-site", b"same-origin")],
+                           "client": (peer, 1234), "server": (host, 8080),
+                           "app": SimpleNamespace(state=self.state)})
+        for docker in (True, False):
+            with self.subTest(docker=docker), patch.object(routes_api.distribution, "docker", return_value=docker), \
+                    patch.object(routes_api.ai_openai_oauth, "status") as status:
+                status.return_value = dict(configured=True, status="connected", model="sample", email="private@example.test")
+                with self.assertRaises(HTTPException):
+                    routes_api._ai_access(request, subscription=True)
+                status.return_value["share_with_lan"] = True
+                self.assertTrue(routes_api._ai_access(request, subscription=True))
+                connections = routes_api.ai_connections(request, Response())
+                self.assertFalse(connections["settings_editable"])
+                self.assertEqual([row["id"] for row in connections["providers"]], ["openai-oauth"])
+                subscription, = connections["providers"]
+                self.assertTrue(subscription["configured"])
+                self.assertFalse(subscription["manage"])
+                self.assertNotIn("email", subscription)
+                for body in ({"disconnect": True}, {"set_sharing": True}, {"set_model": True}, {}):
+                    with self.assertRaises(HTTPException):
+                        routes_api.ai_openai_sign_in(request, body)
+                with self.assertRaises(HTTPException):
+                    routes_api.ai_search_models(request, "deepseek")
+                with self.assertRaises(UserValueError):
+                    web_ai_library.task_request(self.state, "translate", provider="deepseek", allow_oauth=True, oauth_only=True)
+                provider, _ = web_ai_library.task_request(self.state, "translate", allow_oauth=True, oauth_only=True)
+                self.assertEqual(provider, "openai-oauth")
+
+    def test_nas_desktop_management_requires_a_desktop_session_with_ssh(self):
+        from peach import chatgpt_transfer, distribution
+
+        cases = (("win32", "", "", "ssh", True), ("darwin", "", "", "ssh", True),
+                 ("darwin", "", "", None, False), ("win32", "", "1", "ssh", False),
+                 ("win32", "docker", "", "ssh", False), ("linux", "", "", "ssh", False))
+        for platform, package, headless, ssh, expected in cases:
+            with (self.subTest(platform=platform, package=package, headless=headless, ssh=ssh),
+                  patch.object(distribution.sys, "platform", platform),
+                  patch.dict(os.environ, PEACH_DISTRIBUTION=package, PEACH_HEADLESS_MANAGED=headless),
+                  patch.object(chatgpt_transfer.shutil, "which", return_value=ssh)):
+                self.assertEqual(chatgpt_transfer.desktop_available(), expected)
+
+    def test_nas_pairing_request_requires_separate_owner_approval_for_account_changes(self):
+        from http.cookies import SimpleCookie
+        from fastapi import HTTPException, Request, Response
+        from peach import access, chatgpt_transfer, routes_api
+        from peach.ai_credentials import store_for
+
+        access.save(self.state.settings.access_path, "")
+        def request(cookie="", scheme="https", extra=()):
+            return Request({"type": "http", "method": "POST", "scheme": scheme, "path": "/",
+                            "headers": [(b"host", b"localhost"), (b"sec-fetch-site", b"same-origin"),
+                                        (b"cookie", cookie.encode()), *extra],
+                            "client": ("127.0.0.1", 1234), "server": ("127.0.0.1", 443),
+                            "app": SimpleNamespace(state=self.state)})
+
+        with patch.object(routes_api.distribution, "docker", return_value=True):
+            response = Response()
+            code = routes_api.ai_pair_browser(request(), response)["challenge"]
+            jar = SimpleCookie()
+            jar.load(response.headers["set-cookie"])
+            morsel = jar[chatgpt_transfer.OWNER_COOKIE]
+            self.assertTrue(morsel["httponly"] and morsel["secure"])
+            cookie = f"{morsel.key}={morsel.value}"
+            with self.assertRaises(HTTPException):
+                routes_api.ai_openai_sign_in(request(cookie), {"disconnect": True})
+            chatgpt_transfer.approve_browser(store_for(self.state), code)
+            with patch.object(routes_api.ai_openai_oauth, "disconnect", return_value={"revoked": True}) as disconnect:
+                self.assertTrue(routes_api.ai_openai_sign_in(request(cookie), {"disconnect": True})["revoked"])
+                disconnect.assert_called_once_with(self.state, transfer_only=True)
+            for body in ({}, {"set_model": True}):
+                with self.assertRaises(HTTPException):
+                    routes_api.ai_openai_sign_in(request(cookie), body)
+            with self.assertRaises(HTTPException):
+                routes_api.ai_openai_sign_in(request(cookie, extra=[(b"forwarded", b"proto=https")]), {"disconnect": True})
+            with self.assertRaises(HTTPException):
+                routes_api.ai_manage_nas(request(cookie), {"action": "status"})
+
+    def test_nas_password_access_uses_browser_login_and_a_transferred_grant(self):
+        from fastapi import Request
+        from peach import access, routes_api
+
+        self.state.settings.access_path = self.root / "secrets" / "access.json"
+        policy = access.save(self.state.settings.access_path, "sample-admin-password")
+        sessions = access.Sessions(access.sessions_path(self.state.settings.access_path))
+
+        def request(cookie, extra=()):
+            return Request({"type": "http", "method": "GET", "scheme": "https", "path": "/",
+                            "headers": [(b"host", b"localhost"), (b"cookie", f"{access.COOKIE}={cookie}".encode()), *extra],
+                            "client": ("127.0.0.1", 1234), "server": ("127.0.0.1", 443),
+                            "app": SimpleNamespace(state=self.state)})
+
+        password_cookie, _ = access.issue(policy, 0, sessions, password_login=True)
+        api_cookie, _ = access.issue(policy, 0, sessions)
+        with patch.object(routes_api.distribution, "docker", return_value=True):
+            self.assertFalse(routes_api._oauth_client(request(password_cookie)))
+            with patch.object(routes_api.ai_openai_oauth, "migrated", return_value=True):
+                self.assertTrue(routes_api._oauth_client(request(password_cookie)))
+                self.assertFalse(routes_api._oauth_client(request(api_cookie)))
+                self.assertFalse(routes_api._oauth_client(request("")))
+                self.assertFalse(routes_api._oauth_client(request(password_cookie, [(b"forwarded", b"proto=https")])))
+
     def test_public_routes_cannot_use_saved_connections_with_a_valid_session(self):
         from fastapi import HTTPException, Request, Response
         from peach import routes_api
@@ -1073,6 +1264,14 @@ class AILibraryTests(unittest.TestCase):
         with self.assertRaises(UserValueError) as raised:
             web_ai_library.configure(self.state, {"provider": "deepseek", "model": "deepseek-flash", "base_url": ""})
         self.assertEqual(raised.exception.code, "api.aiLibrary.endpointKey")
+
+    def test_custom_provider_name_defaults_to_the_full_endpoint_host(self):
+        body = {"provider": "custom", "protocol": "openai", "base_url": "https://gateway.example:9443/v1",
+                "api_key": "test-gateway-key", "model": "sample"}
+        web_ai_library.configure(self.state, body)
+        result = web_ai_library.configure(self.state, {**body, "base_url": "https://gateway.example:9443/other"})
+        labels = {item["label"] for item in result["providers"] if item.get("custom")}
+        self.assertEqual(labels, {"gateway.example:9443", "gateway.example:9443/other"})
 
     def test_standalone_providers_keep_their_own_catalogs_models_and_usage(self):
         base = {"provider": "custom", "protocol": "anthropic", "base_url": "https://gateway.example/v1",

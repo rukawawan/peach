@@ -503,7 +503,7 @@ describe('舞台岛', () => {
     const opened = await openItemPage(browser, `/assets/${ITEM.plain}`, DESKTOP);
     try {
       const page = opened.page;
-      const editor = page.locator('dialog[data-item-edit-dialog]');
+      const editor = page.locator('[data-item-edit-dialog]');
       await page.locator('#stage [data-item-edit-open]').click();
       await editor.waitFor();
       await editor.locator('#tagPlus').click();

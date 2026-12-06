@@ -2,6 +2,10 @@
 
 各节分别记录复核日期（Asia/Taipei）。本文件是人工复核笔记，不登记为可覆盖的上游快照；原文字节、哈希与 revision 见 [来源登记](../reference-sources.json)。
 
+## 2026-12-03 移除 SakuraMedia 参考来源
+
+应作者要求（#980），SakuraMedia 与 SakuraMediaBE 不再登记为定期跟踪来源，两份 README 快照已删除。下文的历史复核条目保留为当时的判断记录。
+
 ## 2026-11-25 稳定依赖与参考复核
 
 - 更新 grpcio、PyObjC 的 Cocoa 与 Vision，以及 lucide-static、i18next、Sentry Vite 插件和 Oxc 工具。Sentry 插件已声明 glob 14，前端移除旧覆盖。
@@ -223,8 +227,8 @@ OpenAver 从 `8cc17e50453d9f69a81f5fee1a072df80f7aab73` 前移到 `502278a3e09c7
 | 实体收藏与命名筛选 | 资料页、标签页和目录入口；复用 `profile.settings_json`，收藏跟随规范身份与合并事务，筛选可保存、打开和删除 |
 | 来源诊断 | 正式 amane 来源逐站选择直连或公共代理；连接结果区分代理、超时、限流、验证页与服务错误，显示耗时和冷却；诊断把连接与解析分开 |
 | 比较图按需请求 | 复核卡点击后加载，30 秒超时可重试；换来源重置请求状态 |
-| 声明式来源 | [单步 JSON 配置](../CUSTOM_SOURCES.md)，公网地址固定连接、严格 TLS、响应番号核对、低置信度候选；不复制 OpenAver 的 HTML/YAML 规则 |
-| 外部播放器与 VR | [限时网络链接与 M3U](../EXTERNAL_PLAYERS.md)，设备可使用 VLC/IINA 协议；实际投影与解码由播放器负责 |
+| 声明式来源 | [单步 JSON 配置](../guide/CUSTOM_SOURCES.md)，公网地址固定连接、严格 TLS、响应番号核对、低置信度候选；不复制 OpenAver 的 HTML/YAML 规则 |
+| 外部播放器与 VR | [限时网络链接与 M3U](../guide/EXTERNAL_PLAYERS.md)，设备可使用 VLC/IINA 协议；实际投影与解码由播放器负责 |
 | 分卷与整理 | 复用同一版本分卷连播、模板预览、目标冲突跳过和整批回滚，不引入第二个规划器 |
 
 Python 最低与默认版本为 3.14；CI 保留 Windows/macOS 系统与独立 wheel 消费，前端类型、lint、
@@ -232,4 +236,4 @@ Python 最低与默认版本为 3.14；CI 保留 Windows/macOS 系统与独立 w
 只消费爬虫和网络层；其任务中心、数据库、整理、超分和 AI 服务没有接入 Peach。
 
 本任务未执行真实数据整理、合并或删除。静态、组件、桌面及手机浏览器和生产运行的验收结果
-以项目验证记录及 [运行与配置](../OPERATIONS.md) 为准。
+以项目验证记录及 [运行与配置](../deploy/OPERATIONS.md) 为准。

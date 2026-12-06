@@ -1,5 +1,6 @@
 import { createRevealSourceAction } from './source-action';
 import { completeReveal } from '../react/components/server-path-dialog';
+import { paintEmptyState } from '../react/components/empty-state-host';
 import { emptyEntityFilters, parseEntityFilters, entityFilterSearch, parseMediaView, entityViewSearch } from '../react/entity-page/entity-route';
 import { photoViewActive as hasPhotoView } from '../react/entity-page/photo-surface';
 import { createEntityApplication } from '../react/entity-page/entity-application';
@@ -161,8 +162,8 @@ const MISSING_TITLES={performers:'shell:entityMissing.performer',creators:'shell
 
 export function showEntityMissing(kind){
   const index=ENTITY_ROUTES[kind]||kind,title=INDEX_TITLES[index];
-  const actions=title?`<a class="geist-button primary" href="/${index}">${esc(t('shell:entityMissing.backToList', { title }))}</a>`:'';
-  $('#index').innerHTML=preferencesState.emptyState('search-x',t(MISSING_TITLES[index]||'shell:entityMissing.item'),t('shell:entityMissing.hint'),{actions});
+  paintEmptyState($('#index'),{icon:'search-x',title:t(MISSING_TITLES[index]||'shell:entityMissing.item'),hint:t('shell:entityMissing.hint'),
+    actions:title?[{label:t('shell:entityMissing.backToList',{title}),href:`/${index}`,primary:true}]:[]});
 }
 
 export function openEntity(kind,name){openRoutedPage(entityState.application.fresh(kind,name))}

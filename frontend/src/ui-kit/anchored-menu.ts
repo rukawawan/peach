@@ -1,4 +1,5 @@
 import { playUiSound } from './sounds';
+import { closePopover, openPopover } from './popover';
 
 interface OpenedMenu { mount: Element; menu: HTMLElement; toggle: HTMLElement; setOpen: (next: boolean) => void }
 
@@ -25,7 +26,7 @@ if(!peachGlobal.__peachMenuCloser){
     openedMenu.setOpen(false)},true);
 }
 export function closeAnchoredMenu(): void {if(openedMenu)openedMenu.setOpen(false)}
-/* 菜单面板的开合动效来自 boardui 的 menu-styles.ts（登记在 docs/BOARD_UI.md）：150ms
+/* 菜单面板的开合动效来自 boardui 的 menu-styles.ts（实测登记在 docs/reference-snapshots/boardui-overlays-measured.md）：150ms
    ease-out，透明度、scale .95 和 2px 模糊一起进出。进场由 Board 层的 CSS 按 `:not([hidden])`
    起；退场要等动画放完再 hidden，display:none 一落下去动画就被掐掉。哪些面板算菜单由
    CSS 决定：读到的 animation-name 是 none（旧界面、prefers-reduced-motion）就当场藏起来。
@@ -132,7 +133,7 @@ export function wireAnchoredMenu(
     if(disposed)return;
     if(next){
       if(openedMenu&&openedMenu.mount!==mount)openedMenu.setOpen(false);
-      open=true;presentMenu(menu);if(inTopLayer&&!menu.matches(':popover-open'))menu.showPopover();position();
+      open=true;presentMenu(menu);if(inTopLayer)openPopover(menu);position();
       window.addEventListener('resize',position);
       viewport?.addEventListener('resize',position);
       viewport?.addEventListener('scroll',position);
@@ -142,7 +143,7 @@ export function wireAnchoredMenu(
       stopPositioning();
       window.removeEventListener('scroll',closeFromViewport,true);
       dismissMenu(menu,()=>{menu.style.left='';menu.style.top='';menu.style.maxHeight='';if(viewport)menu.style.maxWidth='';
-        if(inTopLayer&&menu.matches(':popover-open'))menu.hidePopover()});
+        if(inTopLayer)closePopover(menu)});
     }
     toggle.setAttribute('aria-expanded',String(next));
     openedMenu=next?{mount,menu,toggle,setOpen}:(openedMenu&&openedMenu.mount===mount?null:openedMenu)};
@@ -160,7 +161,7 @@ export function wireAnchoredMenu(
     window.removeEventListener('scroll',closeFromViewport,true);
     if(openedMenu?.menu===menu)openedMenu=null;
     leavingMenus.delete(menu);menu.classList.remove('leaving');menu.hidden=true;
-    if(inTopLayer&&menu.matches(':popover-open'))menu.hidePopover();
+    if(inTopLayer)closePopover(menu);
     menu.style.left='';menu.style.top='';menu.style.maxHeight='';if(viewport)menu.style.maxWidth='';
     toggle.setAttribute('aria-expanded','false');
   };

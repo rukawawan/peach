@@ -226,6 +226,34 @@ class AgentWorktreeTests(_WorktreeCase):
         self.assertEqual((self.repo / "worker.txt").read_text(encoding="utf-8"), "base\n")
         self.assertFalse((self.repo / "README.md").exists())
 
+    def test_code_integration_queues_for_the_full_suite_lock_without_a_limit(self):
+        """和测试入口一样按先后一直等；以前写死 1800 秒，排在一轮全量后面注定超时、票作废重排到队尾。"""
+        result = create(self.repo, "Codex", "queued", self.root / "worktrees")
+        worker = Path(result["path"])
+        (worker / "worker.txt").write_text("worker\n", encoding="utf-8")
+        commit(worker, "worker change")
+        folder = agent_worktree.test_evidence.evidence_dir(self.repo)
+        held = agent_worktree.test_evidence.held
+        waits = []
+
+        @contextmanager
+        def observed(lock, **kwargs):
+            if lock.name == "full-suite.lock":
+                waits.append(kwargs.get("wait_seconds"))
+            with held(lock, **kwargs):
+                yield
+
+        with ThreadPoolExecutor() as executor, mock.patch.object(agent_worktree.test_evidence, "held", observed):
+            with held(folder / "full-suite.lock", scope="full"):
+                future = executor.submit(integrate, self.repo, str(result["branch"]))
+                deadline = time.monotonic() + 5
+                while not waits and time.monotonic() < deadline:
+                    time.sleep(0.05)
+                time.sleep(0.5)
+                self.assertFalse(future.done())
+            self.assertEqual(future.result(timeout=60)["files"], ["worker.txt"])
+        self.assertEqual(waits, [float("inf")])
+
     def test_create_ready_and_integrate_non_overlapping_branch(self):
         result = create(self.repo, "Claude", "metadata batch", self.root / "worktrees")
         worker = Path(result["path"])
@@ -403,6 +431,42 @@ class QueuedRebaseTests(_WorktreeCase):
         self.assertIn("- main entry\n", merged)
         self.assertNotIn("<<<<<<<", merged)
 
+    #: 定版后空着的未发布节，以及主线、分支各自往里写的分组和两边并起来该有的样子。
+    EMPTY = "## [Unreleased]\n\n## [0.1.0] - 2026-11-01\n"
+    WORKER_GROUPS = "### Added / 新增\n\n- worker added\n\n### Fixed / 修复\n\n- worker fixed\n\n## [0.1.0]"
+    MAIN_GROUPS = "### Changed / 变更\n\n- main changed\n\n### Fixed / 修复\n\n- main fixed\n\n## [0.1.0]"
+    TIDY = ("## [Unreleased]\n\n### Added / 新增\n\n- worker added\n\n### Changed / 变更\n\n- main changed\n\n"
+            "### Fixed / 修复\n\n- main fixed\n- worker fixed\n\n## [0.1.0] - 2026-11-01\n")
+
+    def changelog_on_both_sides(self, name: str, path: str) -> tuple[Path, str]:
+        self.on_main(".gitattributes", "CHANGELOG.md merge=union\n", "chore: 合并方式")
+        self.on_main("CHANGELOG.md", self.EMPTY, "docs: 变更日志")
+        worker, branch = self.worker(name, path, "worker\n")
+        (worker / "CHANGELOG.md").write_text(self.EMPTY.replace("## [0.1.0]", self.WORKER_GROUPS), encoding="utf-8")
+        _git(worker, "add", "CHANGELOG.md")
+        _git(worker, "commit", "-m", f"docs(changelog): {name}", "-m", AUTHOR)
+        _git(worker, "push", "-q", "origin", branch)
+        self.on_main("CHANGELOG.md", self.EMPTY.replace("## [0.1.0]", self.MAIN_GROUPS), "docs(changelog): 主线条目")
+        return worker, branch
+
+    def test_groups_repeated_by_the_union_are_tidied_before_reverification(self):
+        """两边各往空的未发布节写分组：rebase 后并成一组再补验，主线上不留重复标题。"""
+        worker, branch = self.changelog_on_both_sides("groups", "worker.txt")
+        self.assertIsNotNone(integrate(self.repo, branch)["refreshed"])
+        self.assertEqual((self.repo / "CHANGELOG.md").read_text(encoding="utf-8"), self.TIDY)
+        tidied = _git(worker, "log", "-1", "--format=%s%n%(trailers:key=Co-Authored-By,valueonly)").stdout
+        self.assertEqual(tidied.split(), ["docs(changelog):", "合并未发布节的重复分组", *AUTHOR.split()[1:]])
+        self.verify.assert_called_once()
+
+    def test_a_documents_branch_folds_the_tidied_changelog_into_its_merge(self):
+        """文档分支不 rebase，并集合并发生在 merge 里：整理结果进同一个合并提交。"""
+        _, branch = self.changelog_on_both_sides("doc-groups", "README.md")
+        self.assertIsNone(integrate(self.repo, branch)["refreshed"])
+        self.assertEqual((self.repo / "CHANGELOG.md").read_text(encoding="utf-8"), self.TIDY)
+        self.assertEqual(_git(self.repo, "status", "--porcelain").stdout, "")
+        self.assertEqual(len(_git(self.repo, "log", "-1", "--format=%P").stdout.split()), 2)
+        self.assertRegex(_git(self.repo, "log", "-1", "--format=%s").stdout, r"^Merge branch ")
+
     def test_reverification_follows_the_test_entry_and_keeps_the_full_lock(self):
         self.verifier.stop()
         worker = self.root / "worker"
@@ -542,11 +606,12 @@ class PullRequestIntegrationTests(_WorktreeCase):
     def test_issue_link_lines_in_the_body_follow_into_the_merge_commit(self):
         body = ("排查记录里顺带提到 #3，不算关联。\n\nRefs #45\r\n"
                 "  Refs peach-mitao/peach-roadmap#7\n"
+                "Completes #46\n"
                 "Fixes https://github.com/example/peach/issues/8\n"
                 "Refs Telegram 用户反馈（非 GitHub issue）\n")
         with self.github(json.dumps({**self.pr, "body": body})):
             result = integrate(self.repo, self.branch)
-        refs = ["Refs #45", "Refs peach-mitao/peach-roadmap#7",
+        refs = ["Refs #45", "Refs peach-mitao/peach-roadmap#7", "Completes #46",
                 "Fixes https://github.com/example/peach/issues/8"]
         self.assertEqual(result["pull_request"]["refs"], refs)
         self.assertEqual(_git(self.repo, "log", "-1", "--format=%B").stdout.strip(),

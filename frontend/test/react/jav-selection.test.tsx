@@ -14,10 +14,10 @@ vi.mock('../../src/react/jav/jav-batch-resources', () => ({
 // 测试配置把 `@peach/legacy/ui` 换成了一律取消的桩；加入想要要走真实的确认弹窗。
 vi.mock('@peach/legacy/ui', async (original) => ({
   ...await original<typeof import('@peach/legacy/ui')>(),
-  confirmModal: (await import('../../src/ui-kit/modal')).confirmModal,
+  confirmModal: (await import('../../src/react/components/confirm-modal')).confirmModal,
 }));
-afterEach(() => { vi.mocked(addWant).mockReset(); delete document.body.dataset.density; document.querySelector('dialog')?.remove() });
-const dialog = () => document.querySelector('dialog');
+afterEach(() => { vi.mocked(addWant).mockReset(); delete document.body.dataset.density; document.querySelector<HTMLElement>('[data-confirm-modal]')?.remove() });
+const dialog = () => document.querySelector<HTMLElement>('[data-confirm-modal]');
 const accept = () => dialog()?.querySelector('[data-modal-confirm]');
 const works = [1, 2, 3].map(id => ({ id, code: `ABC-00${id}`, wanted: false, title: `作品 ${id}` } as Discovery));
 function Choices({ items }: { items: Discovery[] }) {
@@ -52,7 +52,7 @@ it('全选本页后加入想要先确认；失败时弹窗留着写原因、保�
   await click(buttonNamed('加入想要')); await settle();
   expect(dialog()?.textContent).toContain('将选中的 3 部加入想要。完成后可在结果提示中撤销。');
   await click(accept()); await settle();
-  expect(dialog()?.open).toBe(true);
+  expect(dialog()?.isConnected).toBe(true);
   expect(dialog()?.textContent).toContain('已加入 1 部；ABC-002 未完成');
   expect(host.textContent).toContain('已选 2 部');
   vi.mocked(addWant).mockResolvedValue({} as never);

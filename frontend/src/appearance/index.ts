@@ -6,7 +6,7 @@ export {
   normalizeAppSettings, postSearchHistoryLimit, readAppSettings, SETTINGS_KEY, THEME_CHOICES,
 } from './settings';
 export type { AfterPlayback, AppSettings, SyncedEffect, SyncedSettings } from './settings';
-export { applyTheme, THEME_OPTIONS, watchSystemTheme } from './theme';
+export { applyTheme, subscribeTheme, THEME_OPTIONS, themeIsDark, watchSystemTheme } from './theme';
 export { applyDensity, currentDensity, paintPhotoSizeButton, TILES, toggleDensity } from './density';
 export type { Density } from './density';
 export {

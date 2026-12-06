@@ -1,15 +1,12 @@
 /* chrome 域控制器：本域状态与动作，启动由 Application 的生命周期统一安装。 */
 import { applicationEffects } from './effects';
-import { MEDIA_SOURCE_ICONS, moveGlidePane, wireAnchoredMenu } from '../ui-kit';
-import { api, esc, icon } from '../core';
-import { publishLibraries, orderLibraries } from '../library-catalog';
-import { appSettingsStore } from '../appearance/settings';
+import { closeAnchoredMenu, wireAnchoredMenu } from '../ui-kit';
 import { narrowShell, openDrawer, openSettings } from './layout.js';
 import { openConfigurationSection } from './playlists.js';
-import { transitionTheme } from './../theme-transition';
 import { preferencesState } from './preferences.js';
 import { applyTheme } from './../appearance/theme';
-import { wireGlowButton } from './../appearance/glow';
+import { paintGlowButton } from './../appearance/glow';
+import { sidebarFootSkeletonHtml } from './../sidebar-skeleton';
 import { loadGlowPicker } from '../react/application-residents';
 import { t } from '../i18n';
 export const chromeState = {  };
@@ -51,109 +48,44 @@ if(!boardBrand.querySelector('.board-library-chevron')){
 effects.handler(boardBrand, 'onclick', event=>{event.preventDefault()});
 const libraryFloating=wireAnchoredMenu(document.querySelector('#drawer'),boardBrand,libraryPicker,{side:true});
 effects.own(libraryFloating.dispose);
-/* 媒体库这一列跟侧栏导航那一列、筛选条那一排是同一件事：标出「当前是哪一个」，指到
-   哪儿就滑到哪儿，指针离开这一列再滑回真正选中的那一项。所以走同一块玻璃、同一段
-   位移，不在这里另写一份选中底色——那样这一处的手感会自己漂移成第四种。
-   `aria-pressed` 全程不动：移过去不是选中，读屏和键盘那边不该跟着变。
-   菜单收起时量不到尺寸（`offsetHeight` 是 0），玻璃先收起来，开的时候再落位。 */
-let libraryGlide=null,libraryGlideBox=null;
-function syncLibraryGlide(animate,target){
-  const rows=libraryPicker.querySelector('.board-library-rows');
-  const active=(target&&target.isConnected?target:null)
-    ||rows?.querySelector('button[aria-pressed="true"]');
-  if(!rows||!active?.offsetHeight){if(libraryGlide)libraryGlide.hidden=true;libraryGlideBox=null;return}
-  if(!libraryGlide||libraryGlide.parentElement!==rows){
-    libraryGlide=document.createElement('span');libraryGlide.className='viewglide';
-    libraryGlide.setAttribute('aria-hidden','true');rows.prepend(libraryGlide);libraryGlideBox=null;
-  }
-  libraryGlide.hidden=false;
-  const box={x:active.offsetLeft,y:active.offsetTop,w:active.offsetWidth,h:active.offsetHeight};
-  const from=libraryGlideBox;libraryGlideBox=box;
-  moveGlidePane(libraryGlide,animate?from:null,box,'y');
-}
-effects.listen(libraryPicker, 'toggle', event=>{if(event.newState==='open'){
-  libraryPicker.querySelector('button')?.focus();syncLibraryGlide(false)}});
+/* 弹层里的内容（媒体库那一列、玻璃滑块、「管理媒体库」）与品牌键上的名字、记号归侧栏组件
+   （`react/sidebar/sidebar-chrome.tsx`）；这里只留外壳、锚定与 Esc。 */
 effects.listen(libraryPicker, 'keydown', event=>{if(event.key==='Escape'){event.stopPropagation();libraryFloating.setOpen(false);boardBrand.focus()}});
-api('/api/libraries',{signal:effects.signal}).then(data=>{
-  if(!effects.isActive)return;
-  publishLibraries(data.libraries);
-  const choices=[['',t('shell:libraryPicker.allLibraries'),'database'],...data.libraries.map(row=>[row.id,row.name,row.icon||'database'])];
-  const selected=sessionStorage.getItem('peach.library')||'';
-  if(!choices.some(row=>row[0]===selected)){
-    const matching=data.libraries.filter(row=>row.name===selected);
-    if(matching.length===1)sessionStorage.setItem('peach.library',matching[0].id);
-    else sessionStorage.removeItem('peach.library');
-    sessionStorage.removeItem('peach.library-label');location.reload();return;
-  }
-  const current=sessionStorage.getItem('peach.library')||'';
-  const currentName=choices.find(row=>row[0]===current)?.[1]||t('shell:libraryPicker.allLibraries');
-  sessionStorage.setItem('peach.library-label',currentName);
-  boardBrand.querySelector('h1').textContent=currentName;
-  const libraryMark=glyph=>MEDIA_SOURCE_ICONS[glyph]?.startsWith('data:')?`<img src="${MEDIA_SOURCE_ICONS[glyph]}" alt="">`:icon(MEDIA_SOURCE_ICONS[glyph]||glyph);
-  const mark=document.createElement('span');mark.className='mark';mark.setAttribute('aria-hidden','true');
-  mark.innerHTML=libraryMark(choices.find(row=>row[0]===current)?.[2]||'database');boardBrand.querySelector('.mark').replaceWith(mark);
-  libraryPicker.innerHTML=`<p>${t('shell:shared.library')}</p><div class="board-library-rows">${choices.map(([id,name,glyph])=>`<button type="button" data-library="${esc(id)}" aria-pressed="${id===current}"><span class="board-library-avatar">${libraryMark(glyph)}</span><span>${esc(name)}</span></button>`).join('')}</div><footer><button type="button" class="geist-button primary" data-library-manage>${t('manage:syncMenu.manageLibraries')}</button></footer>`;
-  libraryPicker.querySelectorAll('[data-library]').forEach(button=>effects.handler(button, 'onclick', ()=>{sessionStorage.setItem('peach.library',button.dataset.library);sessionStorage.setItem('peach.library-label',choices.find(row=>row[0]===button.dataset.library)?.[1]||t('shell:libraryPicker.allLibraries'));location.assign('/')}));
-  effects.handler(libraryPicker.querySelector('[data-library-manage]'), 'onclick', ()=>{libraryFloating.setOpen(false);openDrawer(false);openConfigurationSection('library')});
-  /* 委托在这一列上，不挂在每个按钮身上：菜单每次取回媒体库都整块重画。
-     `pointerover`／`pointerout` 而不是 enter／leave，后两个不冒泡，委托接不到。 */
-  const libraryRows=libraryPicker.querySelector('.board-library-rows');
-  const libraryButtons=[...libraryRows.querySelectorAll('[data-library]')];
-  const libraryStore=appSettingsStore();
-  const arrangeLibraries=()=>{
-    orderLibraries(libraryButtons,['',...libraryStore.value.libraryOrder],button=>button.dataset.library)
-      .forEach(button=>libraryRows.append(button));
-    syncLibraryGlide(false);
-  };
-  arrangeLibraries();
-  effects.own(libraryStore.subscribe(arrangeLibraries));
-  effects.listen(libraryRows, 'pointerover', event=>{
-    if(event.pointerType==='touch')return;
-    const button=event.target.closest?.('button[data-library]');
-    if(button)syncLibraryGlide(true,button);
-  });
-  effects.listen(libraryRows, 'pointerout', event=>{
-    if(event.pointerType==='touch')return;
-    if(!libraryRows.contains(event.relatedTarget))syncLibraryGlide(true);
-  });
-  syncLibraryGlide(false);
-}).catch(()=>{if(effects.isActive)libraryPicker.hidden=true});
 const boardToggle=document.querySelector('#filterBtn'),toggleHome=document.createComment('sidebar toggle');
 (document.querySelector('.top')||boardToggle.closest('header')).prepend(toggleHome);
 effects.own(()=>toggleHome.remove());
-const boardFoot=document.createElement('div');boardFoot.className='board-sidebar-foot';
+/* 底栏：明暗两档、配色钮与设置钮。组件（`react/sidebar/sidebar-chrome.tsx`）接管前先同步写一份同结构的
+   骨架，抽屉第一次露出就是完整的底栏；组件画上后撤掉骨架、把设置钮挪进它自己的那一组，尺寸不变。 */
+const boardFoot=document.createElement('div');boardFoot.className='board-sidebar-foot';boardFoot.dataset.sidebarFoot='';
 effects.own(()=>boardFoot.remove());
-boardFoot.innerHTML=`<div class="board-theme-toggle" role="group" aria-label="${t('shell:themeToggle.group')}"><span class="board-theme-thumb" aria-hidden="true"></span><button type="button" data-board-theme="light" aria-label="${t('shell:themeToggle.light')}">${icon('sun')}</button><button type="button" data-board-theme="dark" aria-label="${t('shell:themeToggle.dark')}">${icon('moon')}</button></div>`;
-/* 光晕配色钮和设置钮归一组，明暗键单独一组。展开时从左到右、收起时从上到下
-   均按明暗、配色、设置排列，键盘焦点也沿用同一顺序。
-   字形直接引 `#ri-palette-line`，不走 `icon()`：那一枚是 Remix 的实心路径，`icon()` 拼的是
-   `#i-` 前缀的线条件。它和设置分区「界面」那一枚是同一个意思——这枚钮的弹层底部「详细
-   设置」开的正是那一页，两处说的都是外观，同一个意思本来就只该有一枚字形。 */
-boardFoot.insertAdjacentHTML('beforeend',`<div class="board-foot-actions"><button type="button" class="board-glow-toggle" id="boardGlowBtn" aria-label="${t('settings:sidebarGlow.palette')}" aria-haspopup="dialog" aria-expanded="false" aria-controls="boardGlowMenu"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ri-palette-line"/></svg><span class="board-glow-mark" aria-hidden="true"><span class="board-glow-mark-glow"></span><span class="board-glow-mark-accent"></span></span></button></div>`);
-boardFoot.querySelector('.board-foot-actions').append(document.querySelector('#settingsBtn'));
+boardFoot.innerHTML=sidebarFootSkeletonHtml(document.documentElement.classList.contains('dark'));
+const skeletonGlow=boardFoot.querySelector('[data-glow-toggle]');
+if(skeletonGlow)paintGlowButton(skeletonGlow,preferencesState.appSettings.homeGlow);
+boardFoot.querySelector('[data-sidebar-foot-actions]').append(document.querySelector('#settingsBtn'));
 document.querySelector('#drawer').append(boardFoot);
-boardFoot.querySelectorAll('[data-board-theme]').forEach(button=>effects.handler(button, 'onclick', ()=>{if(button.getAttribute('aria-pressed')==='true')return;transitionTheme(button,()=>{preferencesState.appSettings.theme=button.dataset.boardTheme;preferencesState.saveSettings();applyTheme()})}));
 applyTheme();
-/* 侧栏的光晕配色卡照 boardui.com 右下角那枚「Accent color」：钮上不画字形，画的就是它管的那两样——
-   左上一枚光晕色的圆、右下一枚强调色的圆叠在它上面（`appearance/glow.ts` 的 `paintGlowButton`）。
-   卡的外壳在这里建、由 `wireAnchoredMenu` 锚定与开合，材质与媒体库选择弹层同一条规则；卡里的内容归
-   常驻组件 `glow-picker`（`frontend/src/react/glow-picker/`），由路由树画进来。 */
+/* 侧栏的光晕配色卡照 boardui.com 右下角那枚「Accent color」。卡的外壳在这里建，锚在底栏的配色钮上
+   （侧栏组件接管后由它接上 `wireAnchoredMenu`），材质与媒体库选择弹层同一条规则；卡里的内容归常驻组件
+   `glow-picker`（`frontend/src/react/glow-picker/`），由路由树画进来。 */
 const glowPicker=document.createElement('div');
 glowPicker.className='popmenu board-glow-menu';glowPicker.id='boardGlowMenu';glowPicker.hidden=true;
 glowPicker.setAttribute('popover','manual');glowPicker.setAttribute('role','dialog');
 glowPicker.setAttribute('aria-label',t('shell:glowPicker.title'));
 document.body.append(glowPicker);
 effects.own(()=>glowPicker.remove());
-const glowButton=boardFoot.querySelector('#boardGlowBtn');
-const glowFloating=wireAnchoredMenu(boardFoot,glowButton,glowPicker);
-effects.own(glowFloating.dispose);
-effects.own(wireGlowButton(glowButton));
 void loadGlowPicker({root:glowPicker,store:preferencesState.settingsStore,openDetails:()=>{
   if(!effects.isActive)return;
-  glowFloating.setOpen(false);openDrawer(false);
+  closeAnchoredMenu();openDrawer(false);
   // 设置面板按标题选页签，传它自己那份标题；地址那一步按标题或 id 都认。
   void openSettings('appearance').then(panel=>{if(effects.isActive)panel.reveal('#homeGlowControls')});
 }}).catch(error=>{if(effects.isActive&&error?.name!=='AbortError')console.error(error)});
+/* 侧栏组件要用的那几样壳节点与动作：组件挂上时外壳已经装好。 */
+const previousChrome=preferencesState.sidebarChrome;
+preferencesState.sidebarChrome={foot:boardFoot,settings:document.querySelector('#settingsBtn'),glowMenu:glowPicker,libraryMenu:libraryPicker,brand:boardBrand,
+  closeLibraryMenu:()=>libraryFloating.setOpen(false),
+  manageLibraries:()=>{libraryFloating.setOpen(false);openDrawer(false);openConfigurationSection('library')},
+  setTheme:mode=>{preferencesState.appSettings.theme=mode;preferencesState.saveSettings();applyTheme()}};
+effects.own(()=>{preferencesState.sidebarChrome=previousChrome});
 /* 品牌（媒体库选择）与开合键是壳里浮层的锚点，挪进侧栏标题行那个空槽：骨架画好时一次，路由树画上
    侧栏、换掉骨架时（`attached`）再一次。手机上抽屉收着时开合键回到顶栏原位，抽屉整块不可聚焦。 */
 function placeBrand(){

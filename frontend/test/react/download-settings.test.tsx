@@ -1,11 +1,17 @@
 import { act } from 'react';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
+import { notifyManager } from '@tanstack/react-query';
+
+import { queryClient } from '../../src/query/client';
 
 import { DownloadSettings } from '../../src/react/settings/download-settings';
 import type { DownloadCheckReport, DownloadSettingsState } from '../../src/react/bundle';
 import { actionOrder, buttonNamed, click, fetchMock, mount, mountRoot, pending, section, sentBody, settle, submit, type } from './render';
 
 vi.mock('../../src/react/settings/jav-browser-settings', () => ({ JavBrowserSettings: () => null }));
+
+notifyManager.setScheduler(notify => notify());
+afterEach(() => queryClient.clear());
 
 const state = (patch: Partial<DownloadSettingsState> = {}): DownloadSettingsState => ({
   available: true,
@@ -78,6 +84,33 @@ const field = (host: HTMLElement, label: string) =>
     ?.closest('[data-input-size]')?.querySelector('input') ?? null;
 const enterCloudToken = (host: HTMLElement) => type(field(host, 'CloudDrive2 API 令牌'), 'fixture-token');
 
+it('读取本机配置只预填当前下载器，改填远端地址后移除本机建议', async () => {
+  const fetcher = vi.fn(async (url: string) => {
+    let body;
+    if (url.endsWith('/qbittorrent/detect')) {
+      body = { found: true, address: 'http://127.0.0.1:8080', username: 'local-user',
+        save_path: '/media/downloads', rpc_enabled: false };
+    } else if (url.endsWith('/clouddrive/local')) {
+      body = { address: '' };
+    } else if (url.endsWith('/profile')) {
+      body = { found: false };
+    } else {
+      throw new Error(url);
+    }
+    return { ok: true, status: 200, json: async () => body };
+  });
+  vi.stubGlobal('fetch', fetcher);
+  const host = await mount(<DownloadSettings initial={state({ local_client_detection: true })} receipt={vi.fn()} />);
+  await settle();
+  const address = field(host, 'qBittorrent 地址');
+  expect(address?.value).toBe('http://127.0.0.1:8080');
+  expect(field(host, 'qBittorrent 用户名')?.value).toBe('local-user');
+  expect(host.textContent).toContain('请先在客户端开启远程控制');
+  await type(address, 'http://192.0.2.10:8080');
+  expect(field(host, 'qBittorrent 用户名')?.value).toBe('');
+  expect(fetcher.mock.calls.map(call => call[0])).toContain('/api/configuration/downloads/local/qbittorrent/detect');
+});
+
 it('五种下载版本默认显示为馆藏徽章，保存顺序后可以恢复默认排序', async () => {
   const order = ['chinese-subtitles', 'uncensored', 'uncensored-crack', 'uncensored-leak', 'censored'];
   const fetcher = fetchMock(200, state({ config: { ...state().config, edition_preferences: order } }));
@@ -133,15 +166,34 @@ it('未添加 PikPak 时隐藏账号和专属字段，并保留已有配置', as
   expect(sentBody(fetcher)).toMatchObject({ pikpak_account: false });
 });
 
-it('光鸭媒体库不显示 115 与 PikPak 专属字段，本地媒体库不显示云下载配置', async () => {
+it('光鸭媒体库只显示适用的字段，纯本地库没有云服务时隐藏云下载配置', async () => {
   vi.stubGlobal('fetch', fetchMock(200, state({ media_sources: ['guangya'] })));
   const cloud = await mount(<DownloadSettings initial={state({ media_sources: ['guangya'] })} receipt={vi.fn()} />);
   expect(field(cloud, 'CloudDrive2 地址')).not.toBeNull();
   expect(field(cloud, '115 目标目录')).toBeNull();
   expect(field(cloud, '账号')).toBeNull();
-  const local = await mount(<DownloadSettings initial={state({ media_sources: ['local'] })} receipt={vi.fn()} />);
+  const local = await mount(<DownloadSettings initial={state({ media_sources: ['local'],
+    config: { ...state().config, clouddrive_address: '' } })} receipt={vi.fn()} />);
   expect(field(local, 'CloudDrive2 地址')).toBeNull();
   expect(local.textContent).not.toContain('PikPak');
+});
+
+it('本地库先打开，再启动 CloudDrive2，自动发现地址并显示配置入口', async () => {
+  vi.useFakeTimers();
+  try {
+    let cloudAddress = '';
+    const fetcher = vi.fn(async (url: string) => ({ ok: true, status: 200, json: async () =>
+      url.endsWith('/clouddrive/local') ? { address: cloudAddress } : { found: false } }));
+    vi.stubGlobal('fetch', fetcher);
+    const host = await mount(<DownloadSettings initial={state({ media_sources: ['local'], local_client_detection: true,
+      qbittorrent: { ...state().qbittorrent, address: 'http://localhost:8080' },
+      config: { ...state().config, clouddrive_address: '' } })} receipt={vi.fn()} />);
+    expect(field(host, 'CloudDrive2 地址')).toBeNull();
+    cloudAddress = 'http://127.0.0.1:29798';
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_001); });
+    expect(field(host, 'CloudDrive2 地址')?.value).toBe('http://127.0.0.1:29798');
+    expect(fetcher.mock.calls.filter(call => call[0] === '/api/configuration/downloads/clouddrive/local')).toHaveLength(2);
+  } finally { vi.useRealTimers(); }
 });
 
 it('保存时令牌随表单交给服务端，回来后清空，提示改成已保存', async () => {
@@ -154,13 +206,30 @@ it('保存时令牌随表单交给服务端，回来后清空，提示改成已�
   await type(token, 'cd2-token');
   await submit(section(host, '云下载'));
   await settle();
-  expect(fetcher.mock.calls[0]?.[0]).toBe('/api/configuration/downloads');
+  expect(fetcher.mock.calls[0]?.[0]).toBe('/api/configuration/downloads/cloud/save');
   expect(sentBody(fetcher)).toMatchObject({
     clouddrive_address: 'http://127.0.0.1:19798', token: 'cd2-token', targets: { '115': '/115/云下载' },
   });
   expect(receipt).toHaveBeenCalledWith('已保存配置');
   expect(field(host, 'CloudDrive2 API 令牌')?.value).toBe('');
   expect(field(host, 'CloudDrive2 API 令牌')?.placeholder).toBe('已保存，留空不改');
+});
+
+it('等待上限是整数框：保存时带上框里正在写的数，越界时标错不提交', async () => {
+  const fetcher = fetchMock(200, state());
+  vi.stubGlobal('fetch', fetcher);
+  const host = await mount(<DownloadSettings initial={state()} receipt={vi.fn()} />);
+  const hours = host.querySelector<HTMLInputElement>('[data-settings-field="hours"] input')!;
+  expect(hours.value).toBe('168');
+  await type(hours, '2000');
+  await submit(section(host, '云下载'));
+  await settle();
+  expect(fetcher).not.toHaveBeenCalled();
+  expect(hours.getAttribute('aria-invalid')).toBe('true');
+  await type(hours, '24');
+  await submit(section(host, '云下载'));
+  await settle();
+  expect(sentBody(fetcher)).toMatchObject({ wait_hours: '24' });
 });
 
 it('检查报出缺的权限、目标目录与剩余配额，保存与账号密码登录使用主按钮', async () => {
@@ -204,7 +273,7 @@ it('地址留空时检查把探测到的本机地址填回表单，保存配置�
   fetcher.mockImplementation(async () => ({ ok: true, status: 200, json: async () => blank }));
   await submit(section(host, '云下载'));
   await settle();
-  expect(fetcher.mock.calls[1]?.[0]).toBe('/api/configuration/downloads');
+  expect(fetcher.mock.calls[1]?.[0]).toBe('/api/configuration/downloads/cloud/save');
   expect(sentBody(fetcher, 1)).toMatchObject({ clouddrive_address: 'http://127.0.0.1:29798' });
 });
 
@@ -227,7 +296,7 @@ it('目标目录与 PikPak 根留空时检查按推送发现填回，保存配�
   fetcher.mockImplementation(async () => ({ ok: true, status: 200, json: async () => unfilled() }));
   await submit(section(host, '云下载'));
   await settle();
-  expect(fetcher.mock.calls[1]?.[0]).toBe('/api/configuration/downloads');
+  expect(fetcher.mock.calls[1]?.[0]).toBe('/api/configuration/downloads/cloud/save');
   expect(sentBody(fetcher, 1)).toMatchObject({ targets: { '115': '/115open/云下载' }, pikpak_root: 'A:\\' });
 });
 
@@ -355,7 +424,7 @@ it('目标目录留空保存后直接渲染响应里的检查报告，服务端�
   await submit(section(host, '云下载'));
   await settle();
   expect(fetcher).toHaveBeenCalledTimes(1);
-  expect(fetcher.mock.calls[0]?.[0]).toBe('/api/configuration/downloads');
+  expect(fetcher.mock.calls[0]?.[0]).toBe('/api/configuration/downloads/cloud/save');
   expect(sentBody(fetcher)).toMatchObject({ targets: {}, token: 'cd2-token', pikpak_account: false });
   expect(receipt).toHaveBeenCalledWith('已保存配置');
   expect(field(host, '115 目标目录')?.value).toBe('/115open/云下载');
@@ -425,7 +494,7 @@ it('PikPak 要人机验证时给出验证页，完成后再登录', async () => 
   await settle();
   const link = host.querySelector<HTMLAnchorElement>('a[href^="https://user.mypikpak.com/captcha"]');
   expect(link?.target).toBe('_blank');
-  expect(host.textContent).toContain('回到这里再点一次「登录」');
+  expect(host.textContent).toContain('在浏览器中完成验证，再点「登录」。');
 });
 
 it('登录之后只显示账号与密码保存与否，可以登出', async () => {
@@ -502,7 +571,7 @@ it('用浏览器登录拉起窗口后轮询，登好就显示登录方式并停�
   await settle();
   expect(receipt).toHaveBeenCalledWith('已登录 PikPak');
   expect(host.textContent).toContain('浏览器登录，由 Peach 续期');
-  expect(host.textContent).not.toContain('登录过期后需要回到这里重新登录');
+  expect(host.textContent).not.toContain('登录过期后需重新登录');
   expect(buttonNamed('登出', host)).not.toBeNull();
   await tick(6000);
   expect(fetcher).toHaveBeenCalledTimes(3);
@@ -535,6 +604,25 @@ it('等太久没登录时报出原因，上一次留在服务端的结果不当�
   await tick(2000);
   await settle();
   expect(host.querySelector('[role="alert"]')?.textContent).toBe(message);
+});
+
+it('本机下载器可选目录，改用远端下载器后保留路径并允许手填', async () => {
+  const fetcher = fetchMock(200, { path: 'C:\\selected' });
+  vi.stubGlobal('fetch', fetcher);
+  const initial = state({ media_sources: [], qbittorrent: {
+    address: '127.0.0.1:8080', save_path: 'C:\\downloads', media_root: '', username: '', password_set: false,
+  } });
+  const host = await mount(<DownloadSettings initial={initial} receipt={vi.fn()} />);
+  const card = section(host, '本地下载')!;
+  const picker = () => card.querySelector<HTMLButtonElement>('button[aria-label="选择文件夹"]');
+  await click(picker());
+  expect(fetcher.mock.calls.map(call => call[0])).toEqual(['/api/pick-folder']);
+  expect(sentBody(fetcher)).toMatchObject({ initial: 'C:\\downloads' });
+  expect(field(host, '下载器保存目录')?.value).toBe('C:\\selected');
+  await type(field(host, 'qBittorrent 地址'), 'http://192.0.2.10:8080');
+  expect(picker()).toBeNull();
+  await type(field(host, '下载器保存目录'), '/srv/downloads');
+  expect(field(host, '下载器保存目录')?.value).toBe('/srv/downloads');
 });
 
 it('本地下载卡显示 qB 检查结果，密码不回显', async () => {

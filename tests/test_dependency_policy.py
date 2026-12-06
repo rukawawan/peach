@@ -278,12 +278,28 @@ class DependencyPolicyTests(unittest.TestCase):
         for requirement in self.pyproject["build-system"]["requires"]:
             self.assertRegex(requirement, r"^[A-Za-z0-9_.-]+==[^=<>~!]+$", requirement)
 
+    def test_every_direct_dependency_is_listed_in_the_third_party_notices(self):
+        """对外的第三方清单只记名称与许可，名称必须跟着清单走：新增依赖却没登记，清单就不再完整。中英两版都要登记。"""
+        bridge = tomllib.loads((ROOT / "tools/amane-bridge/pyproject.toml").read_text(encoding="utf-8"))
+        requirements = [*self.pyproject["project"]["dependencies"], *self.pyproject["build-system"]["requires"],
+                        *bridge["project"]["dependencies"]]
+        for values in self.pyproject["project"]["optional-dependencies"].values():
+            requirements.extend(values)
+        names = {re.split(r"[=<>;@ \[]", requirement, maxsplit=1)[0] for requirement in requirements}
+        for manifest in ("package.json", "frontend/package.json"):
+            data = json.loads((ROOT / manifest).read_text(encoding="utf-8"))
+            names.update(data.get("dependencies", {}))
+            names.update(data.get("devDependencies", {}))
+        for notice in ("THIRD_PARTY_NOTICES.zh-CN.md", "THIRD_PARTY_NOTICES.md"):
+            notices = (ROOT / notice).read_text(encoding="utf-8").casefold()
+            missing = sorted(name for name in names if f"| {name.casefold()} |" not in notices)
+            self.assertEqual(missing, [], f"这些直接依赖还没登记进 {notice}（名称、许可、用途、来源各一列）")
+
     def test_every_imported_external_module_has_a_declared_owner(self):
         owners = {
             "tldextract": "tldextract",
             "AppKit": "pyobjc-framework-Cocoa",
             "Foundation": "pyobjc-framework-Cocoa",
-            "WebKit": "pyobjc-framework-WebKit",
             "Vision": "pyobjc-framework-Vision",
             "PIL": "pillow",
             "PyObjCTools": "pyobjc-framework-Cocoa",
@@ -454,9 +470,11 @@ class DependencyPolicyTests(unittest.TestCase):
         key, recipe = adopt.recipe_for(["package-lock.json"])
         self.assertEqual(key, "web")
         for path in ("package.json", "web/index.html", "web/vendor/lucide/1.40.0/ORIGIN.md",
-                     "web/dist/peach-app.js", "frontend/src/player/videojs.ts", "docs/REUSE.md"):
+                     "web/dist/peach-app.js", "frontend/src/player/videojs.ts"):
             self.assertTrue(adopt.owned_by(recipe, path), path)
-        for path in ("web/index.html.bak", "frontend/src/player/types.ts", "src/peach/api.py"):
+        # 文档不写依赖版本，升级依赖时没有文档要跟着改。
+        for path in ("web/index.html.bak", "frontend/src/player/types.ts", "src/peach/api.py",
+                     "THIRD_PARTY_NOTICES.md", "docs/dev/DEPENDENCY_POLICY.md"):
             self.assertFalse(adopt.owned_by(recipe, path), path)
         self.assertEqual(adopt.recipe_for(["frontend/package.json"])[0], "frontend")
         self.assertEqual(adopt.recipe_for(["pyproject.toml", "uv.lock"])[0], "uv")

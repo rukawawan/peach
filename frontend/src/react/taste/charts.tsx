@@ -1,19 +1,20 @@
+import { cx } from '@/utils/cx';
 /* 口味页的三张图：口味维度的雷达与排行条、创作者线索的流向图。浏览活跃的两张热力图与
  * 统计页共用 `../charts/heat-card.tsx`。
  *
- * 雷达与排行条由 EvilCharts 画，悬停浮层是 `../charts/chart-tip.tsx`，差异登记在
+ * 雷达由 EvilCharts 画，排行条是共用的 `BarList`，悬停浮层是 `../charts/chart-tip.tsx`，差异登记在
  * `../evilcharts/ORIGIN.md`。雷达的半径是平方根刻度，浮层仍读原始次数。流向图保留 `d3-sankey` 自绘（ADR-0076）：几何全写成属性，流的粗细
  * 是 `stroke-width`，颜色只取 BoardUI 的 `chart-*` 档；指向一条流或一个节点时读数换成它的，
  * 换的是 React 状态，指针离开或焦点移走就回到总数。差异登记在 `../boardui/ORIGIN.md`。 */
 import { useState } from 'react';
 import { Text } from 'recharts';
 
-import { EvilBarChart } from '@/registry/charts/recharts-bar-chart';
 import { EvilRadarChart } from '@/registry/charts/recharts-radar-chart';
 
-import { BAR_DOMAIN, BAR_LABEL_ROOM, barLabel } from '../charts/bar-card';
+import { shortCount } from '../charts/bar-card';
+import { BarList } from '../components/bar-list';
 import {
-  CategoryTick, categoryAxisWidth, CHART_CARD, CHART_COLORS, ChartHead, fitLabel, tone,
+  CHART_CARD, CHART_COLORS, ChartHead, fitLabel, tone,
 } from '../charts/chart-card';
 import { ChartTip } from '../charts/chart-tip';
 import {
@@ -56,14 +57,6 @@ const FLOW_FILL = [
 /** 口味维度两张图的系列：一个维度下命中的标签次数。颜色跟着口味页读数卡的 `chart-4`。 */
 const DIMENSION_CONFIG = { value: { label: t('manage:tasteCharts.tagOccurrences'), colors: tone(CHART_COLORS[3]) } };
 
-/** 排行条的最低高度按条数给，一条一格 32：窄屏里排行条独占一行、或维度不足三个画不出雷达时，
- *  它就是这么高。旁边有雷达时整块跟着雷达那一栏拉到等高，多出来的高度拉开条与条的间距。
- *  类名写成整串，Tailwind 扫得到。 */
-const RANK_HEIGHT = ['min-h-24', 'min-h-24', 'min-h-24', 'min-h-32', 'min-h-40', 'min-h-48', 'min-h-52', 'min-h-60', 'min-h-64'];
-
-/** 一条柱的粗细上限，与一格 32 里默认留出的粗细相同：图拉高时条不跟着变粗。 */
-const RANK_BAR_SIZE = 26;
-
 /** 雷达图画的是 `radius` 列，名字与颜色跟口味维度的另外两张图一致。 */
 const RADAR_CONFIG = { radius: DIMENSION_CONFIG.value };
 
@@ -95,24 +88,18 @@ export function TasteRadar({ rows, label }: { rows: RankRow[]; label: string }) 
   );
 }
 
-/** 口味维度排行：一个维度一条横向的柱，画的是 EvilCharts 的 `EvilBarChart`，数标在柱尾。
- *  整块在纵向 flex 里撑满父级给的高度，图表容器本身是 `flex-1`。维度名那一栏有宽度上限，
- *  名字再长也只截断，不把柱子挤没。 */
+/** 口味维度排行：一个维度一行横条（共用 `BarList`，同统计页的标签排行与口味页各榜），数标在行尾。
+ *  整块在纵向 flex 里撑满父级给的高度：旁边有雷达时跟雷达那一栏等高，行在这一栏里竖直居中。 */
 export function RankedBars({ rows, label }: { rows: RankRow[]; label: string }) {
   const data = topScores(rows, RANK_MAX);
   if (!data.length) return null;
+  const most = Math.max(1, ...data.map((row) => row.value));
   return (
-    <section aria-label={label} className={`flex grow flex-col ${RANK_HEIGHT[data.length]}`}>
-      <EvilBarChart data={data} config={DIMENSION_CONFIG} layout="horizontal" barRadius={4}
-        chartProps={{ maxBarSize: RANK_BAR_SIZE, margin: { top: 5, right: BAR_LABEL_ROOM, bottom: 5, left: 5 } }}
-        className="aspect-auto text-text-secondary">
-        <EvilBarChart.YAxis dataKey="name" interval={0} tick={<CategoryTick along="y" />}
-          width={categoryAxisWidth(data.map((row) => row.name))} />
-        <EvilBarChart.XAxis hide domain={BAR_DOMAIN} />
-        <EvilBarChart.Bar dataKey="value" enableHoverHighlight
-          barProps={{ dataKey: 'value', label: barLabel('right') }} />
-        <ChartTip />
-      </EvilBarChart>
+    <section aria-label={label} className="flex grow flex-col justify-center">
+      <BarList size="compact" previewCount={RANK_MAX} className="flex flex-col gap-1"
+        rows={data.map((row) => ({
+          key: row.name, share: row.value / most * 100, name: row.name, value: shortCount(row.value),
+        }))} />
     </section>
   );
 }
@@ -151,7 +138,7 @@ export function CreatorSankey({ flows }: { flows: CreatorFlow[] | undefined }) {
               <path key={link.key} d={link.d} strokeWidth={link.width} tabIndex={0} role="img"
                 aria-label={t('manage:tasteCharts.leadCount', { name: link.label, count: link.value })}
                 fillOpacity={0} strokeOpacity={linkLit(link, link.label) ? 0.55 : 0.08}
-                className={`outline-none transition-opacity ${FLOW_STROKE[link.color]}`}
+                className={cx('outline-none transition-opacity', FLOW_STROKE[link.color])}
                 onPointerEnter={() => setShown({ value: link.value, label: link.label, node: null })}
                 onFocus={() => setShown({ value: link.value, label: link.label, node: null })}
                 onBlur={() => setShown(null)} />
@@ -170,12 +157,13 @@ export function CreatorSankey({ flows }: { flows: CreatorFlow[] | undefined }) {
                   className={item.side === 'source' ? FLOW_FILL[item.color] : 'fill-text-secondary'} />
                 <text x={FLOW_LABEL_X[item.side]} y={item.y + item.height / 2}
                   textAnchor={item.side === 'source' ? 'end' : 'start'} dominantBaseline="middle"
-                  className="fill-text-secondary text-caption-1-regular">
+                  className={shown?.node === item.index ? 'fill-text-primary text-caption-1-medium' : 'fill-text-secondary text-caption-1-regular'}>
                   {flowLabel(item.name)}
-                  <tspan x={FLOW_LABEL_X[item.side]} dy={15}>
+                  {/* 节点下面一行是它的数（BoardUI Sankey 的节点数值）：来源写线索数，创作者另写占比。 */}
+                  <tspan x={FLOW_LABEL_X[item.side]} dy={15} className="fill-text-primary text-caption-1-medium tabular-nums">
                     {item.side === 'source'
                       ? item.value.toLocaleString()
-                      : `${item.share.toFixed(1)}%`}
+                      : `${item.value.toLocaleString()} · ${item.share.toFixed(1)}%`}
                   </tspan>
                 </text>
               </g>

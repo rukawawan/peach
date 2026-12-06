@@ -317,7 +317,7 @@ class WantWebFixture(unittest.TestCase):
             self.assertEqual(values, {'DEMO-001': True, 'DEMO-002': False, 'DEMO-003': None})
             self.assertEqual(fetcher.call_count, 1)
 
-    def _collect(self, provider, code):
+    def _collect(self, provider, code, **options):
         self.collected.append(code)
         if code in self.collect_misses:
             raise UserValueError("errors.feedFollowup.noMetadata", {"chain": "r18dev、javdb"})

@@ -151,14 +151,34 @@ const soundRoots=new WeakSet<Document|Element>();
 export function wireUiSounds(root:Document|Element=document):void{
   if(soundRoots.has(root))return;
   soundRoots.add(root);
+  /* React Aria 的 Switch 由外层 label 的按压切换，鼠标点下去不派发原生 change。点在开关外壳上
+     （不是 input 本身）先记下点之前的状态；这一轮事件里等不到 change，就按将要变成的那一档响。
+     原生 label 会接着把点击转给 input 并派发 change，那一声由下面的 change 出，这里撤掉。 */
+  let pending:HTMLInputElement|null=null;
+  const pressSwitch=(target:Element|null)=>{
+    if(target?.matches?.(SWITCH))return;
+    const control=target?.closest?.('label')?.querySelector<HTMLInputElement>(SWITCH);
+    if(!control||inert(control)||control.getAttribute('aria-readonly')==='true')return;
+    const before=control.checked;
+    pending=control;
+    setTimeout(()=>{
+      if(pending!==control)return;
+      pending=null;
+      playUiSound(before?'toggle-off':'toggle-on');
+    });
+  };
   root.addEventListener('click',event=>{
-    const control=(event.target as Element|null)?.closest?.(CLICKABLE);
+    const target=event.target as Element|null;
+    pressSwitch(target);
+    const control=target?.closest?.(CLICKABLE);
     if(!control||inert(control))return;
     playUiSound('click');
   },{capture:true});
   root.addEventListener('change',event=>{
     const control=event.target as HTMLInputElement|null;
-    if(!control?.matches?.(SWITCH)||inert(control))return;
+    if(!control?.matches?.(SWITCH))return;
+    if(control===pending)pending=null;
+    if(inert(control))return;
     playUiSound(control.checked?'toggle-on':'toggle-off');
   },{capture:true});
 }

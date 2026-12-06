@@ -8,7 +8,7 @@ import { apiGet, errorMessage } from '../../api';
 import { textLang } from '../../core/text-lang';
 import { Button, ButtonLink } from '@/components/base/buttons/button';
 import { CloudDownloadDialog, type DownloadPrefill } from '../activity/cloud-download-dialog';
-import { ModalClose } from '../components/modal-frame';
+import { StageClose } from '../components/modal-frame';
 import { Note } from '../components/note';
 import { QueryErrorNote } from '../components/query-error-note';
 import { DetailFailure } from '../components/detail-failure';
@@ -31,7 +31,9 @@ import { cachedReviews, rememberReviews, reviewsFresh } from './review-cache';
 import { serverLabel } from '../../core/server-text';
 import { t } from '../../i18n';
 
-export function JavDetailPage(props: JavDetailProps) {
+type WorkProps = JavDetailProps & { cardCover?: string };
+
+export function JavDetailPage(props: WorkProps) {
   const refresh = useRef(false);
   const result = useQuery({ queryKey: javDetailKey(props.code), queryFn: ({ signal }) => {
     const forced = refresh.current;
@@ -41,16 +43,13 @@ export function JavDetailPage(props: JavDetailProps) {
   const retry = () => { refresh.current = true; void result.refetch() };
   return <div data-jav-detail="" data-item-detail="" data-stage-grid="">
     {result.data ? <Work key={props.code} {...props} item={result.data} /> : <div data-jav-failure="" data-detail-failure="">
-      <Close close={props.actions.close} />
+      <StageClose onClose={props.actions.close} />
       {result.error ? <DetailFailure detail={`${props.code} · ${errorMessage(result.error)}`} busy={result.isFetching} onRetry={retry} /> : null}
     </div>}
   </div>;
 }
 
-const Close = ({ close }: { close(): void }) => <ModalClose data-stage-close="" id="closeStage"
-  title={t('catalog:shared.close')} onClick={close} />;
-
-function Work({ code, item, actions, readOnly }: JavDetailProps & { item: JavDetail }) {
+function Work({ code, item, actions, readOnly, cardCover }: WorkProps & { item: JavDetail }) {
   const part = useAction();
   const retryPart = (key: 'metadata' | 'preview') => { void part.run(key, signal => fetchJavPart(item.code, key, signal), next => {
     queryClient.setQueryData<JavDetail>(javDetailKey(code), current => {
@@ -85,7 +84,7 @@ function Work({ code, item, actions, readOnly }: JavDetailProps & { item: JavDet
   }) };
   return <>
     <div data-stage-media="" data-jav-art="" data-jav-playing={preview === -2 ? '' : undefined}>
-      <Close close={actions.close} />
+      <StageClose onClose={actions.close} />
       {item.preview_video_url ? <button type="button" data-jav-preview-toggle="" aria-pressed={preview === -2}
         onClick={() => setPreview(preview === -2 ? -1 : -2)}><Glyph name={preview === -2 ? 'image' : 'play'} />{preview === -2 ? t('catalog:detailMedia.viewImages') : t('catalog:javDetail.sampleVideo')}</button>
         // 预告没取到：说在预告本来出现的位置，点一下就重取，原因在悬停提示里。
@@ -93,7 +92,8 @@ function Work({ code, item, actions, readOnly }: JavDetailProps & { item: JavDet
           aria-label={t('catalog:javDetail.retryPreview', { reason: item.preview_message })} {...busyProps(part.busy === 'preview')} disabled={part.busy === 'metadata'} onClick={() => retryPart('preview')}>
           <Glyph name="play" />{t('catalog:javDetail.sampleVideoFailed')}</button> : null}
       {preview === -2 && item.preview_video_url ? <PreviewVideo key={item.preview_video_url} src={item.preview_video_url} />
-        : <JavPicture key={item.code} item={item} image={preview === -1 ? 'cover' : String(preview)} />}
+        : <JavPicture key={item.code} item={item} image={preview === -1 ? 'cover' : String(preview)}
+          cardCover={preview === -1 && item.code === code ? cardCover : undefined} />}
       <MediaCarousel items={media} position={Math.max(0, media.findIndex(entry => entry.index === preview))} onSelect={setPreview}
         below renderThumbnail={entry => <JavPicture item={item} image={entry.index < 0 ? 'cover' : String(entry.index)} thumbnail />} />
     </div>

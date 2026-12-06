@@ -563,6 +563,11 @@ def catalog_filter(contract: WebContract, args):
     translation_where, translation_par = _translation_filter(_catalog_filter_values(args, "translation_missing"), trash)
     where += translation_where
     par += translation_par
+    table_query = (args.get("table_q") or "").strip()
+    if table_query:
+        condition, values = _catalog_keyword_filter(contract, table_query)
+        where.append(condition)
+        par.extend(values)
     queries = _catalog_filter_values(args, "q")
     if queries:
         terms = [_catalog_keyword_filter(contract, query.strip()) for query in queries]
@@ -663,16 +668,7 @@ def q_items(contract: WebContract, args, *, playback_queue=False, assignment=Fal
     off = max(0, int(args.get("offset", 0)))
     include_total = args.get("count", "1") != "0"
     fetch_limit = lim if include_total else lim + 1
-    sql = ("SELECT a.id,a.location,a.path,a.name,a.catalog_title,a.original_title,a.medium,"
-           "a.creator,a.studio,a.code,a.release_date,a.size,"
-           "a.duration,a.width,a.height,a.ctx_length,a.ctx_orient,a.snapshot_path,"
-           f"a.play_count,{_FIRST_SEEN_UTC} AS first_seen,a.last_played,a.leave_ratio,a.feedback,"
-           "a.disposal,a.disposal_reason,a.rating,a.o_count,"
-           "a.play_seconds,a.max_reached,a.seek_count,a.region,"
-           f"{EFFECTIVE_REGION_SQL} AS effective_region,"
-           "EXISTS(SELECT 1 FROM watch_queue w WHERE w.asset_id=a.id "
-           f"AND w.profile_id='{DEFAULT_PROFILE_ID}') AS watch_later "
-           "FROM asset a WHERE " + " AND ".join(where) + f" ORDER BY {order} LIMIT ? OFFSET ?")
+    sql = CATALOG_LIST_SELECT + "FROM asset a WHERE " + " AND ".join(where) + f" ORDER BY {order} LIMIT ? OFFSET ?"
     with contract.read_connection() as c:
         rows = [dict(r) for r in c.execute(sql, par + [fetch_limit, off])]
         has_more = len(rows) > lim if not include_total else None
@@ -681,6 +677,16 @@ def q_items(contract: WebContract, args, *, playback_queue=False, assignment=Fal
         # 为它单独再发一次请求只是把同一条 WHERE 又跑一遍。
         cnt, total_bytes, work_total = (
             _catalog_totals(contract, where, par, args) if include_total else (None, None, None))
+    attach_catalog_list_fields(contract, rows, assignment=assignment)
+    shown = orientation_member(args)
+    attach_multipart_groups(contract, rows, shown)
+    attach_edition_groups(contract, rows, shown)
+    return {"total": cnt, "work_total": work_total, "bytes": total_bytes, "items": rows, "has_more": has_more}
+
+def attach_catalog_list_fields(contract: WebContract, rows: list[dict], *, assignment=False) -> None:
+    """首页、统计等清单共用逐文件的封面、归属和人员投影。"""
+    if not rows:
+        return
     attach_catalog_card_identity(contract, rows)
     sources = dict(_download_source_names(contract))
     for r in rows:
@@ -696,10 +702,7 @@ def q_items(contract: WebContract, args, *, playback_queue=False, assignment=Fal
         if assignment and path:
             r["file_path"] = path
     attach_saved_follow_cards(contract, rows)
-    shown = orientation_member(args)
-    attach_multipart_groups(contract, rows, shown)
-    attach_edition_groups(contract, rows, shown)
-    return {"total": cnt, "work_total": work_total, "bytes": total_bytes, "items": rows, "has_more": has_more}
+
 
 def attach_catalog_card_identity(contract: WebContract, rows: list[dict]) -> None:
     """批量投影馆藏卡片的署名和经过隐藏规则筛选的摘要标签。"""
@@ -1349,6 +1352,15 @@ def _official_tag_names(legacy_rows) -> set[str]:
     }
 
 
+def _network_playback_only(path: str | None) -> bool:
+    """本机播放器打不开、只能交给访问设备的播放器或网络播放地址：STRM 等非文件条目和直连 SMB 媒体。"""
+    from .local_playback import FILE_EXTENSIONS
+    from .smb_media import configured_root
+    path = path or ''
+    return (Path(path).suffix.lower() not in FILE_EXTENSIONS
+            or configured_root(path, settings_file.active()) is not None)
+
+
 def q_item(contract: WebContract, aid):
     """按 id 直取。
     ⚠️ 没有这个接口时，前端只能用「带筛选条件再查一遍然后 find」的绕法：
@@ -1451,6 +1463,7 @@ def q_item(contract: WebContract, aid):
     d["has_thumb"] = contract.has_snapshot(d["snapshot_path"])
     d['has_local_poster'] = (contract.poster_root / f"{d['id']}_4.jpg").is_file()
     attach_artwork_fields(contract, d)
+    d['network_playback_only'] = _network_playback_only(d['path'])
     # 编辑资料的封面区要知道现在这张是不是用户换上的（ADR-0165）。
     from .item_cover import cover_state
     d.update(cover_state(contract.cover_root, artwork_key(d['id'], d.get('code'))))
@@ -1637,6 +1650,17 @@ def effective_region_sql(alias: str = "a") -> str:
 
 EFFECTIVE_REGION_SQL = effective_region_sql()
 
+CATALOG_LIST_SELECT = (
+    "SELECT a.id,a.location,a.path,a.name,a.catalog_title,a.original_title,a.medium,"
+    "a.creator,a.studio,a.code,a.release_date,a.size,"
+    "a.duration,a.width,a.height,a.ctx_length,a.ctx_orient,a.snapshot_path,"
+    f"a.play_count,{_FIRST_SEEN_UTC} AS first_seen,a.last_played,a.leave_ratio,a.feedback,"
+    "a.disposal,a.disposal_reason,a.rating,a.o_count,"
+    "a.play_seconds,a.max_reached,a.seek_count,a.region,"
+    f"{EFFECTIVE_REGION_SQL} AS effective_region,"
+    "EXISTS(SELECT 1 FROM watch_queue w WHERE w.asset_id=a.id "
+    f"AND w.profile_id='{DEFAULT_PROFILE_ID}') AS watch_later ")
+
 #: JAV 语境下的资产过滤片段。历史缺连字符编号先规范化，但仍必须再有发行证据；
 #: 否则 RAIKUN325 这类账号和 JI-103 creator clip 会混入。FC2 单独保留。
 #:
@@ -1666,6 +1690,12 @@ def state_predicate(state: str) -> str:
         return "((a.play_count IS NULL OR a.play_count=0) AND a.feedback IS NULL)"
     if state == "played":
         return "(a.play_count > 0)"
+    # 统计页「喜欢」「不喜欢」「看过了」三个读数点进来的范围，与 `web_stats` 的消费计数同一判据。
+    if state == "liked":
+        return (f"(EXISTS(SELECT 1 FROM asset_preference p WHERE p.asset_id=a.id "
+                f"AND p.profile_id='{DEFAULT_PROFILE_ID}' AND p.liked=1))")
+    if state in ("dislike", "seen"):
+        return f"(a.feedback='{state}')"
     if state == "flagged":
         return ("(COALESCE(a.o_count,0)>0 OR EXISTS(SELECT 1 FROM asset_preference p "
                 f"WHERE p.asset_id=a.id AND p.profile_id='{DEFAULT_PROFILE_ID}' AND p.liked=1))")

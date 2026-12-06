@@ -1,9 +1,7 @@
-/* 编辑与确认沿用 formModal / confirmModal，表单字段复用 BoardUI。 */
+/* 编辑用 FormModal、确认用 confirmModal，表单字段复用 BoardUI。 */
 import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { UNSAFE_PortalProvider, VisuallyHidden } from 'react-aria';
-import { formModal } from '@peach/legacy/ui';
-import { overlayHost } from '../components/overlay-host';
+import { VisuallyHidden } from 'react-aria';
+import { FormModal } from '../components/form-modal';
 import { Input } from '@/components/base/input/input';
 import { Checkbox } from '@/components/base/checkbox/checkbox';
 import { CheckboxCard } from '@/components/base/checkbox/checkbox-card';
@@ -173,7 +171,6 @@ export async function confirmTagOperation(command: Command, plan: Plan, signal?:
   return runBulkAction(tagOperation(rest, undefined, plan), ids.length ? ids : plan.ids ?? [], toastHost);
 }
 
-type FormDialog = ReturnType<typeof formModal>;
 export type EditorOperation = 'rename' | 'merge' | 'rule' | 'editBlock';
 type TagDraft = { name: string; target_id: TagId; scopes: BlockScope[]; hide: boolean; block: boolean };
 export function TagEditor({ operation, selected, close, done, scope = 'local' }: {
@@ -182,53 +179,50 @@ export function TagEditor({ operation, selected, close, done, scope = 'local' }:
   const initial = useRef({ operation, selected, close, done, scope });
   const draft = useRef<TagDraft>({ name: selected[0]?.k || '', target_id: selected[0] ? managedTagId(selected[0]) : 0,
     scopes: operation === 'editBlock' && selected[0] ? previousScopes(selected[0]) : ['follow'], hide: false, block: operation === 'editBlock' });
-  const [view, setView] = useState<{ host: Element; dialog: FormDialog } | null>(null);
+  const [blocked, setBlocked] = useState(true);
+  const controller = useRef(new AbortController());
   useEffect(() => {
-    const controller = new AbortController();
-    const given = initial.current;
-    const named = given.operation === 'rule' && !given.selected.length;
-    const title = given.operation === 'rule' ? t(named ? 'catalog:tagManager.addRule' : 'catalog:tagManager.setRule')
-      : given.operation === 'editBlock' ? t('catalog:tagManager.editBlockScopes') : TAG_ACTION_LABELS[given.operation];
-    const dialog = formModal({ title,
-      confirmLabel: t('catalog:tagOperations.previewImpact'), confirmDisabled: true, deferShow: true,
-      body: '<div class="peach-react" data-tag-editor-fields></div>',
-      onConfirm: async () => {
-        const { name, target_id, scopes, hide, block } = draft.current;
-        const operation = given.operation === 'rule' || given.operation === 'editBlock' ? (block ? 'block' : 'hide') : given.operation;
-        const command: Command = { operation, ids: given.selected.map(managedTagId),
-          ...(given.scope === 'online' ? { scope: given.scope } : {}),
-          ...(given.operation === 'merge' ? { target_id } : {}),
-          ...(given.operation === 'rename' || named ? { name: name.trim() } : {}),
-          ...(operation === 'block' ? { block_scopes: scopes, replace_block_scopes: given.operation === 'editBlock' } : {}),
-          ...(hide && block ? { tag_hidden: true } : {}) };
-        const plan = await previewTagOperation(command, controller.signal);
-        if (operation === 'hide' && plan.tags.every(tag => tag.hidden)) {
-          throw new Error(t('catalog:tagOperations.alreadyHidden'));
-        }
-        return { command, plan };
-      } });
-    setView({ host: dialog.dialog.querySelector('[data-tag-editor-fields]')!, dialog });
-    void dialog.done.then(async result => {
-      if (controller.signal.aborted) return;
-      if (result.confirmed) {
-        const prepared = result.result as { command: Command; plan: Plan };
-        if (await confirmTagOperation(prepared.command, prepared.plan, controller.signal)) given.done();
-      }
-      if (!controller.signal.aborted) given.close();
-    });
-    return () => { controller.abort(); dialog.close() };
+    const current = controller.current;
+    return () => current.abort();
   }, []);
-  useEffect(() => { view?.dialog.show() }, [view]);
-  /* 「保留哪一个」的下拉挂进这个弹层自己的 dialog。 */
-  return view ? createPortal(<UNSAFE_PortalProvider getContainer={() => overlayHost(view.dialog.dialog)}>
-    <TagFields operation={initial.current.operation} selected={initial.current.selected} dialog={view.dialog}
-      initialDraft={draft.current}
-      update={value => { draft.current = value }} />
-  </UNSAFE_PortalProvider>, view.host) : null;
+  const given = initial.current;
+  const named = given.operation === 'rule' && !given.selected.length;
+  const title = given.operation === 'rule' ? t(named ? 'catalog:tagManager.addRule' : 'catalog:tagManager.setRule')
+    : given.operation === 'editBlock' ? t('catalog:tagManager.editBlockScopes') : TAG_ACTION_LABELS[given.operation];
+  return <FormModal<{ command: Command; plan: Plan }> title={title} confirmLabel={t('catalog:tagOperations.previewImpact')}
+    confirmDisabled={blocked}
+    onConfirm={async () => {
+      const { name, target_id, scopes, hide, block } = draft.current;
+      const operation = given.operation === 'rule' || given.operation === 'editBlock' ? (block ? 'block' : 'hide') : given.operation;
+      const command: Command = { operation, ids: given.selected.map(managedTagId),
+        ...(given.scope === 'online' ? { scope: given.scope } : {}),
+        ...(given.operation === 'merge' ? { target_id } : {}),
+        ...(given.operation === 'rename' || named ? { name: name.trim() } : {}),
+        ...(operation === 'block' ? { block_scopes: scopes, replace_block_scopes: given.operation === 'editBlock' } : {}),
+        ...(hide && block ? { tag_hidden: true } : {}) };
+      const plan = await previewTagOperation(command, controller.current.signal);
+      if (operation === 'hide' && plan.tags.every(tag => tag.hidden)) {
+        throw new Error(t('catalog:tagOperations.alreadyHidden'));
+      }
+      return { command, plan };
+    }}
+    onClose={result => {
+      const signal = controller.current.signal;
+      void (async () => {
+        if (signal.aborted) return;
+        if (result.confirmed && result.result) {
+          if (await confirmTagOperation(result.result.command, result.result.plan, signal)) given.done();
+        }
+        if (!signal.aborted) given.close();
+      })();
+    }}>
+    <TagFields operation={given.operation} selected={given.selected} onBlocked={setBlocked}
+      initialDraft={draft.current} update={value => { draft.current = value }} />
+  </FormModal>;
 }
 
-function TagFields({ operation, selected, dialog, initialDraft, update }: {
-  operation: EditorOperation; selected: ManagedTag[]; dialog: FormDialog; initialDraft: TagDraft;
+function TagFields({ operation, selected, onBlocked, initialDraft, update }: {
+  operation: EditorOperation; selected: ManagedTag[]; onBlocked(blocked: boolean): void; initialDraft: TagDraft;
   update(value: TagDraft): void;
 }) {
   const [name, setName] = useState(initialDraft.name);
@@ -240,9 +234,9 @@ function TagFields({ operation, selected, dialog, initialDraft, update }: {
   const named = operation === 'rule' && !selected.length;
   useEffect(() => {
     update({ name, target_id: target, scopes, hide, block });
-    dialog.confirmButton.disabled = rules ? (!hide && !block) || (block && !scopes.length) || (named && !name.trim())
-      : operation === 'rename' && (!name.trim() || name.trim() === selected[0]?.k);
-  }, [name, target, scopes, hide, block, rules, named, dialog, operation, selected, update]);
+    onBlocked(rules ? (!hide && !block) || (block && !scopes.length) || (named && !name.trim())
+      : operation === 'rename' && (!name.trim() || name.trim() === selected[0]?.k));
+  }, [name, target, scopes, hide, block, rules, named, onBlocked, operation, selected, update]);
   return rules ? <div className="flex flex-col gap-4">
     {named ? <TagNameInput value={name} onChange={setName} /> : <p className="text-body-2-regular text-text-secondary">
       {joinList(selected.map(tag => quoted(tag.k)))}</p>}

@@ -1,7 +1,7 @@
 /* 搜索只选择候选；真正提交由云下载表单确认。 */
+import { ActionSpinner } from '../components/action-spinner';
 import { useEffect, useRef, useState } from 'react';
 import { RiSearchLine } from '@remixicon/react';
-import { spinnerHtml } from '@peach/legacy/ui';
 import { Button, ButtonLink } from '@/components/base/buttons/button';
 import { Input } from '@/components/base/input/input';
 import { Select, SelectItem } from '@/components/base/select/select';
@@ -58,10 +58,6 @@ function mergeSourceRetry(previous: Result, next: Result, source: string): Resul
     connection_checks: [...(previous.connection_checks ?? []).filter(key => key !== source), ...(next.connection_checks ?? [])],
     retry_sources: retrySources,
   };
-}
-
-function SearchSpinner({ className }: { className?: string }) {
-  return <span className={className} aria-hidden dangerouslySetInnerHTML={{ __html: spinnerHtml('') }} />;
 }
 
 function preferredGoal(reason: string | undefined): string {
@@ -139,7 +135,7 @@ export function ResourceSearch({ initialCode, reason, choose, onSearch, onWork }
       }}>
       {reason ? <Help>{t('manage:resourceSearch.goal', { reason })}</Help> : null}
       <Input label={t('manage:resourceSearch.byCode')} value={code} maxLength={80} placeholder={t('manage:resourceSearch.placeholder')} enterKeyHint="search"
-        leadingIcon={action.busy ? SearchSpinner : RiSearchLine} ref={suggestions.bind}
+        leadingIcon={action.busy ? ActionSpinner : RiSearchLine} ref={suggestions.bind}
         isReadOnly={Boolean(action.busy)} aria-busy={Boolean(action.busy)} onChange={setCode} />
       {suggestions.list}
       <div className="flex flex-col gap-1">

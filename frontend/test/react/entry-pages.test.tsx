@@ -1,3 +1,4 @@
+import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ErrorPage } from '../../src/react/pages/error/error-page';
@@ -65,10 +66,38 @@ describe('登录页', () => {
 describe('登录页的模式', () => {
   const label = (root: ParentNode) => root.querySelector('label[for="login-token"], label')?.textContent ?? '';
 
-  it('有访问策略时填访问密码，不提口令', async () => {
+  it('有访问策略时填访问密码，忘记密码的说明折叠在框下', async () => {
     const host = await mount(<LoginPage data={{ next: '/' }} />);
     expect(label(host)).toContain('访问密码');
-    expect(host.textContent).not.toContain('peach token');
+    expect(host.querySelector('details summary')?.textContent).toBe('忘记访问密码');
+    expect(host.querySelector('details')?.open).toBe(false);
+    expect(host.querySelector('[data-code-block] pre > code')?.textContent).toBe('peach token');
+  });
+
+  it('忘记密码时可选口令文件填进同一个框，Docker 给 docker compose 的查法', async () => {
+    const host = await mount(<LoginPage data={{ next: '/', docker: 'true' }} />);
+    expect(host.querySelector('[data-code-block] pre > code')?.textContent).toBe('docker compose exec peach peach token');
+    const picker = host.querySelector<HTMLInputElement>('input[type=file]')!;
+    Object.defineProperty(picker, 'files', { configurable: true, value: [new File(['sample-token\n'], 'auth-token')] });
+    await act(async () => { picker.dispatchEvent(new Event('change', { bubbles: true })); });
+    expect(entries(host)).toContainEqual(['token', 'sample-token']);
+  });
+
+  it('从本地口令文件填入访问口令后由用户提交', async () => {
+    const host = await mount(<LoginPage data={{ mode: 'legacy' }} />);
+    const submitted = vi.fn();
+    host.querySelector('form')?.addEventListener('submit', submitted);
+    const picker = host.querySelector<HTMLInputElement>('input[type=file]')!;
+    const choose = async (name: string) => {
+      Object.defineProperty(picker, 'files', { configurable: true, value: [new File(['sample-token\n'], name)] });
+      await act(async () => { picker.dispatchEvent(new Event('change', { bubbles: true })); });
+    };
+    await choose('other-file');
+    expect(tokenInput(host)?.value).toBe('');
+    await choose('auth-token');
+    expect(tokenInput(host)?.value).toBe('sample-token');
+    expect(submitted).not.toHaveBeenCalled();
+    expect(entries(host)).toContainEqual(['token', 'sample-token']);
   });
 
   it('非 Docker 还没有访问策略时填访问口令，说明用 peach token 查看', async () => {
@@ -76,7 +105,8 @@ describe('登录页的模式', () => {
     expect(label(host)).toContain('访问口令');
     expect(alerts(host).map((node) => node.textContent)).toEqual([WRONG_TOKEN]);
     await type(tokenInput(host), 'again');
-    expect(host.querySelector('code')?.textContent).toBe('peach token');
+    expect(host.querySelector('[data-code-block] pre > code')?.textContent).toBe('peach token');
+    expect(host.querySelector('[data-code-block] button')?.getAttribute('type')).toBe('button');
     expect(host.textContent).not.toContain('docker compose');
   });
 
@@ -143,7 +173,7 @@ describe('Docker 首次访问设置', () => {
 
 describe('错误页', () => {
   const cases = [
-    { status: '403', title: '这里不能打开', lede: '请在运行 Peach 的电脑上打开配置' },
+    { status: '403', title: '无权访问此页', lede: '请在运行 Peach 的电脑上打开配置' },
     { status: '404', title: '四〇四', lede: null },
     { status: '409', title: '现在不能这样做', lede: '请先完成首次设置' },
     { status: '500', title: '页面无法打开', lede: '服务出错' },

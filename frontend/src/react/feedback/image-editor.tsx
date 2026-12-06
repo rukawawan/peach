@@ -11,6 +11,7 @@ import type { CropBox } from '../../crop-geometry';
 import { CropFrame } from '../crop/crop-frame';
 import { encodeCanvas, type FeedbackImage } from './capture';
 import { editBounds, paintImage, type ImageMark, type MarkTool } from './image-edit';
+import { Note } from '../components/note';
 
 const tools = [
   ['crop', RiCropLine],
@@ -158,7 +159,7 @@ export function FeedbackImageEditor({ item, label, saving, onSavingChange, onCan
     <p className="text-caption-1-regular text-text-secondary">{copy(
       tool === 'crop' ? 'cropHelp' : tool === 'redact' ? 'redactHelp' : 'markHelp',
     )}</p>
-    {error && <p role="alert" className="text-caption-1-regular text-text-error-primary">{copy(error)}</p>}
+    {error && <Note tone="error">{copy(error)}</Note>}
     </div>
     <footer data-modal-footer="spread">
       <div className="flex flex-wrap items-center gap-1">

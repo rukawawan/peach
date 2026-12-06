@@ -1,9 +1,8 @@
 /* 用访问密码登录过的浏览器，逐台撤销。
  *
  * 列表单独取：服务端要拿这次请求的 cookie 认出哪一行是本机。撤销与改密码同一条边界，
- * 只在运行 Peach 的电脑上做，别处打开只能看。行照 BoardUI `SettingsRow` 的版式，多一个行首终端图标，
- * 标签里浏览器名前是浏览器标志（`BrowserIcon`），系统词前是品牌原色的平台标志（Remix Icon）；
- * `SettingsRow` 的标签只收文字、BoardUI 源码只加不改，所以这一行在这里自己画。本机标记是 `Chip`，
+ * 只在运行 Peach 的电脑上做，别处打开只能看。行是 Peach 的 `SettingsRow`（`../components/settings-row.tsx`），
+ * 多一个行首终端图标，标签里浏览器名前是浏览器标志（`BrowserIcon`），系统词前是品牌原色的平台标志（Remix Icon）。本机标记是 `Chip`，
  * 撤销键是 BoardUI `Button`，确认走 `confirmModal()`。 */
 import { useEffect, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -18,6 +17,7 @@ import { Button } from '@/components/base/buttons/button';
 import { apiGet, apiSend } from '../../api';
 import { BrowserIcon, browserIconId } from '../components/browser-icon';
 import { QueryErrorNote } from '../components/query-error-note';
+import { SettingsRow } from '../components/settings-row';
 import { devicesSkeleton, rememberShape } from '../../configuration-skeleton';
 import { Footer, Help, Rows, Section, SectionSkeleton, Stack } from './section';
 import { interfaceLanguage, t } from '../../i18n';
@@ -82,19 +82,12 @@ function TerminalIcon({ row }: { row: DeviceSession }) {
   return <Terminal aria-hidden className="size-5 shrink-0 text-foreground-icon-secondary" />;
 }
 
-/** 与 BoardUI `SettingsRow` 同一套行距、分隔线与字级，左侧多一个终端图标，标签可带标志。 */
+/** 左侧终端图标，标签里带浏览器与平台标志。 */
 function DeviceRow({ row, children }: { row: DeviceSession; children?: ReactNode }) {
   return (
-    <div className="flex min-h-13 w-full items-center justify-between gap-4 border-b border-separator-border py-2.5 pr-2.5 last:border-b-0">
-      <div className="flex min-w-0 items-center gap-3">
-        <TerminalIcon row={row} />
-        <div className="flex min-w-0 flex-col">
-          <p className="text-body-regular text-text-primary"><DeviceLabel row={row} /></p>
-          <p className="text-body-2-regular text-text-secondary">{describe(row)}</p>
-        </div>
-      </div>
+    <SettingsRow icon={<TerminalIcon row={row} />} label={<DeviceLabel row={row} />} description={describe(row)}>
       {children}
-    </div>
+    </SettingsRow>
   );
 }
 

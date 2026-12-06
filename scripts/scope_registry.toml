@@ -60,6 +60,7 @@ metadata = [
     "test_face_models.py", "test_performer*.py", "test_avatar_watermark.py", "test_avatar_picker.py",
     "test_portrait_gaps.py", "test_portrait_artwork.py", "test_r18_machine_translation_repair.py",
     "test_spine_label.py", "test_body_parts.py", "test_cover_repair.py",
+    "test_cover_review.py", "test_cover_source_sweep.py",
     "test_social_avatar_harvest.py", "test_series_localization.py", "test_duplicate_identity_merge.py",
     "test_entity_merge.py", "test_entity_redirect.py", "test_migrations.py", "test_entity_link_install.py",
     "test_studio_site_harvest.py", "test_studio_followup.py", "test_creator_identity_followup.py",
@@ -81,10 +82,10 @@ tooling = [
     "test_onboarding.py", "test_configuration_sources.py", "test_clouddrive_proxy.py",
     "test_folder_picker.py", "test_ledger_backups.py", "test_clear_camera_filename_codes.py",
     "test_check_public_text.py",
-    "test_issue_intake.py", "test_star_history.py", "test_test_history.py",
+    "test_issue_intake.py", "test_issue_lifecycle.py", "test_star_history.py", "test_test_history.py",
     "test_test_environment.py", "test_dependency_policy.py", "test_version_bump.py",
     "test_changelog.py", "test_release_candidate.py", "test_media_build_cache.py",
-    "test_runner_launcher.py", "test_restart_windows_tray.py", "test_deploy_windows_tray.py",
+    "test_restart_windows_tray.py", "test_deploy_windows_tray.py",
     "test_runtime_prepare.py", "test_buildinfo.py", "test_versioning.py", "test_macos_standalone.py",
     "test_windows_update.py", "test_release_updates.py", "test_release_signing.py",
     "test_automatic_updates.py", "test_standalone_update.py", "test_upgrade_repairs.py", "test_legacy_repairs.py", "test_certs.py",
@@ -167,7 +168,6 @@ follow = [
 "src/peach/attended_browser_login.py" = ["catalog", "follow", "metadata"]
 "src/peach/browser_transport.py" = ["catalog", "follow", "metadata"]
 "src/peach/source_browser_login.py" = ["follow", "metadata"]
-"scripts/run_gitlab_runner.py" = ["tooling"]
 "scripts/render_star_history.py" = ["tooling"]
 "frontend/e2e/jav-userscript-contract.ts" = ["catalog", "web"]
 "web/integrations/peach-jav.user.js" = ["catalog", "web"]
@@ -210,8 +210,8 @@ follow = [
 "scripts/build_windows_webview.ps1" = ["tooling", "packaging"]
 "scripts/windows_webview.cs" = ["tooling", "packaging"]
 "src/peach/menubar.py" = ["sync", "tooling"]
-"src/peach/macos_webview.py" = ["sync", "tooling", "packaging"]
 # Sparkle 更新器由菜单栏持有，打包与发布门槛的测试也直接导入它。
+"src/peach/sparkle_download.py" = ["sync", "tooling", "packaging"]
 "src/peach/sparkle_update.py" = ["sync", "tooling", "packaging"]
 # 托盘子服务与隧道的 cloudflared 共用这份 Job Object；两边的测试都要跑到。
 "src/peach/process_job.py" = ["tooling", "sync"]
@@ -335,9 +335,6 @@ follow = [
 # 一键更新的用例和镜像仓库核对一起放在 `test_release_updates.py`。
 "src/peach/docker_update.py" = ["tooling"]
 "scripts/smoke_docker.py" = ["packaging", "tooling"]
-# GitLab 流水线：构建、发布与 CI 验证的编排，本机测试不执行它；`test_version_bump.py`
-# 读它判补丁版本。主线 CI 改它时由 `ci_scope` 让三个平台跑全量。
-".gitlab-ci.yml" = ["packaging", "tooling"]
 # 源码分发包的文件清单，由打包测试与发布脚本使用。
 "MANIFEST.in" = ["packaging", "tooling"]
 # 浏览器文件的实测秒数：CI 浏览器矩阵（tooling）与本机浏览器冒烟的排队顺序（web）共用。
@@ -681,5 +678,6 @@ tooling_workflows = [
     ".github/workflows/dockerhub-readme.yml",
     ".github/workflows/star-history.yml",
     ".github/workflows/issue-intake.yml",
+    ".github/workflows/issue-lifecycle.yml",
     ".github/workflows/gitgud-mirror.yml",
 ]

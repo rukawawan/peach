@@ -137,8 +137,8 @@ describe('关注页岛', () => {
         });
         await page.waitForTimeout(100);
         const pairs = await page.evaluate(() => [
-          ['[data-view-glide=""]', '[data-follow-filter][aria-pressed="true"]'],
-          ['[data-view-glide="round"]', '[data-media-view][aria-pressed="true"]'],
+          ['[data-view-glide=""]', '[data-follow-filter][aria-checked="true"]'],
+          ['[data-view-glide="round"]', '[data-media-view][aria-checked="true"]'],
         ].map(([glass, key]) => {
           const host = document.querySelector('[data-follow-filter-glass]')!;
           const rect = (selector: string) => {
@@ -161,7 +161,7 @@ describe('关注页岛', () => {
         const animations = await page.locator('[data-follow-filter-glass]').evaluate(async (host) => {
           const glass = host.querySelector<HTMLElement>('[data-view-glide=""]')!;
           const keys = [...host.querySelectorAll<HTMLElement>('[data-follow-filter]')];
-          const at = keys.findIndex((key) => key.getAttribute('aria-pressed') === 'true');
+          const at = keys.findIndex((key) => key.getAttribute('aria-checked') === 'true');
           const neighbour = keys[at + 1] ?? keys[at - 1]!;
           neighbour.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }));
           const moving = glass.getAnimations().length;
@@ -293,8 +293,8 @@ describe('关注页岛', () => {
     const opened = await openFollowFeed(browser, '/follow', DESKTOP);
     try {
       const page = opened.page;
-      assert.equal(await page.locator('[data-follow-filter=""]').getAttribute('aria-pressed'), 'true');
-      assert.equal(await page.locator('[data-follow-filter="new"]').getAttribute('aria-pressed'), 'false');
+      assert.equal(await page.locator('[data-follow-filter=""]').getAttribute('aria-checked'), 'true');
+      assert.equal(await page.locator('[data-follow-filter="new"]').getAttribute('aria-checked'), 'false');
       const tops = await page.evaluate(() => ['[data-follow-head]', '[data-follow-authors]', '[data-follow-works]',
         '[data-follow-filter-glass]', '[data-follow-list]']
         .map((selector) => document.querySelector(selector)?.getBoundingClientRect().top ?? null));
@@ -341,7 +341,7 @@ describe('关注页岛', () => {
       assert.equal(first.length, 6);
       await page.locator('[data-follow-filter="new"]').click();
       await searchIs(page, '?status=new');
-      await page.locator('[data-follow-filter="new"][aria-pressed="true"]').waitFor();
+      await page.locator('[data-follow-filter="new"][aria-checked="true"]').waitFor();
       assert.deepEqual(await authorOrder(page), first, '换状态之后创作者那一排重新洗了');
       const shuffled = page.waitForResponse(response => {
         const url = new URL(response.url());
@@ -387,6 +387,45 @@ describe('关注页岛', () => {
       await page.locator('button[data-follow-author="name:mira"]').click();
       await searchIs(page, '?work=zelda');
       assert.deepEqual(opened.problems, []);
+    } finally {
+      await opened.close();
+    }
+  });
+
+  it('排序菜单在悬停其它方向时仍标出当前方向', { timeout: 60_000 }, async () => {
+    const opened = await openFollowFeed(browser, '/follow', DESKTOP);
+    try {
+      const { page } = opened;
+      await page.locator('[data-follow-sort="new"]').click();
+      const menu = page.locator('[data-sort-direction-menu]');
+      const asc = menu.locator('[data-filter-option="asc"]');
+      const desc = menu.locator('[data-filter-option="desc"]');
+      await asc.hover();
+      const [first, second] = await Promise.all([asc.boundingBox(), desc.boundingBox()]);
+      assert.ok(first && second && second.y > first.y + first.height);
+      assert.equal(await desc.getAttribute('aria-checked'), 'true');
+      assert.ok(await desc.locator('svg').isVisible());
+      assert.equal(await asc.locator('svg').count(), 0);
+    } finally {
+      await opened.close();
+    }
+  });
+
+  it('排序请求在途时列表显示骨架，完成后恢复卡片', { timeout: 60_000 }, async () => {
+    const opened = await openFollowFeed(browser, '/follow', DESKTOP);
+    try {
+      const { page, stub } = opened;
+      stub.hold = url => url.searchParams.get('sort') === 'hot';
+      const requested = page.waitForRequest(request => new URL(request.url()).searchParams.get('sort') === 'hot'
+        && new URL(request.url()).pathname === '/api/follow');
+      await page.locator('[data-follow-sort="hot"]').click();
+      await page.locator('[data-filter-option="desc"]').click();
+      await requested;
+      const list = page.locator('[data-follow-list-body] [data-content-current]');
+      assert.equal(await list.evaluate(node => (node as HTMLElement).inert), true);
+      assert.ok(await page.locator('[data-follow-list-body] [data-content-skeleton]').isVisible());
+      await stub.release();
+      await page.locator('[data-follow-list-body] [data-content-current]:not([inert]) [data-follow-item]').first().waitFor();
     } finally {
       await opened.close();
     }

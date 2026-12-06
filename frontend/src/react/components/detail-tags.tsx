@@ -3,7 +3,7 @@
 import { useCallback, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { MenuChevron } from './menu-chevron';
-import { spinnerHtml, wireAnchoredMenu } from '@peach/legacy/ui';
+import { wireAnchoredMenu } from '@peach/legacy/ui';
 import { Button } from '@/components/base/buttons/button';
 import { foldName, icon } from '@peach/legacy/core';
 import { apiGet } from '../../api';
@@ -14,6 +14,7 @@ import { Note } from './note';
 import { useOverlayScrollbar } from './overlay-scrollbar';
 import { busyProps } from '../settings/use-action';
 import { t } from '../../i18n';
+import { ActionSpinner } from './action-spinner';
 
 const Glyph = ({ name }: { name: string }) => <span className="contents" dangerouslySetInnerHTML={{ __html: icon(name) }} />;
 /* 标签多时先露前面一截：在线来源一帖常挂上百个标签，全摊开会把侧栏推成一整屏胶囊。来源分类排在
@@ -160,7 +161,7 @@ function TagPicker({ tags, candidates, label, onAdd, adding, scope, onOpen, load
         {...busyProps(!!adding)}><Glyph name="plus" /></button>
       <div ref={picker} id="tagPicker" data-tag-picker="" role="dialog" aria-label={t('shell:tagPicker.addTag')} hidden>
         <label data-tag-search="">
-          {loading ? <span className="contents" dangerouslySetInnerHTML={{ __html:spinnerHtml(t('shell:tagPicker.loading')) }} /> : <Glyph name="search" />}
+          {loading ? <ActionSpinner label={t('shell:tagPicker.loading')} /> : <Glyph name="search" />}
           <input ref={search} id="tagPickSearch" role="combobox" aria-label={t('shell:tagPicker.searchPlaceholder')}
             aria-expanded={open} aria-autocomplete="list" aria-controls={listId}
             aria-activedescendant={open && options[active] ? optionId(active) : undefined}

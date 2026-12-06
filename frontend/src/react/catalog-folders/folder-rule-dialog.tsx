@@ -5,7 +5,8 @@ import { Checkbox } from '@/components/base/checkbox/checkbox';
 import { Input } from '@/components/base/input/input';
 import { Label } from '@/components/base/input/label';
 import { Select, SelectItem } from '../components/select';
-import { confirmModal, spinnerHtml } from '@peach/legacy/ui';
+import { confirmModal } from '@peach/legacy/ui';
+import { ActionSpinner } from '../components/action-spinner';
 import { pageOpens, writeShell } from '@peach/shell';
 import { apiSend } from '../../api';
 import { ModalFrame, ModalHeader } from '../components/modal-frame';
@@ -65,8 +66,6 @@ export function FolderRuleDialog({ folder, rule, revision, close }: {
     if (result.confirmed) finished(t('catalog:folderRule.removed')); else setConfirming(false);
   };
   const busy = !!action.busy;
-  const waiting = (key: string, label: string) => action.busy === key
-    ? <><span dangerouslySetInnerHTML={{ __html: spinnerHtml(label) }} />{label}</> : null;
   if (confirming) return null;
   return <ModalFrame isOpen onOpenChange={open => { if (!open && !busy) close() }} width="form" label={t('catalog:catalogFolders.setPurpose')}>
     <div className="peach-react flex min-h-0 flex-col">
@@ -100,9 +99,10 @@ export function FolderRuleDialog({ folder, rule, revision, close }: {
       <footer data-modal-footer="actions">
         {rule ? <Button variant="ghost" className="mr-auto" onClick={() => { if (!busy) void remove() }} {...busyProps(action.busy === 'remove')}>{t('catalog:folderRule.remove')}</Button> : null}
         <Button variant="secondary" onClick={() => { if (!busy) close() }}>{t('catalog:shared.cancel')}</Button>
-        {preview ? <Button variant="primary" {...busyProps(action.busy === 'save')} onClick={save}>{waiting('save', t('catalog:folderRule.saving')) || t('catalog:folderRule.save')}</Button>
+        {preview ? <Button variant="primary" leadingIcon={action.busy === 'save' ? ActionSpinner : undefined} {...busyProps(action.busy === 'save')} onClick={save}>{action.busy === 'save' ? t('catalog:folderRule.saving') : t('catalog:folderRule.save')}</Button>
           : <Button variant="primary" disabled={purpose !== 'category' && !name.trim()} {...busyProps(action.busy === 'preview')}
-            onClick={() => { void showPreview() }}>{waiting('preview', t('catalog:folderRule.previewing')) || t('catalog:folderRule.preview')}</Button>}
+            leadingIcon={action.busy === 'preview' ? ActionSpinner : undefined}
+            onClick={() => { void showPreview() }}>{action.busy === 'preview' ? t('catalog:folderRule.previewing') : t('catalog:folderRule.preview')}</Button>}
       </footer>
     </div>
   </ModalFrame>;

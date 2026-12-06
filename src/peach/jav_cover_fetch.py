@@ -22,16 +22,17 @@ r"""按番号抓官方封套：把所有候选量一遍，留像素最多的那�
 - 有 Prestige 厂牌证据时，直连 Prestige API 与 MGS EnlargeImage；
 - 上轮成功日志里的原 URL，保住已经发现但当前无法重新检索的 DUGA 等官方图。
 
-批量流程不请求社区来源；采集任务在官方渠道落空时经 `peach.community_catalog` 去问
-AVBase、JavBus 与 JavDB，封面先求两个图源比对一致；JavDB 只作比对证据（ADR-0107）。DUGA 批量搜索 API
-需要代理店应用 ID，未配置前只复用成功日志中已经取得的精确图片 URL。
+批量与手动高清入口经 `cover_review.sweep` 查询适用来源。DUGA 通过公开目录检索，
+商品页的厂家番号吻合后才收原始封套。社区资料页提供的官方地址会进入比较；
+社区图片经 `community_catalog` 印证，JavDB 默认为比对证据（ADR-0107）。
 
 两条番号改写规则，都由实测得出：
 
 - cid 数字段必须补到 5 位。`waaa415` 404，`waaa00415` 命中 2184x1468。
 - 素人系要去掉三位厂牌前缀。`278GYAN-017` 查不到，`GYAN-017` 能查到。
 
-为省流量，先用 Range 只取前 64 KiB 量尺寸，只有胜出的那张才整张下载。
+`best_cover` 先用 Range 取前 64 KiB 量尺寸，再完整下载胜出的候选。
+后台比较会解码候选来辨认封套两侧，并记录查过的图址，供下一轮续查。
 
 存原图不裁：4:3 与 16:9 两种版式在界面上靠 `object-fit` / `object-position` 取景，
 切版式零成本也不重新下载。同目录的竖版图 `ps.jpg` 只在装封面时另取（`dmm_portrait`），用来判定
@@ -51,14 +52,14 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 import httpx
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageChops, ImageFilter, UnidentifiedImageError
 
 from peach.review_csv import ENCODING, read_rows, write_rows
 from peach.scripting import USER_AGENT, open_readonly
 from peach.config import COVER_DIR, DATABASE_PATH, GENERATED_DIR, SOURCES_DIR
 from peach.http import HttpRequest, HttpTransport, HttpxTransport
 from peach.scripting import HostLimiter
-from peach.scraping_access import SOURCES, SourceBudgetExhausted, SourcePaused, SourceTransport, source_for
+from peach.scraping_access import SOURCES, SourceBudgetExhausted, SourcePaused, source_for
 from peach import interface_text
 from peach.metadata import RelayableError, relay_args, relayed
 from peach.config import SECRETS_DIR
@@ -459,10 +460,7 @@ def official_image_candidates(url: str) -> list[Candidate]:
     return []
 
 
-#: DVD 封套的面积按这个倍数参与择优：统一用封套，只有封套面积不到配信图一半（边长不到约七成，
-#: 明显更糊）才用配信图。START-435 封套 2184×1466、配信图 2184×1542，用封套；STARS-776 的封套
-#: 只有 800×535，面积约 13%，照旧用配信图。
-PACKAGE_PREFERENCE = 2.0
+SOD_STREAMING_PREFIXES = frozenset(("start", "stars", "stzy"))
 
 _DMM_PORTRAIT = re.compile(r"pl\.jpg$", re.I)
 #: 竖版图只取这么大：高清那张 1536×2184 约 1 MB。
@@ -490,11 +488,16 @@ def dmm_portrait(transport: HttpTransport, url: str, *, deadline: float | None =
     return official_image(transport, portrait, deadline=deadline) if portrait else None
 
 
-def official_image(transport: HttpTransport, url: str, *, deadline: float | None = None) -> bytes | None:
+def official_image(transport: HttpTransport, url: str, *, deadline: float | None = None,
+                   retry_unanswered: bool = False) -> bytes | None:
     """取一张可有可无的官方图（竖版图、补换的封套）；来源说没有、预算用完或网络失败都是 None。"""
     try:
         return _fetch(transport, url, referer=_referer_for(url), limit=16 * 1024 * 1024, deadline=deadline)
+    except NotFound:
+        return None
     except (Unavailable, DeadlineExceeded, SourcePaused, SourceBudgetExhausted, httpx.TransportError):
+        if retry_unanswered:
+            raise
         return None
 
 
@@ -524,6 +527,22 @@ def is_package_image(url: str) -> bool:
     return "/mono/movie/" in urlparse(url or "").path.lower()
 
 
+def dvd_canvas(size: tuple[int, int]) -> bool:
+    """封套至少达到现有官方大图宽度，排除缩略图、竖图和狭长横幅。"""
+    width, height = size
+    return width >= MIN_WIDTH and width > height >= width / 2
+
+
+def legible_dvd(image: Image.Image) -> bool:
+    """在卡片尺寸检查边缘。仅当至少百分之一的像素有可辨的细节才优先采用封套。"""
+    if not dvd_canvas(image.size):
+        return False
+    gray = image.convert('L')
+    gray.thumbnail((400, 400), Image.Resampling.LANCZOS)
+    detail = ImageChops.difference(gray, gray.filter(ImageFilter.GaussianBlur(1)))
+    return sum(detail.histogram()[3:]) >= gray.width * gray.height * .01
+
+
 def is_streaming_image(url: str) -> bool:
     """DMM 的配信版横图（`digital/video`）：多数与封套同图，SOD 系是另画的宣传图。"""
     return "/digital/video/" in urlparse(url or "").path.lower()
@@ -533,7 +552,7 @@ def content_id_images(content_id: str) -> list[Candidate]:
     """内容编号推出的官方候选：配信版两条 CDN 路径，加 DVD 版封套。
 
     SOD 系（START、STARS 等）的配信版横图是另画的双栏宣传图，人物在左、剧照拼贴在右，
-    DVD 版才是标准封套；择优统一偏向封套，只有封套明显更糊才用配信图（`PACKAGE_PREFERENCE`）。
+    DVD 版才是标准封套；择优统一偏向封套，按封套本身的尺寸和细节判定是否可用。
     """
     candidates: list[Candidate] = []
     for cid in cid_variants(content_id):
@@ -647,6 +666,17 @@ def is_cross_product_cover(code: str, url: str) -> bool:
     """
     if _fc2_names_another_work(code, url):
         return True
+    parsed = urlparse(url or "")
+    if parsed.hostname == "image.mgstage.com":
+        # MGS 商品图文件名带原番号；目录也会把收录本作的合集作为另一件商品列出。
+        match = re.fullmatch(r"(?:pb_e_|pake-03_(?:sp-)?)([0-9]*[a-z]+-\d+)\.jpg",
+                             parsed.path.rsplit("/", 1)[-1], re.I)
+        wanted = _CODE_NUMBER.search(code)
+        if match and wanted:
+            actual = match[1]
+            stem = code_letter_stem(code)
+            return (stem != code_letter_stem(actual) or
+                    code_serial(stem, wanted[1]) != code_serial(stem, actual.split('-')[-1]))
     stem = code_letter_stem(code)
     match = _DMM_CID.search(urlparse(url or "").path)
     if not stem or match is None:
@@ -886,6 +916,7 @@ def _site_candidates(transport: HttpTransport, code: str, evidence: MetadataEvid
     elif amateur:
         candidates += _source_query(lambda: mgstage_images(transport, code, deadline=deadline),
                                      empty=list, record=record)
+    # 专属目录有候选就不再问综合目录：综合目录与这部无关，它的故障会耗掉整项的预算。
     if candidates or ((prestige or amateur) and evidence.candidates):
         return candidates
     if ('dmm' not in evidence.sources
@@ -1054,17 +1085,14 @@ def _download_best(transport: HttpTransport, measured, record, *, minimum_width:
     只读头部量尺寸时它和一张静态图没有区别，落进 `.jpg` 之后卡片就一直在动。候选全是
     动图时算没有，而不是没下载成——再问一遍还是这几张。
     """
-    animated = 0
-    packaged = any(is_package_image(item[1].url) for item in measured)
+    animated = unusable_dvd = 0
 
-    def preferred_pixels(item) -> float:
-        # 同一部有 DVD 封套时，DMM 配信图降权：它可能是另画的宣传图（SOD 双栏），封套才有标准正封。
-        # 只压配信图，不改封套与其他来源（DUGA、MGS）之间按面积的比较。
-        return item[0] / PACKAGE_PREFERENCE if packaged and is_streaming_image(item[1].url) else item[0]
+    def priority(item):
+        pixels, candidate, size = item
+        dvd = is_package_image(candidate.url) and dvd_canvas(size)
+        return candidate_quality(candidate) > 0, dvd, pixels, candidate_quality(candidate)
 
-    for _pixels, winner, size in sorted(
-            measured, key=lambda item: (candidate_quality(item[1]) > 0, preferred_pixels(item),
-                                        candidate_quality(item[1])), reverse=True):
+    for _pixels, winner, size in sorted(measured, key=priority, reverse=True):
         try:
             data = _fetch(transport, winner.url, referer=winner.referer,
                           limit=16 * 1024 * 1024, deadline=deadline)
@@ -1082,6 +1110,10 @@ def _download_best(transport: HttpTransport, measured, record, *, minimum_width:
                 moving = getattr(image, "is_animated", False)
                 image.load()
                 actual_size = image.size
+                if is_package_image(winner.url) and image.width > image.height and not legible_dvd(image):
+                    unusable_dvd += 1
+                    record("too_small" if not dvd_canvas(actual_size) else "indistinct_jacket")
+                    continue
         except (OSError, ValueError, Image.DecompressionBombError):
             record("invalid_image")
             continue
@@ -1099,6 +1131,8 @@ def _download_best(transport: HttpTransport, measured, record, *, minimum_width:
         return winner, actual_size, data
     if animated == len(measured):
         raise NotFound("errors.javCoverFetch.allAnimated")
+    if animated + unusable_dvd == len(measured):
+        raise NotFound(NO_USABLE_OFFICIAL_CODES[0])
     raise Unavailable("errors.javCoverFetch.downloadsFailed")
 
 
@@ -1416,25 +1450,27 @@ def run(args: argparse.Namespace, handle: TaskRunHandle | None = None) -> int:
         todo = [code for code in todo if code not in skipped]
     if args.limit:
         todo = todo[:args.limit]
-    selected = set(todo)
     if args.upgrade_existing:
         width_note = (f", current width at most {args.upgrade_max_width}"
                       if args.upgrade_max_width else "")
-        print(f"{len(todo)} existing covers to re-probe{width_note}; replaced only when the candidate has more pixels")
+        print(f"{len(todo)} existing covers to re-probe{width_note}; comparing jacket and front artwork")
     else:
         print(f"{len(todo)} codes to fetch (covers already on this device skipped, "
               f"{len(skipped)} confirmed misses skipped; --retry-misses retries them)")
 
-    transport = HostLimitedTransport(SourceTransport(SECRETS_DIR), args.delay)
-    # 日志是整份重写：这轮只跑 pikpak 或只跑 --limit 时，未选中的旧记录也必须保留；
-    # 只删除本轮会重新生成的番号。否则一次来源小批次就会抹掉其他来源的复核证据。
+    from peach.cover_source_sweep import background_provider, review_file
+    from peach.jav_cover_fetch import failure_log_row as source_failure_row
+    from peach.cover_review import review_result
+    from peach.library_processing import SourceBudget
+    from peach.cover_artwork import is_user_cover
+    from peach import jav_poster_crop
+    limiter = HostLimiter({}, default_interval=args.delay)
+    # 每部完成后才替换该行，批次提前停止时仍可复用尚未处理的成功记录。
     previous_rows = logged_rows(args.log)
     fc2_candidates = fc2_cover_candidates(args.fc2_metadata_log) if args.fc2_only else {}
     rows: list[dict] = [
         {field: row.get(field, "") for field in FIELDS}
         for row in previous_rows
-        if args.upgrade_existing
-        or str(row.get("code") or "").strip() not in selected
     ]
     stats = {"ok": 0, "miss": 0, "kept": 0}
     stopped: JobPolicyError | None = None
@@ -1449,27 +1485,21 @@ def run(args: argparse.Namespace, handle: TaskRunHandle | None = None) -> int:
                 break
             try:
                 target = args.out / f"{code}.jpg"
-                current_size = (0, 0)
-                if target.exists():
-                    try:
-                        with Image.open(target) as image:
-                            current_size = image.size
-                    except (UnidentifiedImageError, OSError):
-                        pass
+                if is_user_cover(target) or jav_poster_crop.is_manual(jav_poster_crop.read_sidecar(target)):
+                    stats["kept"] += 1
+                    continue
                 previous = logged_success_evidence(previous_rows, code)
-                last = previous[0] if previous is not None else None
-                baseline_quality = candidate_quality(last)
-                prior = tuple(candidate for candidate in (fc2_candidates.get(code), last)
-                              if candidate is not None)
-                known_sizes = ({previous[0].url: previous[1]}
-                               if previous is not None else {})
-                winner, (width, height), data = best_cover(
-                    transport, code, 0,
-                    metadata_root=args.metadata_root, prior_candidates=prior,
-                    known_sizes=known_sizes,
-                    minimum_pixels=current_size[0] * current_size[1],
-                    minimum_quality=baseline_quality,
-                )
+                provider = background_provider(SECRETS_DIR, public_cache=args.out.parent / "jav-public",
+                                               budget=SourceBudget(requests=80, bytes=32 * 1024 * 1024, seconds=180))
+                provider.transport = HostLimitedTransport(provider.transport, args.delay, limiter=limiter)
+                try:
+                    changed, receipt = review_file(
+                        provider, target, metadata_root=None if args.fc2_only else args.metadata_root,
+                        previous=previous, fc2=fc2_candidates.get(code), route=() if args.fc2_only else None,
+                        refresh=(args.retry_misses or args.upgrade_existing) and review_result(target) is True,
+                        deadline=time.monotonic() + 180)
+                finally:
+                    provider.close()
             # 网络异常必须按条吞掉。一次 SSL 抖动
             # （httpx.ConnectError: UNEXPECTED_EOF_WHILE_READING）此前直接打死了
             # 整个三小时的任务，而且死得很安静——日志停在半路，看起来像跑完了。
@@ -1477,47 +1507,36 @@ def run(args: argparse.Namespace, handle: TaskRunHandle | None = None) -> int:
             # `Exception` 已涵盖 Unavailable 与网络异常；Ctrl-C 是 BaseException
             # 的另一支，不会被这里吞掉，仍能正常中断。
             except Exception as exc:
-                transport = _renew_transport_after_error(transport, exc)
                 stats["miss"] += 1
                 if args.upgrade_existing:
                     print(f"[{index}/{len(todo)}] kept {code}: re-probe failed "
                           f"{type(exc).__name__} {exc}", flush=True)
                 else:
-                    rows.append(failure_log_row(code, exc))
+                    if not logged_success_evidence(previous_rows, code):
+                        _replace_log_row(rows, code, source_failure_row(code, exc))
                     print(f"[{index}/{len(todo)}] not found {code}: "
                           f"{type(exc).__name__} {exc}", flush=True)
             else:
-                if args.upgrade_existing and not candidate_improves(
-                        winner, width * height,
-                        baseline_quality, current_size[0] * current_size[1]):
+                if not changed:
                     stats["kept"] += 1
-                    print(f"[{index}/{len(todo)}] kept {code}  "
-                          f"{current_size[0]}x{current_size[1]} >= {width}x{height}",
-                          flush=True)
+                    print(f"[{index}/{len(todo)}] kept {code}", flush=True)
                 else:
-                    temporary = target.with_suffix(".tmp")
-                    temporary.write_bytes(data)
-                    try:
-                        temporary.replace(target)
-                    finally:
-                        temporary.unlink(missing_ok=True)
                     stats["ok"] += 1
-                    row = {"code": code, "result": FOUND, "source": winner.source,
-                           "width": width, "height": height, "kb": len(data) // 1024,
-                           "url": winner.url, "note": ""}
-                    if args.upgrade_existing:
-                        _replace_log_row(rows, code, row)
-                    else:
-                        rows.append(row)
-                    verb = "upgraded" if args.upgrade_existing else "fetched"
-                    print(f"[{index}/{len(todo)}] {verb} {code}  {width}x{height} "
-                          f"{len(data)//1024} KB  <- {winner.source}", flush=True)
+                    evidence = json.loads(target.with_suffix('.scraping.json').read_text(encoding='utf-8'))
+                    with Image.open(target) as image:
+                        width, height = image.size
+                    # 只换独立正封时，横图依然沿用成功日志中的原出处。
+                    origin = evidence.get("source_url") or (previous[0].url if previous else "")
+                    row = {"code": code, "result": FOUND, "source": evidence.get("source") or urlparse(origin).netloc,
+                           "width": width, "height": height, "kb": target.stat().st_size // 1024,
+                           "url": origin, "note": "" if receipt.get("complete") else "partial source review"}
+                    _replace_log_row(rows, code, row)
+                    print(f"[{index}/{len(todo)}] saved {code}  {width}x{height} <- {row['source']}", flush=True)
             # 落空的行也要落盘。这句只放在取得分支里的话，连续落空时 CSV 整段不动；
             # 被强杀时 finally 也来不及跑，那一串判定就白做了——而「查不到」恰恰
             # 是最贵的一类：每条都要把所有候选源挨个探完才能确定。
             _write_log(args.log, rows)
     finally:
-        transport.close()
         _write_log(args.log, rows)
 
     if args.upgrade_existing:

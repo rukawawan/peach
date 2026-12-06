@@ -120,6 +120,8 @@ export interface EntityHeroData {
 export interface EntityHeroActions {
   /** 站内跳转，走遗留路由的同一个入口。 */
   openEntity(kind: string, name: string): void;
+  /** 片商与事务所：把这一页切到名册视图（旗下 label、旗下艺人）。没有名册时不给。 */
+  openRoster?: () => void;
   /** 打开贡献中文名的表单。 */
   contributeName?: () => void;
   /** 打开「合并重复档案」弹层。 */

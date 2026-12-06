@@ -10,6 +10,7 @@ import type { DownloadsSnapshot } from '../bundle';
 import type { Discovery } from './jav';
 import { joinList, t } from '../../i18n';
 import { useEntityNames } from '../use-entity-names';
+import { cardClass } from '../components/card';
 
 export interface BatchResourceWork {
   id: number;
@@ -58,7 +59,7 @@ export function JavBatchResources({ items, close, readOnly, receipt }: {
     <div data-modal-body="" data-modal-content="" className="flex min-w-0 flex-col gap-4 overflow-y-auto">
       {downloads.error ? <QueryErrorNote titleKey="manage:cloudDownloadDialog.settingsLoadFailed" query={downloads} /> : null}
       {items?.map(item => <section key={item.id + ':' + item.code} aria-label={item.code}
-        className="flex min-w-0 shrink-0 flex-col gap-4 rounded-2xl bg-background-secondary-default p-3 sm:p-4">
+        className={cardClass({ radius: 'plain', padding: 'none', className: 'flex shrink-0 flex-col gap-4 p-3 sm:p-4' })}>
         <ResourceWorkIdentity item={item} />
         <WantMagnets want={{ id: item.id, code: item.code, title: item.title, release_date: item.release_date || null }}
           queryUrl={`/api/jav/resources?code=${encodeURIComponent(item.code)}`} eager compact

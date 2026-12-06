@@ -1,3 +1,4 @@
+import { cx } from '@/utils/cx';
 import { useState, type ReactNode } from 'react';
 import { Button } from '@/components/base/buttons/button';
 import { errorMessage } from '../../api';
@@ -28,7 +29,7 @@ export function ObjectOrderDialog({ title, items, save, close, dropOnRow, pendin
       <div data-modal-body="footer" data-modal-content="" className="overflow-y-auto" inert={saving}>
         {pending ? <div data-skeleton="object-order" role="status" aria-label={t('shell:spinner.loading')} className="flex flex-col gap-2">
           {['w-36', 'w-44', 'w-28', 'w-40'].map(width => <div key={width} className="flex h-10 items-center gap-3 px-3" aria-hidden="true">
-            <span className="skeleton-sheen size-4 rounded-sm" /><span className={`skeleton-sheen h-3.5 rounded-sm ${width}`} />
+            <span className="skeleton-sheen size-4 rounded-sm" /><span className={cx('skeleton-sheen h-3.5 rounded-sm', width)} />
           </div>)}
         </div> : loadFailure || <NavigationOrderRows reset={false} dropOnRow={dropOnRow} order={{ label: title, keys, defaults: [], commit: setKeys }}
           labels={Object.fromEntries(items.map(row => [row.id, row.name]))} />}

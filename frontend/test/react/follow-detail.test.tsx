@@ -195,7 +195,7 @@ describe('取数', () => {
       expect(gone.textContent).toContain('这条关注内容已不存在');
     });
     /* 不存在的条目重试也取不回来：只给一条回到关注的路。 */
-    const back = gone.querySelector('[data-follow-detail-gone] [data-note-action]');
+    const back = gone.querySelector('[data-follow-detail-gone] [data-note-action] button');
     expect(back?.textContent).toBe('回到关注');
     expect(gone.textContent).not.toContain('重试');
     await click(back);

@@ -848,6 +848,31 @@ def item_thumbs(contract, connection, item_ids) -> dict[int, str | None]:
     return found
 
 
+def attach_recent_follow_fields(contract, connection, rows: list[dict]) -> None:
+    """为最近观看的在线作品补关注列表同源的封面与作者身份。"""
+    ids = [row["id"] for row in rows]
+    records = connection.execute(
+        FollowStore._SELECT + f" WHERE i.id IN ({','.join('?' for _ in ids)})", ids)
+    items = {record["id"]: FollowStore._row(record) for record in records}
+    if not items:
+        return
+    source_ids = tuple({item.source_id for item in items.values()})
+    alias_map, _ = _store(contract, connection).author_aliases()
+    sources = [_source_payload(source, alias_map) for source in connection.execute(
+        "SELECT s.*, e.canonical_name AS entity_name FROM follow_source s LEFT JOIN entity e ON e.id=s.entity_id "
+        f"WHERE s.id IN ({','.join('?' for _ in source_ids)})", source_ids)]
+    _attach_source_portraits(contract, sources)
+    by_source = {source["id"]: source for source in sources}
+    for row in rows:
+        item = items.get(row["id"])
+        if item is not None:
+            source = by_source[item.source_id]
+            row.update(location="online", follow_item_id=item.id, follow_thumb_url=_thumb_url(item),
+                       source_id=item.source_id, author_key=source["author_key"], author_name=source["author_name"],
+                       creator_entity=source["author_entity"], author_avatar_url=source["cached_avatar_url"]
+                       or source["official_avatar_url"] or source["avatar_url"])
+
+
 def _thumb_url(item) -> str | None:
     thumb = _remote_thumb_url(item)
     return _cached_thumb_url(item, thumb)
@@ -2347,7 +2372,7 @@ def w_follow_check(contract, body) -> dict:
     「抓更早的一页」就是它。`backfill_all` 与 `rewind` 只跟着 `older` 生效，是存量行
     重抓的运维入口、不进界面：前者一页记完接着抓到尽头，后者把这一轮的起点拨回第
     1 页。连接器新学到一个字段（图片宽高、封面）之后，已经入库的旧行要靠这一组参数
-    重走一遍才补得上，做法见 `docs/REUSE.md`「关注检查」一条。
+    重走一遍才补得上，做法见 `docs/zh-CN/dev/FOLLOWS.md`「从哪些来源读更新」。
     """
     if "sources" in body and (not isinstance(body["sources"], list)
             or not body["sources"] or not all(type(value) is int for value in body["sources"])):

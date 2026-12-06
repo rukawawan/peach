@@ -44,9 +44,11 @@ describe('启动骨架', () => {
   it('管理导航、面包屑和页面标题按层级排列', () => {
     const node = document.createElement('div');
     node.innerHTML = manageHeaderSkeletonHtml(props('cleanup', '/review'));
-    expect([...node.children].map(child => child.tagName)).toEqual(['NAV', 'NAV', 'H2']);
+    expect([...node.children].map(child => child.tagName)).toEqual(['NAV', 'DIV', 'H2']);
     expect(node.firstElementChild?.hasAttribute('data-manage-bar')).toBe(true);
+    /* 面包屑外层是岛的挂载格，里面才是 Board Breadcrumb 的导航地标。 */
     expect(node.children[1]?.hasAttribute('data-manage-crumb')).toBe(true);
+    expect(node.children[1]?.firstElementChild?.tagName).toBe('NAV');
   });
   it('管理条标出当前项，回收站页头止于标题', () => {
     const node = document.createElement('div');

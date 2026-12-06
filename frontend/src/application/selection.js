@@ -14,7 +14,8 @@ import { configureHoverPreview, releaseHoverPreviews } from './../card-art/hover
 import { $, api } from '../core';
 import { loadingState } from './loading.js';
 import { applicationEffects } from './effects';
-import { confirmModal, formModal, setActionBusy } from '../ui-kit';
+import { confirmModal, setActionBusy } from '../ui-kit';
+import { openBatchRegionDialog } from '../react/batch-dock/batch-region-dialog';
 import { reloadAfterWrite } from './layout.js';
 import { receiptsState } from './receipts.js';
 import { photoSize } from './../appearance/layout';
@@ -119,27 +120,12 @@ export async function runCatalogBatchFor(operation,ids,button,action=batchAction
 export async function pickBatchRegion(){
   const ids=[...selected];if(!ids.length)return;
   const {body}=declaredConfirm(declaredAction('region'),ids.length);
-  const modal=formModal({
-    title:t('shell:batchRegion.title'),
-    description:body,
-    body:`<div class="chips" role="group" aria-label="${t('navigation:sidebarFilters.region')}">`+selectionState.REGION_CHOICES.map(([key,label])=>
-      `<button type="button" class="chip" aria-pressed="false" data-region-pick="${key}">
-        <span class="chip-label">${label}</span></button>`).join('')+`</div>`,
-    confirmLabel:t('shell:batchRegion.title'),
-    confirmDisabled:true,
-    onConfirm:async()=>{
-      const picked=modal.dialog.querySelector('[data-region-pick][aria-pressed="true"]');
-      if(!picked)throw new Error(t('shell:batchRegion.pickFirst'));
-      await api('/api/batch',{method:'POST',
-        body:JSON.stringify({ids,operation:'region',region:picked.dataset.regionPick})});
-      return {region:picked.dataset.regionPick,label:picked.textContent.trim()};
+  const {confirmed,result}=await openBatchRegionDialog({description:body,
+    choices:selectionState.REGION_CHOICES.map(([key,label])=>({key,label})),
+    apply:async({key,label})=>{
+      await api('/api/batch',{method:'POST',body:JSON.stringify({ids,operation:'region',region:key})});
+      return {region:key,label};
     }});
-  modal.dialog.querySelectorAll('[data-region-pick]').forEach(chip=>applicationEffects.handler(chip, 'onclick', ()=>{
-    modal.dialog.querySelectorAll('[data-region-pick]').forEach(other=>
-      other.setAttribute('aria-pressed',String(other===chip)));
-    modal.confirmButton.disabled=false;
-  }));
-  const {confirmed,result}=await modal.done;
   if(!confirmed)return;
   setSelectMode(false,true);await reloadAfterWrite();
   receiptsState.actionReceipt(result.region==='none'

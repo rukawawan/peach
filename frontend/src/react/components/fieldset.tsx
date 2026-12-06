@@ -12,6 +12,7 @@
  *
  * 它和 `../settings/section.tsx` 的 `Section` 不是同一张：那一张是设置弹层的分组，标题在卡外；
  * 这一张的标题是卡内的 Title 2。 */
+import { cx } from '../boardui/utils/cx';
 import type { ReactNode } from 'react';
 
 import { cardClass } from './card';
@@ -40,7 +41,7 @@ export function FieldsetTitle(
   { id, gap = 'none', children }: { id?: string; gap?: 'none' | 'small' | 'medium'; children: ReactNode },
 ) {
   const margin = gap === 'medium' ? 'mb-3' : gap === 'small' ? 'mb-2' : '';
-  return <h3 id={id} className={`text-title-2-medium text-text-primary ${margin}`}>{children}</h3>;
+  return <h3 id={id} className={cx('text-title-2-medium text-text-primary', margin)}>{children}</h3>;
 }
 
 export function Fieldset(

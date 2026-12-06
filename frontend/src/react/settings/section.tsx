@@ -1,8 +1,11 @@
+import { AccordionItem } from '@/components/base/accordion/accordion';
 /* 配置页各分区共用的组合件。
  *
  * 外框取 BoardUI 设置弹层的 `SettingsSectionLabel` + `SettingsCard`，开关行直接用 `SettingsRow`。
  * 注册表里没有折叠，它用 BoardUI token 组合，差异登记在 `boardui/ORIGIN.md`。
  * 提示与进度条另有页面共用的一份，在 `../components/`。 */
+import { CommandBlock } from '../components/code-block';
+import { Note } from '../components/note';
 import { Fragment, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ComponentType, FormEvent, MouseEvent, ReactNode } from 'react';
 import { RiArrowRightLine, RiArrowRightSLine, RiExternalLinkLine } from '@remixicon/react';
@@ -73,9 +76,9 @@ export function SectionSkeleton({ label, html }: { label: string; html: () => st
  *
  *  底色比卡面暗一点点，通到卡片左右两沿（旧 `.geist-fieldset-footer` 的 `--board-card-foot`）：
  *  卡片的左内边距在卡自己身上，所以这一条要把它抵掉再自己补回来。 */
-export function Footer({ status, children }: { status?: ReactNode; children?: ReactNode }) {
+export function Footer({ status, children, className }: { status?: ReactNode; children?: ReactNode; className?: string }) {
   return (
-    <div className="-ml-3 flex flex-wrap items-center justify-end gap-3 rounded-b-2xl border-t border-separator-border bg-card-footer px-3 py-3 empty:hidden">
+    <div className={cx('-ml-3 flex flex-wrap items-center justify-end gap-3 rounded-b-2xl border-t border-separator-border bg-card-footer px-3 py-3 empty:hidden', className)}>
       {status ? <div className="mr-auto min-w-0 text-body-2-regular text-text-secondary">{status}</div> : null}
       {children}
     </div>
@@ -93,8 +96,10 @@ export function Help({ role, children }: { role?: 'status'; children: ReactNode 
   return <p role={role} className="text-body-2-regular text-text-secondary">{children}</p>;
 }
 
-export function ErrorText({ children, id }: { children: ReactNode; id?: string }) {
-  return <p id={id} role="alert" className="text-body-2-regular text-text-error-primary">{children}</p>;
+/** 分区里的失败回执：错误语气的 `Note`，自带 `role="alert"`。字段自己的校验错误不用它，
+ *  交给字段的 `isInvalid` 与 `errorMessage`（或 invalid 档的 `hint`）。 */
+export function ErrorText({ children, id, className }: { children: ReactNode; id?: string; className?: string }) {
+  return <Note tone="error" id={id} className={className}>{children}</Note>;
 }
 
 /** 设置页做不了、要在宿主机上照抄执行的几步：每步一句说明加一条命令（容器的迁移与更新）。 */
@@ -104,9 +109,7 @@ export function CommandSteps({ label, steps }: { label: string; steps: { text: s
       {steps.map((step) => (
         <li key={step.command}>
           {step.text}
-          <code className="mt-1 block rounded-md bg-background-tertiary-default px-2 py-1 text-caption-1-regular break-all text-text-primary">
-            {step.command}
-          </code>
+          <div className="mt-1"><CommandBlock command={step.command} /></div>
         </li>
       ))}
     </ol>
@@ -157,12 +160,22 @@ export function Fact({ term, children }: { term: ReactNode; children: ReactNode 
   );
 }
 
-/** 展开正文。原生 `details` 给键盘与无障碍语义；开合交给共用 Collapse 的 `setCollapseOpen`，
- *  它给正文外层挂上 `ui-kit/collapse.css` 的 `.ui-fcollapse` 让高度过渡。内边距放在里层，高度才能收到 0。 */
-export function Disclosure(
-  { summary, defaultOpen = false, isOpen, children, trailing = false, row = false, onOpenChange, contentClassName, findable = false }:
-  { summary: ReactNode; defaultOpen?: boolean; isOpen?: boolean; children: ReactNode; trailing?: boolean; row?: boolean; onOpenChange?(open: boolean): void; contentClassName?: string; findable?: boolean },
-) {
+interface DisclosureProps {
+  summary: ReactNode; defaultOpen?: boolean; isOpen?: boolean; children: ReactNode; trailing?: boolean;
+  row?: boolean; onOpenChange?(open: boolean): void; contentClassName?: string; findable?: boolean;
+}
+
+export function Disclosure(props: DisclosureProps) {
+  if (props.findable || props.row || props.trailing) return <NativeDisclosure {...props} />;
+  return <AccordionItem title={props.summary} defaultExpanded={props.defaultOpen} isExpanded={props.isOpen}
+    onExpandedChange={props.onOpenChange}>
+    <div className={cx('flex flex-col gap-2', props.contentClassName)}>{props.children}</div>
+  </AccordionItem>;
+}
+
+/** 可定位的设置项沿用原生 details，以便搜索结果展开并滚动到对应控件。 */
+function NativeDisclosure({ summary, defaultOpen = false, isOpen, children, trailing = false, row = false,
+  onOpenChange, contentClassName, findable = false }: DisclosureProps) {
   const id = useId();
   const details = useRef<HTMLDetailsElement>(null);
   const body = useRef<HTMLDivElement>(null);

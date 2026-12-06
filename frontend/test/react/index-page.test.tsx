@@ -180,7 +180,7 @@ describe('名册', () => {
     await click(buttonNamed('素人', host));
     await settle();
     expect(row()).toBe('全部女优素人西方');
-    expect(buttonNamed('素人', host)?.getAttribute('aria-pressed')).toBe('true');
+    expect(buttonNamed('素人', host)?.getAttribute('aria-checked')).toBe('true');
     await answer.release({ items: [person('素人')], categories: { japanese_av:1, amateur:2 }, has_more: false });
     await settle();
     expect(row()).toBe('全部女优素人');
@@ -379,6 +379,7 @@ describe('过滤框', () => {
     const given = props();
     const host = await open(given);
     const input = search(host);
+    await type(input, 'z');
     await act(async () => { input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true })) });
     await type(input, 'zhon');
     await act(async () => {

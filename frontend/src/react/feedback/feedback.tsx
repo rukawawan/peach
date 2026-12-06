@@ -1,8 +1,13 @@
-import { RiChat3Line, RiCloseLine, RiImageAddLine, RiPencilLine, RiScreenshot2Line } from '@remixicon/react';
+import { cx } from '@/utils/cx';
+import { DROP_FRAME } from '../components/file-drop-field';
+import type { UploadReading } from '../../api';
+import { UploadProgress } from '../components/upload-progress';
+import { AttachmentThumb } from '../components/attachment-thumb';
+import { RiChat3Line, RiImageAddLine, RiPencilLine, RiScreenshot2Line } from '@remixicon/react';
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type Ref } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import { DropZone } from 'react-aria-components';
+import { Button as AriaButton, DropZone } from 'react-aria-components';
 import { Button, ButtonLink } from '@/components/base/buttons/button';
 import { Checkbox } from '@/components/base/checkbox/checkbox';
 import { Input } from '@/components/base/input/input';
@@ -28,6 +33,7 @@ import {
   type FeedbackImage,
 } from './capture';
 import { FeedbackImageEditor } from './image-editor';
+import { closePopover, openPopover } from '../../ui-kit/popover';
 import './feedback.css';
 
 type Session = {
@@ -107,16 +113,13 @@ function AttachmentTile({ item, label, disabled, publishGithub, show, remove, se
 }) {
   const url = useImageUrl(item.blob);
   return <li className="flex w-28 min-w-0 shrink-0 flex-col gap-1" data-feedback-attachment="" data-feedback-screenshot={item.screenshot}>
-    <div className="relative h-14 overflow-hidden rounded-xl">
-      <Button type="button" variant="secondary" data-feedback-action="" className="absolute inset-0 h-full w-full"
-        aria-label={t('shell:feedback.viewImage', { label })} title={label} onClick={event => show(event.currentTarget)}>
-        {url && <img src={url} alt="" className="absolute inset-0 h-full w-full object-contain" />}
-      </Button>
-      <div className="absolute end-0.5 top-0.5 size-6 overflow-hidden rounded-full">
-        <Button type="button" variant="secondary" size="xs" iconOnly leadingIcon={RiCloseLine} data-feedback-action=""
-          disabled={disabled} onClick={remove} aria-label={t('shell:feedback.removeImage', { label })} />
-      </div>
-    </div>
+    <AttachmentThumb shape="wide" removeLabel={t('shell:feedback.removeImage', { label })} onRemove={remove} removeDisabled={disabled}>
+      {/* 整块是查看键，透明底：框的底色与描边由 AttachmentThumb 画，悬停与焦点见 feedback.css。 */}
+      <AriaButton data-feedback-action="" className="absolute inset-0 size-full cursor-pointer"
+        aria-label={t('shell:feedback.viewImage', { label })} onPress={event => show(event.target as HTMLButtonElement)}>
+        {url && <img src={url} alt="" title={label} className="absolute inset-0 size-full object-contain" />}
+      </AriaButton>
+    </AttachmentThumb>
     <span title={label} className="truncate text-center text-caption-2-regular text-text-primary">{label}</span>
     <div className="text-center">
       <ImageSize image={item} />
@@ -166,6 +169,7 @@ function FeedbackDialog({ session, open, close, exited, startTab }: {
   const [adding, setAdding] = useState(false);
   const [capturingTab, setCapturingTab] = useState<'permission' | 'frame'>();
   const [readingTabFrame, setReadingTabFrame] = useState(false);
+  const [transfer, setTransfer] = useState<UploadReading | null>(null);
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
   const [imageError, setImageError] = useState('');
@@ -387,7 +391,8 @@ function FeedbackDialog({ session, open, close, exited, startTab }: {
       const payload = { title: issueTitle, fields: { ...issueFields, ...(privateDiagnostics ? undefined : diagnosticFields) },
         category, publishGithub, githubImages, privateDiagnostics,
         images: await Promise.all(images.map(item => encodeFile(item.blob))) };
-      const receipt = await apiSend<{ id?: string; github?: Publication }>('/api/app-feedback', payload);
+      if (images.length) setTransfer({ loaded: 0, sent: false });
+      const receipt = await apiSend<{ id?: string; github?: Publication }>('/api/app-feedback', payload, 'POST', undefined, images.length ? setTransfer : undefined);
       if (!receipt?.id) throw new Error();
       if (publishGithub) {
         const issue = receipt.github ?? { status: 'unconfirmed' };
@@ -404,6 +409,7 @@ function FeedbackDialog({ session, open, close, exited, startTab }: {
         ? error.status === 401 ? message('signIn') : error.message
         : message('sendFailed'));
     } finally {
+      setTransfer(null);
       setSending(false);
     }
   }
@@ -532,7 +538,7 @@ function FeedbackDialog({ session, open, close, exited, startTab }: {
                 remove={() => setImages(current => current.filter(candidate => candidate !== item))} />)}
             </ul>}
             {(remaining > 0 || adding) && <DropZone aria-label={message('pasteImages')} isDisabled={sending}
-              className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-dashed border-border-button-default px-3 py-2 data-[drop-target]:border-border-focus-ring data-[focus-visible]:border-border-focus-ring"
+              data-file-drop="" className={cx(DROP_FRAME, 'flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 data-[focus-visible]:border-border-focus-ring')}
               getDropOperation={(types, allowed) => !processingImages.current && IMAGE_TYPES.some(type => types.has(type))
                 && allowed.includes('copy') ? 'copy' : 'cancel'}
               onDrop={event => {
@@ -571,6 +577,7 @@ function FeedbackDialog({ session, open, close, exited, startTab }: {
               </CollapseRegion>
             </div>}
           </div>
+          {transfer && <UploadProgress reading={transfer} />}
           {submitError && !accessBlocked ? <Note tone="error">{submitError}</Note> : null}
         </>}
       </div>
@@ -641,8 +648,8 @@ function Feedback() {
     const layer = launcherLayer.current;
     if (!layer || session || !layer.isConnected) return;
     // The launcher stays in the active dialog's focus scope and escapes its clipped scroll surface.
-    layer.showPopover?.();
-    return () => { if (layer.matches(':popover-open')) layer.hidePopover(); };
+    openPopover(layer);
+    return () => closePopover(layer);
   }, [enabled, session, target]);
   useEffect(() => {
     let frame = 0;

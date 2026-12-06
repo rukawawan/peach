@@ -29,7 +29,6 @@ export function useWallAtmosphere(
     const desktop = matchMedia('(hover: hover) and (pointer: fine)');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     let pointer: (Point & { pressed: boolean }) | null = null;
-    let cursorPosition: Point | null = null;
     let spotlight: Point | null = null;
     let raisedTile: HTMLElement | null = null;
     let sleeve: HTMLElement | null = null;
@@ -59,7 +58,7 @@ export function useWallAtmosphere(
     const stop = () => {
       cancelAnimationFrame(frame);
       frame = previous = 0;
-      pointer = cursorPosition = spotlight = null;
+      pointer = spotlight = null;
       delete node.dataset.wallCursorMode;
       lift(null);
       positionCaption(null);
@@ -76,9 +75,6 @@ export function useWallAtmosphere(
       const box = mode === 'open' ? tile?.querySelector('[data-wall-hit]')?.getBoundingClientRect() : undefined;
       const step = 1 - Math.exp(-Math.min(50, previous ? now - previous : 16) / 28);
       previous = now;
-      const direct = !cursorPosition || reduced.matches || mode === 'drag';
-      cursorPosition = direct || !cursorPosition || distance(cursorPosition, pointer) < .4
-        ? pointer : ease(cursorPosition, pointer, step);
       let lighting = false;
       if (!expanded && !reduced.matches && mode !== 'drag') {
         spotlight = !spotlight || distance(spotlight, pointer) < .5 ? pointer : ease(spotlight, pointer, step * .6);
@@ -98,15 +94,15 @@ export function useWallAtmosphere(
           art.style.transform = `perspective(860px) translate3d(0, -6px, 0) rotateX(${(-y * 10).toFixed(2)}deg) rotateY(${(x * 12).toFixed(2)}deg) scale(1.045)`;
         }
       }
-      move(cursor, cursorPosition.x, cursorPosition.y, true);
       node.dataset.wallCursorMode = mode;
-      positionCaption(mode === 'open' ? cursorPosition : null, width, height);
-      if (lighting || distance(cursorPosition, pointer) > .4) frame = requestAnimationFrame(tick);
+      positionCaption(mode === 'open' ? pointer : null, width, height);
+      if (lighting) frame = requestAnimationFrame(tick);
       else frame = previous = 0;
     };
     const update = (event: PointerEvent) => {
       if (!desktop.matches || event.pointerType !== 'mouse') return;
       pointer = { x: event.clientX, y: event.clientY, pressed: !!(event.buttons & 1) };
+      move(cursor, pointer.x, pointer.y, true);
       if (!frame) frame = requestAnimationFrame(tick);
     };
     const keyboard = (event: FocusEvent) => {

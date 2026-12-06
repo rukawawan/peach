@@ -1,10 +1,12 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/base/buttons/button';
 import { Input } from '@/components/base/input/input';
 import { RangeSlider } from '@/components/base/slider/slider';
+import { SegmentedControl, SegmentedControlItem } from '@/components/base/segmented-control/segmented-control';
 import { type ColumnRange, type RangeBounds, type RangeKind, type RangeScalar, validRange } from '../../column-filters';
 import { t } from '../../i18n';
+import { FieldErrorText } from './configuration-fields';
 import { MenuDialog } from './menu-dialog';
 import { ColumnFilterPopover } from './table-column-filter';
 import { TableDateBound } from './table-date-bound';
@@ -139,6 +141,8 @@ export function TableRangeFields({ label, kind, value, rangeValues, rangeQuery, 
   const [max, setMax] = useState(() => inputText(kind, value?.range.max, true, unit));
   const range = { min: asBound(kind, min, false, unit), max: asBound(kind, max, true, unit) };
   const valid = validRange(kind, range);
+  const invalid = Boolean((min || max) && !valid);
+  const errorId = useId();
   const { data, isPending } = useQuery({
     queryKey: rangeQuery?.key ?? ['table-column-range-values'], enabled: !!rangeQuery,
     queryFn: ({ signal }) => rangeQuery!.load(signal), staleTime: 30_000,
@@ -208,11 +212,10 @@ export function TableRangeFields({ label, kind, value, rangeValues, rangeQuery, 
             aria-pressed={active} onClick={() => onChange({ range: preset.range })}>{preset.label}</Button>;
         })}
       </div> : null}
-      {kind === 'size' ? <div className="flex gap-1.5" role="group" aria-label={t('catalog:rangeFilter.sizeUnit')}>
-        {(['MiB', 'GiB'] as const).map(choice => <Button key={choice} type="button" size="small"
-          variant={choice === unit ? 'primary' : 'secondary'} aria-pressed={choice === unit}
-          onClick={() => chooseUnit(choice)}>{choice}</Button>)}
-      </div> : null}
+      {kind === 'size' ? <SegmentedControl aria-label={t('catalog:rangeFilter.sizeUnit')} className="self-start"
+        selectedKeys={[unit]} onSelectionChange={keys => { const next = [...keys][0]; if (next === 'MiB' || next === 'GiB') chooseUnit(next) }}>
+        {(['MiB', 'GiB'] as const).map(choice => <SegmentedControlItem key={choice} id={choice}>{choice}</SegmentedControlItem>)}
+      </SegmentedControl> : null}
       {slider ? <div ref={sliderRef} className="px-2.5">
         <RangeSlider aria-label={label} thumbLabels={[
           t('catalog:rangeFilter.min'), t('catalog:rangeFilter.max'),
@@ -235,15 +238,17 @@ export function TableRangeFields({ label, kind, value, rangeValues, rangeQuery, 
         </> : <>
         <Input size="small" className="min-w-0" inputClassName="min-w-0"
           inputMode={kind === 'count' ? 'numeric' : 'decimal'}
-          label={minLabel} placeholder={slider ? noLimit : undefined}
+          label={minLabel} placeholder={slider ? noLimit : undefined} isInvalid={invalid}
+          aria-describedby={invalid ? errorId : undefined}
           value={min} onChange={text => changeBound(text, false)} />
         <Input size="small" className="min-w-0" inputClassName="min-w-0"
           inputMode={kind === 'count' ? 'numeric' : 'decimal'}
-          label={maxLabel} placeholder={slider ? noLimit : undefined}
+          label={maxLabel} placeholder={slider ? noLimit : undefined} isInvalid={invalid}
+          aria-describedby={invalid ? errorId : undefined}
           value={max} onChange={text => changeBound(text, true)} />
         </>}
       </div>
-      {(min || max) && !valid ? <span role="status" className="text-caption-1-regular text-text-error-primary">{t('catalog:rangeFilter.invalid')}</span> : null}
+      {invalid ? <FieldErrorText id={errorId} role="status">{t('catalog:rangeFilter.invalid')}</FieldErrorText> : null}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" size="small" disabled={!value} onClick={() => onChange(undefined)}>{t('catalog:rangeFilter.clear')}</Button>
         <Button type="submit" variant="primary" size="small" disabled={!valid}>{t('catalog:rangeFilter.apply')}</Button>

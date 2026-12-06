@@ -29,6 +29,7 @@ import { NameLink } from '../components/name-link';
 import { Note } from '../components/note';
 import { QueryErrorNote } from '../components/query-error-note';
 import { Page } from '../components/page';
+import { StatusCount } from '../components/status-count';
 import { TaskProgress, TaskStage } from '../components/task-progress';
 import { AnimatedNumber } from '../components/animated-number';
 import { activityKind } from '../../activity-kinds';
@@ -131,15 +132,22 @@ function FollowupList({ rows, visible }: { rows: TaskRunPayload[]; visible: bool
   </>);
 }
 
+/** 卡内任务明细的锚点，摘要里的失败数点进来时滚到这里。 */
+const followupDetailId = (run: TaskRunPayload) => `run-${run.id}-followups`;
+
 /** 一轮任务一张卡。失败时整张卡的框线换成 danger 色，不给结束原因那行字上色——
  *  一屏十几行里逐行读红字，比看一眼哪张卡的框是红的慢得多。 */
 function RunCard(
-  { run, meta, progress, children, error, issues, followups, followupTotal = 0, badge, resourceActive, controlled }:
+  { run, meta, progress, children, error, issues, followups, followupTotal = 0, badge, resourceActive, controlled,
+    detailOpen: openProp, onDetailOpenChange }:
   { run: TaskRunPayload; meta: string; progress?: ReactNode; children?: ReactNode; error?: string; issues?: ReactNode;
     followups?: TaskRunPayload[]; followupTotal?: number; badge?: ReactNode; resourceActive?: boolean;
-    controlled?: TaskRunPayload[] },
+    controlled?: TaskRunPayload[]; detailOpen?: boolean; onDetailOpenChange?(open: boolean): void },
 ) {
-  const [detailOpen, setDetailOpen] = useState(Boolean(followups?.some(isActive)));
+  // 任务明细的开合：卡里有读数要点开它时由外面接管（`SettledRun`），否则卡自己记。
+  const [ownOpen, setOwnOpen] = useState(Boolean(followups?.some(isActive)));
+  const detailOpen = openProp ?? ownOpen;
+  const setDetailOpen = onDetailOpenChange ?? setOwnOpen;
   const parentIds = (controlled || [run]).map((parent) => parent.id);
   const needsDetails = followupTotal > (followups?.length || 0);
   const detail = useQuery({
@@ -201,11 +209,14 @@ function RunCard(
         <Disclosure row summary={t('manage:taskCenter.taskDetailsCount', { count: total })}
           contentClassName="pb-5"
           isOpen={detailOpen} onOpenChange={setDetailOpen}>
-          {detail.error ? <QueryErrorNote titleKey="manage:taskCenter.detailLoadFailed" query={detail} /> : null}
-          {shown < total
-            ? <p className="text-caption-1-regular text-text-secondary">{t('manage:taskCenter.showingCount', { count: shown })}</p>
-            : null}
-          <FollowupList rows={listed} visible={detailOpen} />
+          {/* 摘要里的「其中 M 项失败」点进来时焦点落在这里：失败的几条排在明细最前面。 */}
+          <div id={followupDetailId(run)} tabIndex={-1} className="flex flex-col gap-2 scroll-mt-20 outline-none">
+            {detail.error ? <QueryErrorNote titleKey="manage:taskCenter.detailLoadFailed" query={detail} /> : null}
+            {shown < total
+              ? <p className="text-caption-1-regular text-text-secondary">{t('manage:taskCenter.showingCount', { count: shown })}</p>
+              : null}
+            <FollowupList rows={listed} visible={detailOpen} />
+          </div>
         </Disclosure>
       </div> : null}
       {/* 摘要里只有开跑时写下的作品时，它已经链接在卡片上，不再单列一块技术详情。 */}
@@ -253,11 +264,27 @@ function SettledRun(
   { run: TaskRunPayload; followups?: TaskRunPayload[]; runs?: TaskRunPayload[]; latest: boolean;
     followupTotal?: number; followupFailed?: number; followupCancelled?: number },
 ) {
+  const [detailOpen, setDetailOpen] = useState(Boolean(followups?.some(isActive)));
+  /* 点失败数：展开任务明细，等它画出来再滚过去，焦点跟着进去。 */
+  const openFailures = () => {
+    setDetailOpen(true);
+    requestAnimationFrame(() => {
+      const target = document.getElementById(followupDetailId(run));
+      if (!target) return;
+      const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      target.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
+      target.focus({ preventScroll: true });
+    });
+  };
   /* 几批派发并成一张时，最新那一批的「已安排 64 项」说不清整件事：改说一共处理了几项、失败几项，
-     有失败时徽章写发现问题，失败的那几条在任务明细里排在前面。 */
+     有失败时徽章写发现问题，失败的那几条在任务明细里排在前面，失败数点了就展开明细。 */
   const batches = Boolean(runs && runs.length > 1 && followupTotal);
-  const summary = batches
-    ? [t('manage:taskCenter.processedTotal', { count: followupTotal! }), followupFailed ? t('manage:taskCenter.failedCount', { count: followupFailed }) : '']
+  const summary: ReactNode[] = batches
+    ? [t('manage:taskCenter.processedTotal', { count: followupTotal! }), followupFailed
+        ? <StatusCount onPress={openFailures} label={t('manage:taskCenter.showFailedDetails', { count: followupFailed })}>
+            {t('manage:taskCenter.failedCount', { count: followupFailed })}
+          </StatusCount>
+        : '']
         .filter(Boolean)
     // 作品链接已写出文件名，摘要不再列「名称」。
     : summaryItems(taskSubject(run) ? { ...run.result_summary, name: '' } : run.result_summary)
@@ -274,6 +301,7 @@ function SettledRun(
        elapsed && t('manage:taskCenter.took', { elapsed })]).filter(Boolean).join(' · ');
   return (
     <RunCard run={run} meta={meta} error={runError(run)} followups={followups} followupTotal={followupTotal} controlled={runs}
+      detailOpen={detailOpen} onDetailOpenChange={setDetailOpen}
       issues={issues.length ? <Disclosure row findable summary={t('manage:taskCenter.issueDetailsCount', { count: issues.length })} contentClassName="pb-5">
         <ErrorDetails label={t('manage:taskCenter.issueDetails')}>
         {/* 与数据管理的问题清单同一种分层：名字一层，来源与问题类别跟在名字后面用次级色，原因再低一档。 */}

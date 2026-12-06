@@ -98,17 +98,17 @@ export function ProcessingNoticePanel({ state, problem = '', measure = false, on
   const title = partial ? t('manage:taskOutcome.partial') : failed ? t('manage:processingNotice.interrupted') : state?.status === 'paused' ? t('manage:processingNotice.paused') : t('manage:scanFetch.title');
   return <aside ref={panel} data-processing-dock="" data-processing-tone={failed ? 'error' : warning ? 'warning' : 'neutral'}
     aria-label={t('manage:processingNotice.panelLabel')} role={failed ? 'alert' : 'status'}
-    className={cx('flex min-w-0 flex-col border bg-background-primary-default p-4',
-      failed ? 'border-current/35 text-text-error-primary'
-        : warning ? 'border-current/35 text-status-yellow-text'
-          : 'border-border-button-default text-text-primary')}>
+    className={cx('flex min-w-0 flex-col border bg-background-primary-default p-4 text-text-primary',
+      /* 失败与警告只换底色（同 Note 的语气 token，由 `17-overlay.css` 叠在不透明卡面上），正文仍是中性色；
+         语气色留给左上那枚图标。 */
+      failed || warning ? 'border-transparent' : 'border-border-button-default')}>
     <div className="flex min-w-0 flex-col gap-3">
     <div className="flex min-w-0 items-center gap-3">
       {/* 图标位：进行中时旁边是标题加预估两行，环形与语义动画按两行高（`lead`）；有总量是当前阶段完成率的小环形，
           没有总量是那一阶段的语义动画。 */}
       {active && state?.total ? <ProgressRing size="lead" label={t('manage:processingNotice.stageProgress')} value={state.checked || 0} max={state.total} />
         : active && !warning ? <ActivityMotion size="lead" kind={activityKind('library-processing', state?.stage_code)} still={state?.status === 'paused'} />
-        : failed || warning ? <RiErrorWarningLine aria-hidden className="size-5 shrink-0" />
+        : failed || warning ? <RiErrorWarningLine aria-hidden className={cx('size-5 shrink-0', failed ? 'text-text-error-primary' : 'text-status-yellow-text')} />
           : <RiInformationLine aria-hidden className="size-5 shrink-0" />}
       <div className="min-w-0 flex-1">
         <p className="text-body-medium">{title}</p>
@@ -125,7 +125,7 @@ export function ProcessingNoticePanel({ state, problem = '', measure = false, on
     {slow ? <SlowItemInline state={state!} slow={slow} /> : null}
     </div>
     <CollapseRegion id={bodyId} open={open} data-processing-body=""><div className="pt-3"><div className={cx('flex min-w-0 flex-col gap-2 border-t pt-3',
-      failed ? 'border-border-error-default/20' : warning ? 'border-current/20' : 'border-separator-border')}>
+      failed ? 'border-border-error-default/20' : warning ? 'border-status-yellow-text/20' : 'border-separator-border')}>
       {state?.steps?.length ? <ol aria-label={t('manage:processingNotice.steps')} className="flex min-w-0 flex-col gap-1.5">
         {state.steps.map(step => <li key={step.id} data-processing-step={step.status}
           aria-current={step.status === 'current' ? 'step' : undefined}

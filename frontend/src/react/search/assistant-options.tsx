@@ -7,7 +7,7 @@ import { Button } from '@/components/base/buttons/button';
 import { LinkButton } from '@/components/base/buttons/link-button';
 import { AgentThinking } from '@/components/application/agent-thinking/agent-thinking';
 import { MENU_POPOVER_SURFACE } from '@/components/base/dropdown/menu-styles';
-import { Input } from '@/components/base/input/input';
+import { SearchField } from '@/components/base/search-field/search-field';
 import { RadioDot } from '@/components/base/radio/radio';
 import { Select, SelectItem } from '@/components/base/select/select';
 import { cx } from '@/utils/cx';
@@ -16,6 +16,7 @@ import { appSettingsStore } from '../../appearance/settings';
 import { t } from '../../i18n';
 import { AIProviderLogo } from '../components/ai-provider-logo';
 import { EffortFlow } from '../components/effort-flow';
+import { FieldErrorText } from '../components/configuration-fields';
 import { MenuChevron } from '../components/menu-chevron';
 import { MenuDialog } from '../components/menu-dialog';
 import { TableDateBound } from '../components/table-date-bound';
@@ -182,6 +183,7 @@ function MenuHeading({ copyKey, children }: { copyKey: string; children: ReactNo
 function ConditionRows({ scope, filters, onChange }: { scope: SearchScope; filters: SearchFilters; onChange(field: SearchField, value: string): void }) {
   const [expanded, setExpanded] = useState<(typeof LIBRARY_FILTERS)[number] | 'outside'>();
   const fields = scope === 'external' ? ['outside'] as const : scope === 'library' ? LIBRARY_FILTERS : ['outside', ...LIBRARY_FILTERS] as const;
+  const periodReversed = Boolean(filters.releaseFrom && filters.releaseTo && filters.releaseFrom > filters.releaseTo);
   return <div className="flex flex-col gap-0.5">
     {fields.map(field => {
       const Icon = FILTER_ICONS[field];
@@ -211,6 +213,10 @@ function ConditionRows({ scope, filters, onChange }: { scope: SearchScope; filte
             </div>
           </div> : <SearchFieldInput field={field} value={filters[field] || ''} onChange={next => onChange(field, next)} />}
         </div> : null}
+        {/* 起止日期颠倒是这一行自己的错：收起时也挂在行下，不只靠灰掉的执行键。 */}
+        {field === 'period' && periodReversed ? <div className="px-2 pb-1"><FieldErrorText role="alert">
+          <span data-copy-key="catalog.libraryAssistant.invalidPeriod">{copy('invalidPeriod')}</span>
+        </FieldErrorText></div> : null}
       </div>;
     })}
   </div>;
@@ -301,7 +307,7 @@ function SearchModelChoices({ connections, fallback, value, onChange, setup }: {
         {searching ? <div data-ai-quick-model-field="" className="flex min-w-0 flex-1 items-center gap-1" onKeyDownCapture={event => {
           if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeSearch(); }
         }}>
-          <Input aria-label={copy('filterModels')} placeholder={copy('filterModels')} size="small" data-input-appearance="plain"
+          <SearchField clearLabel={t('catalog:shared.clearSearch')} aria-label={copy('filterModels')} placeholder={copy('filterModels')} size="small" data-input-appearance="plain"
             autoFocus className="min-w-0 flex-1"
             value={modelQuery} onChange={setModelQuery} />
           <Button type="button" size="xs" variant="ghost" iconOnly leadingIcon={RiSearchLine}

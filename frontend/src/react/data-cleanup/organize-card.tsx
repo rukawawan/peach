@@ -299,7 +299,7 @@ export function OrganizeCard(
             })}
           </div>
         </div> : null}
-        <p className="text-caption-1-regular leading-4.5 text-text-secondary">
+        <p className="text-caption-1-regular text-text-secondary">
           {ORGANIZE_PARAMETER_HINT}
         </p>
       </div>

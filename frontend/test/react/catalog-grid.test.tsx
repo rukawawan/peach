@@ -22,7 +22,7 @@ import { PLAYBACK_PROGRESS_EVENT } from '../../src/player/telemetry';
 
 vi.mock('@peach/legacy/ui', async (original) => ({
   ...await original<typeof import('@peach/legacy/ui')>(),
-  confirmModal: (await import('../../src/ui-kit/modal')).confirmModal,
+  confirmModal: (await import('../../src/react/components/confirm-modal')).confirmModal,
 }));
 
 const SMALL: MediaCardLayout = { active: false, size: 'small', portrait: false, javImage: 'cover' };
@@ -163,7 +163,7 @@ describe('续页', () => {
       mixRelated: vi.fn(async () => []), canFlip: () => true,
     },
     skeletonHtml: () => '', wireDrag: vi.fn(), settled: vi.fn(), filters, batchSize: 3, groupCollapse: true,
-    excludeVertical: false, mix: false, shorts: false, onCount: vi.fn(), emptyHtml: () => '', canLoadMore: () => true,
+    excludeVertical: false, mix: false, shorts: false, onCount: vi.fn(), empty: () => null, canLoadMore: () => true,
   });
   const cards = (host: ParentNode) => host.querySelectorAll('[data-media-grid] > [data-media-card]').length;
   /** 请求链上有 fetch、json、查询缓存与重画几段：一拍一拍放行，直到条件成立。 */
@@ -522,14 +522,14 @@ describe('作品卡', () => {
     expect([...host.querySelectorAll('[data-media-tag]')].map((tag) => tag.textContent)).toEqual(['#a', '#b', '#c']);
   });
 
-  it('悬停控件各用只代表自己的那枚字形：快退、快进是转向箭头，打开详情是摊开', async () => {
+  it('悬停控件各用只代表自己的那枚字形：快退、快进是转向箭头，打开详情是信息图标', async () => {
     const { host } = await render(item(13));
     const glyphs = [...host.querySelectorAll('[data-media-seek] button')]
       .map((button) => [button.getAttribute('aria-label'), button.querySelector('use')?.getAttribute('href')]);
     expect(glyphs).toEqual([
       [expect.stringContaining('后退'), '#i-rotate-ccw'],
       [expect.stringContaining('前进'), '#i-rotate-cw'],
-      ['打开详情', '#i-expand'],
+      ['打开详情', '#i-info'],
     ]);
   });
 
@@ -643,13 +643,13 @@ describe('作品卡', () => {
     const posts = () => fetcher.mock.calls.filter(([, init]) => init?.method === 'POST');
 
     await click(buttonNamed('补全预览', host));
-    await vi.waitFor(() => expect(document.querySelector('dialog')?.open).toBe(true));
-    await click(document.querySelector('dialog [data-modal-cancel]'));
+    await vi.waitFor(() => expect(document.querySelector<HTMLElement>('[data-confirm-modal]')?.isConnected).toBe(true));
+    await click(document.querySelector('[data-confirm-modal] [data-modal-cancel]'));
     expect(posts()).toEqual([]);
 
     await click(buttonNamed('补全预览', host));
-    await vi.waitFor(() => expect(document.querySelector('dialog')?.open).toBe(true));
-    await click(document.querySelector('dialog [data-modal-confirm]'));
+    await vi.waitFor(() => expect(document.querySelector<HTMLElement>('[data-confirm-modal]')?.isConnected).toBe(true));
+    await click(document.querySelector('[data-confirm-modal] [data-modal-confirm]'));
     await vi.waitFor(() => expect(posts()).toHaveLength(1));
     expect(JSON.parse(String(posts()[0]![1]!.body))).toEqual({ stage: 'previews', asset_ids: [33], allow_metered: true });
     queryClient.removeQueries({ queryKey: ['library-processing'] });

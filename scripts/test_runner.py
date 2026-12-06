@@ -1159,8 +1159,11 @@ def main(argv: list[str] | None = None) -> int:
         print(t("test_runner.ciFrontendDelegated"), flush=True)
         success, count, _ = run_local_suite(scopes, args.jobs, f"{' '.join(requested)}:{' '.join(scopes)}")
         return 0 if success and count > 0 else 1
+    if reused_before_queueing(args, requested, scopes):
+        print(t("test_runner.reused"), flush=True)
+        return 0
     try:
-        with full_suite_guard(parser, args, scopes):
+        with full_suite_guard(parser, args, scopes, files):
             return verified_run(args, requested, scopes, files)
     except test_evidence.Timeout as error:
         return busy(error)
@@ -1169,9 +1172,19 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
 
-def full_suite_guard(parser, args, scopes):
+def reused_before_queueing(args, requested, scopes) -> bool:
+    """全量要先排名额；本状态已有有效记录时直接复用，不必排队。锁内的验证照旧再核一遍。"""
+    if args.full_lock_held or "full" not in scopes or args.fresh or ("full" in requested and not args.resume):
+        return False
+    return test_evidence.covers(test_evidence.read(ROOT, test_evidence.inputs(ROOT)["state"]), scopes)
+
+
+def full_suite_guard(parser, args, scopes, files=()):
     """全量验证取得仓库的全量锁。集成入口持锁补验时，由它派出的运行器沿用那把锁，
-    否则子进程会等父进程放锁、父进程等子进程结束，互等到超时。"""
+    否则子进程会等父进程放锁、父进程等子进程结束，互等到超时。
+
+    本机全量先按整机名额排队，凑齐后才排全量锁（ADR-0187）：排名额的几十分钟里不挡集成。
+    名额按全部选中文件估；续跑实际要跑的少，也先占着，锁内不再重排。"""
     if args.full_lock_held:
         lock = test_evidence.evidence_dir(ROOT) / "full-suite.lock"
         try:
@@ -1183,8 +1196,17 @@ def full_suite_guard(parser, args, scopes):
         return nullcontext()
     if "full" not in scopes:
         return nullcontext()
-    return test_evidence.held(test_evidence.evidence_dir(ROOT) / "full-suite.lock", wait_seconds=args.lock_timeout,
-                              scope=" ".join(scopes), root=str(ROOT))
+
+    def lock():
+        return test_evidence.held(test_evidence.evidence_dir(ROOT) / "full-suite.lock",
+                                  wait_seconds=args.lock_timeout, scope=" ".join(scopes), root=str(ROOT))
+
+    if test_slots.exempt() or test_history.nested():
+        return lock()
+    names = {Path(path).name for path in files}
+    total = test_slots.slot_count()
+    return test_slots.held(total if takes_every_slot(names) else 1, total=total, scope=" ".join(scopes),
+                           root=str(ROOT), estimate=estimated_seconds(names, args.jobs), gate=lock)
 
 
 def _is_ancestor(pid: object) -> bool:
@@ -1217,14 +1239,33 @@ def run_focus(parser, args) -> int:
         return 2
 
 
-def machine_slots(scope: str, *, full: bool):
-    """整机测试名额（ADR-0172）：全量取满，其余取 1 个。
+def machine_slots(scope: str, *, full: bool, estimate: float | None = None, priority: bool = False):
+    """整机测试名额（ADR-0172、ADR-0185）：全量取满，其余取 1 个；`estimate` 是预计墙钟秒数，供回填判断。
+    `priority` 给持全量锁的集成补验，不排队（ADR-0187）。
 
     CI、持有名额的运行派出的子进程，以及用例里调用运行器时都不排队，否则会自己等自己。"""
     if test_slots.exempt() or test_history.nested():
         return nullcontext()
     total = test_slots.slot_count()
-    return test_slots.held(total if full else 1, total=total, scope=scope, root=str(ROOT))
+    return test_slots.held(total if full else 1, total=total, scope=scope, root=str(ROOT), estimate=estimate,
+                           priority=priority)
+
+
+def estimated_seconds(names: Iterable[str], jobs: int) -> float | None:
+    """按本机实测秒数和本次的分批方式估计一次运行的墙钟秒数；有文件没测过时估不出，返回 None。
+
+    各阶段依次进行：快速门槛与重型文件各占一段，普通分片按派发顺序放进最早空出的进程。"""
+    names = sorted(set(names))
+    seconds = load_file_seconds()
+    if not names or any(name.removesuffix(".py") not in seconds for name in names):
+        return None
+    total = 0.0
+    for _stage, plan, concurrency in local_batches(names, jobs):
+        workers = [0.0] * max(1, min(concurrency, len(plan)))
+        for group in plan:
+            workers[workers.index(min(workers))] += sum(file_weights(group, seconds).values())
+        total += max(workers)
+    return total if total > 0 else None
 
 
 #: 内部并行的前端与浏览器容器，和普通分片按阶段执行。
@@ -1269,9 +1310,11 @@ def verified_run(args, requested, scopes, files) -> int:
             print(t("test_runner.coverage", reused=len(progress.required) - len(progress.pending),
                     pending=len(progress.pending)), flush=True)
         if progress.pending:
-            # 锁的顺序固定：全量锁、同状态锁、整机名额；只有真要跑用例时才排名额。
+            # 只有真要跑用例时才排名额；本机全量在进锁前已取到名额，这里不再排（ADR-0187）。
             pending = {path.name for scope in scopes for path in selected_files(scope)} & set(progress.modules)
-            slots.enter_context(machine_slots(" ".join(requested), full=takes_every_slot(pending)))
+            slots.enter_context(machine_slots(" ".join(requested), full=takes_every_slot(pending),
+                                              estimate=estimated_seconds(pending, args.jobs),
+                                              priority=args.full_lock_held))
         progress.start()
         FLAKY.clear()
         with test_run_progress.phase(phases, '测试执行'):

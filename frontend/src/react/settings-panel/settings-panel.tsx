@@ -7,23 +7,24 @@
  * 壳递进来的那一份 `appSettings`（`host.store`），改完一项用 `host.changed(effect)` 告诉壳跟着做什么；跟数据库走的
  * 那几项经 `/api/settings` 写（`settings-data.ts`）。
  *
- * 下拉使用 BoardUI Select。行、开关、拉条与色块的外观由 `settings-panel.css` 和共用样式表提供。
+ * 下拉、开关、分段选项、拉条和数值框使用 BoardUI 控件。
  *
  * 每次打开时共用控件重画、数值框回到当前值，并重取共享设置。
  * 焦点先交给关闭钮，Tab 在面板里转圈，关掉后还给打开前那一枚。 */
 import {
   useLayoutEffect, useRef, useState, useSyncExternalStore,
-  type CSSProperties, type KeyboardEvent, type ReactNode,
+  type KeyboardEvent, type ReactNode,
 } from 'react';
 import { flushSync } from 'react-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { VisuallyHidden } from 'react-aria-components';
+import { Switch as AriaSwitch, VisuallyHidden } from 'react-aria-components';
 import { UNSAFE_PortalProvider } from 'react-aria';
 import { ButtonLink } from '@/components/base/buttons/button';
+import { SwitchTrack } from '@/components/base/switch/switch';
 import { apiGet, apiSend, errorMessage } from '../../api';
 import {
   attachOverlayScrollbar, closeAnchoredMenu, moveGlidePane, revealTexts,
-  setActionBusy, wireHorizontalScroller,
+  wireHorizontalScroller,
 } from '@peach/legacy/ui';
 
 import { AFTER_PLAYBACK_CHOICES, allowedSetting } from '@peach/appearance';
@@ -35,10 +36,10 @@ import { boundedPreference } from '../../number-setting';
 import { NAME_LANGUAGES, type NameLanguage } from '../../core/entity-names';
 import { normalizeGestures } from '../../player/gesture-settings';
 import { AFTER_PLAYBACK_ICONS, afterPlaybackLabel } from '../../player/after-playback';
-import { PICTURE_IN_PICTURE_MODES } from '../../player/pip';
+import { browserSupportsNativePip, PICTURE_IN_PICTURE_MODES } from '../../player/pip';
 import { GlowSettings } from './glow-settings';
 import { Icon, RemixIcon } from './icon';
-import { IconSwitch } from './legacy-controls';
+import { PreferenceSegments } from './preference-controls';
 import { SelectField } from '../components/select-field';
 import { overlayHost } from '../components/overlay-host';
 import { NumberSetting } from './number-setting';
@@ -50,11 +51,16 @@ import { queryClient } from '../query';
 import { Note } from '../components/note';
 import { ShortcutSetting } from './shortcut-setting';
 import { SidebarOrder } from './sidebar-order';
+import { SidebarFilterSettings } from './sidebar-filter-settings';
 import { TopToolbarOrder } from './top-toolbar-order';
-import { NavigationDropLine, NavigationOrderMenu, NavigationOrderPreferences, useNavigationOrder } from '../components/navigation-order';
+import { NavigationDropLine, NavigationOrderMenu, useNavigationOrder } from '../components/navigation-order';
+import { sortableTabProps, tabKeyTarget } from '../components/board-tabs';
+import { DisabledReason } from '../components/disabled-reason';
+import { NavigationOrderPreferences } from './navigation-order-preferences';
 import { useSidebarReorder } from '../sidebar/use-sidebar-reorder';
 import { SettingsDialogClose } from '../components/settings-dialog-close';
 import { browserNoticePermission } from '../browser-notifications';
+import { StatusLabel } from '../components/status-label';
 
 /* 左栏的分区，顺序即右边各组的顺序。字形按条目自己的名字取：整列取自 Remix，一家画的笔画
    才一样粗。 */
@@ -252,15 +258,8 @@ function SettingsNav({ tab, epoch, configurable, openConfiguration, onSelect, fe
   }, [tab, epoch, order.keys.join(',')]);
 
   const keys = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
-    if (event.altKey) return;
-    const count = items.length;
-    const position = items.findIndex(item => item.index === index);
-    let next = position;
-    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = (position + 1) % count;
-    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = (position + count - 1) % count;
-    else if (event.key === 'Home') next = 0;
-    else if (event.key === 'End') next = count - 1;
-    else return;
+    const next = tabKeyTarget(event, items.findIndex(item => item.index === index), items.length, 'both');
+    if (next < 0) return;
     event.preventDefault();
     onSelect(items[next].index);
     buttons.current[items[next].index]?.focus();
@@ -276,13 +275,7 @@ function SettingsNav({ tab, epoch, configurable, openConfiguration, onSelect, fe
       <p data-settings-nav-caption="" role="presentation">{t('settings:preferencesPanel.navCaption')}</p>
       {items.map(({ id, title, icon, index }) => (
         <button type="button" role="tab" key={title} id={tabId(index)} aria-controls={groupId(index)}
-          data-tab={id} data-dragging={reorder.picked?.key === id ? '' : undefined}
-          style={{ '--navigation-picked-left': `${reorder.picked?.bounds.left || 0}px`,
-            '--navigation-picked-top': `${reorder.picked?.bounds.top || 0}px`,
-            '--navigation-picked-width': `${reorder.picked?.bounds.width || 0}px`,
-            '--navigation-picked-offset': `${reorder.picked?.offset || 0}px`,
-            '--sidebar-nudge': `${reorder.nudge(id).distance}px`, '--sidebar-delay': `${reorder.nudge(id).delay}ms` } as CSSProperties}
-          {...reorder.bindings(id)} aria-keyshortcuts={narrow ? 'Alt+ArrowLeft Alt+ArrowRight' : 'Alt+ArrowUp Alt+ArrowDown'}
+          data-tab={id} {...sortableTabProps(reorder, id, narrow ? 'x' : 'y')}
           aria-selected={index === tab} tabIndex={index === tab ? 0 : -1}
           ref={(node) => { buttons.current[index] = node }}
           onClick={() => onSelect(index)} onKeyDown={(event) => { reorder.bindings(id).onKeyDown(event); keys(event, index) }}
@@ -294,10 +287,12 @@ function SettingsNav({ tab, epoch, configurable, openConfiguration, onSelect, fe
       <VisuallyHidden role="status" aria-live="polite">{reorder.announcement}</VisuallyHidden>
       <NavigationOrderMenu order={order} />
       <div data-settings-service="" role="presentation">
-        <button type="button" disabled={configurable !== true} onClick={openConfiguration}
-          title={configurable === false ? t('settings:preferencesPanel.settingsServerOnly') : undefined}>
-          <Icon name="folder-cog" />{t('settings:preferencesPanel.openSettings')}<Icon name="chevron-right" />
-        </button>
+        <DisabledReason reason={configurable === false ? t('settings:preferencesPanel.settingsServerOnly') : undefined}>
+          <button type="button" disabled={configurable !== true && configurable !== false} aria-disabled={configurable === false || undefined}
+            onClick={() => { if (configurable === true) openConfiguration() }}>
+            <Icon name="folder-cog" />{t('settings:preferencesPanel.openSettings')}<Icon name="chevron-right" />
+          </button>
+        </DisabledReason>
       </div>
     </div>
   );
@@ -324,17 +319,19 @@ function SettingsCard({ title, heading: Heading = 'h4', copyKey, children, id }:
 }
 
 /** 一行开关：整行是 label，点哪儿都切。说明那一句的 id 默认取开关 id 去掉 `Setting` 再接 `Description`。 */
-function ToggleRow({ id, title, description, describedBy = `${id.replace(/Setting$/, '')}Description`, copyKey, checked, disabled, onToggle }: {
-  id: string; title: string; description?: string; describedBy?: string; copyKey?: string; checked: boolean; disabled?: boolean; onToggle(on: boolean): void;
+function ToggleRow({ id, title, description, describedBy = `${id.replace(/Setting$/, '')}Description`, copyKey, checked, disabled, busy, onToggle }: {
+  id: string; title: string; description?: string; describedBy?: string; copyKey?: string; checked: boolean; disabled?: boolean; busy?: boolean; onToggle(on: boolean): void;
 }) {
   return (
-    <label data-setting-row="">
-      <span><b data-copy-key={copyKey}>{title}</b>{description ?
-        <small id={describedBy} data-copy-key={copyKey ? `${copyKey}Help` : undefined}>{description}</small> : null}</span>
-      <input data-toggle="" type="checkbox" id={id} role="switch" aria-label={title}
-        aria-describedby={description ? describedBy : undefined}
-        checked={checked} disabled={disabled} onChange={(event) => onToggle(event.target.checked)} />
-    </label>
+    <AriaSwitch id={id} data-setting-row="" className="peach-react relative cursor-pointer" aria-label={title} aria-describedby={description ? describedBy : undefined}
+      isSelected={checked} isDisabled={disabled} isReadOnly={busy} aria-busy={busy || undefined}
+      aria-disabled={busy || undefined} onChange={onToggle}>
+      {state => <>
+        <span data-switch-copy=""><b data-copy-key={copyKey}>{title}</b>{description ?
+          <small id={describedBy} data-copy-key={copyKey ? `${copyKey}Help` : undefined}>{description}</small> : null}</span>
+        <span data-setting-switch="" className="inline-flex"><SwitchTrack state={state} /></span>
+      </>}
+    </AriaSwitch>
   );
 }
 
@@ -355,6 +352,9 @@ function SettingsPanel({ host: current, view: shown }: { host: SettingsPanelHost
   useSyncExternalStore(current.store.subscribe, current.store.version);
   const settings = current.store.value;
   const panel = useRef<HTMLElement | null>(null);
+  /* 只有按下与松开都落在遮罩上才算点遮罩。React Aria 的菜单在按下时就打开，并把菜单外整片设为 inert：
+   * 随后的 click 越过 inert 的触发键落到面板本身，按「点遮罩」处理会把面板连同刚开的菜单一起关掉。 */
+  const pressedBackdrop = useRef(false);
   const card = useRef<HTMLDivElement | null>(null);
   const head = useRef<HTMLDivElement | null>(null);
   const scroll = useRef<HTMLDivElement | null>(null);
@@ -408,33 +408,35 @@ function SettingsPanel({ host: current, view: shown }: { host: SettingsPanelHost
   return (
     <section data-settings-panel="" data-copy-choice-host="" id="settingsPanel" hidden={!shown.open} aria-modal="true" role="dialog"
       aria-labelledby="settingsTitle" data-closing={shown.closing ? '' : undefined} ref={panel} onKeyDown={trapTab}
-      onClick={(event) => { if (event.target === event.currentTarget) close() }}>
+      onPointerDown={(event) => { pressedBackdrop.current = event.target === event.currentTarget }}
+      onClick={(event) => {
+        const backdrop = pressedBackdrop.current && event.target === event.currentTarget;
+        pressedBackdrop.current = false;
+        if (backdrop) close();
+      }}>
       <UNSAFE_PortalProvider getContainer={() => overlayHost(panel.current)}>
       <div data-settings-card="" ref={card}>
         <div data-settings-head="" data-modal-header="" ref={head}>
           <h2 id="settingsTitle" data-modal-title="">{SECTIONS[shown.tab].title}</h2>
           <span data-settings-save-status={receiptState ?? ''} role="status" aria-live="polite" aria-atomic="true">
-            {receiptState ? <>
-              {receiptState !== 'saving' ? <Icon name={receiptState === 'saved' ? 'check' : 'circle-alert'} /> : null}
-              <span key={`${receipt?.id}:${receiptState}`} data-copy-key={`settings.preferencesPanel.${receiptCopy}`}>
-                {receiptState === 'saving' ? t('settings:preferencesPanel.saving')
-                  : receiptState === 'saved' ? t('settings:preferencesPanel.saveConfirmed')
-                  : receiptState === 'local' ? t('settings:preferencesPanel.saveLocalOnly') : t('settings:preferencesPanel.saveUnavailable')}
-              </span>
-            </> : null}
+            {receiptState ? <StatusLabel key={`${receipt?.id}:${receiptState}`} data-copy-key={`settings.preferencesPanel.${receiptCopy}`}
+              tone={receiptState === 'saving' ? 'progress' : receiptState === 'saved' ? 'success' : receiptState === 'local' ? 'warning' : 'error'}>
+              {receiptState === 'saving' ? t('settings:preferencesPanel.saving')
+                : receiptState === 'saved' ? t('settings:preferencesPanel.saveConfirmed')
+                : receiptState === 'local' ? t('settings:preferencesPanel.saveLocalOnly') : t('settings:preferencesPanel.saveUnavailable')}
+            </StatusLabel> : null}
           </span>
             <SettingsDialogClose id="settingsClose" label={t('settings:preferencesPanel.close')} onPress={() => close()} />
         </div>
         <SettingsNav tab={shown.tab} epoch={epoch} configurable={shown.configurable} onSelect={select} feedback={feedback}
           openConfiguration={() => { close(false); current.openConfiguration() }} />
         <div data-settings-scroll="" data-modal-body="" ref={scroll} onInputCapture={(event) => {
-          if (event.target instanceof HTMLInputElement && event.target.type === 'number') clearReceipt();
+          if (event.target instanceof HTMLInputElement && event.target.closest('[data-number-fields]')) clearReceipt();
         }}>
           <Group index={0} tab={shown.tab}>
             <SettingsCard title={t('settings:preferencesPanel.interfacePreferences')} copyKey="settings.preferencesPanel.interfacePreferences">
               <Row title={t('settings:preferencesPanel.theme')}>
-                <IconSwitch id="themeSetting" name="theme" legend={t('settings:preferencesPanel.theme')} options={current.themeOptions} value={settings.theme}
-                  attr="data-theme-choice" variant="themeswitch" epoch={epoch}
+                <PreferenceSegments id="themeSetting" label={t('settings:preferencesPanel.theme')} options={current.themeOptions} value={settings.theme} iconOnly
                   onChoose={(choice) => { settings.theme = choice; save(); current.changed('theme') }} />
               </Row>
               <ToggleRow id="localAppearanceSetting" title={t('settings:preferencesPanel.localAppearance')}
@@ -474,6 +476,17 @@ function SettingsPanel({ host: current, view: shown }: { host: SettingsPanelHost
               </SettingsCard>
               <SettingsCard heading="h5" title={t('settings:preferencesPanel.menuAndTabOrder')} copyKey="settings.preferencesPanel.menuAndTabOrder">
                 <section data-sidebar-setting=""><NavigationOrderPreferences feedback={feedback} /></section>
+              </SettingsCard>
+            </section>
+            <section data-setting-block="" id="sidebarFilterSettings" aria-labelledby="sidebarFilterSettingsTitle">
+              <h4 data-settings-subheading="" data-settings-group-heading="" id="sidebarFilterSettingsTitle" data-copy-key="settings.sidebarFilters.title">
+                {t('settings:sidebarFilters.title')}
+              </h4>
+              <SettingsCard heading="h5" title={t('settings:sidebarFilters.catalog')} copyKey="settings.sidebarFilters.catalog">
+                <section data-sidebar-setting=""><SidebarFilterSettings host={editor} context="catalog" /></section>
+              </SettingsCard>
+              <SettingsCard heading="h5" title={t('settings:sidebarFilters.follow')} copyKey="settings.sidebarFilters.follow">
+                <section data-sidebar-setting=""><SidebarFilterSettings host={editor} context="follow" /></section>
               </SettingsCard>
             </section>
           </Group>
@@ -561,13 +574,12 @@ function NotificationDeliverySettings({ host }: Pick<GroupProps, 'host'>) {
     <ToggleRow id="ingestToastsSetting" title={t('settings:notificationCenter.ingestToasts')}
       description={t('settings:notificationCenter.ingestToastsHelp')} copyKey="notificationCenter.ingestToasts"
       checked={settings.ingestToasts} onToggle={on => { settings.ingestToasts = on; host.saveLocal() }} />
-    <ToggleRow id="browserNoticesSetting" title={t('settings:notificationCenter.browser')}
+    {permission !== 'unavailable' ? <><ToggleRow id="browserNoticesSetting" title={t('settings:notificationCenter.browser')}
       description={t('settings:notificationCenter.browserHelp')} copyKey="notificationCenter.browser"
-      checked={settings.browserNotices} disabled={requesting || (!settings.browserNotices && permission === 'unavailable')}
+      checked={settings.browserNotices} disabled={requesting}
       onToggle={on => void toggleBrowser(on)} />
-    {permission === 'unavailable' || permission === 'denied' || (settings.browserNotices && permission !== 'granted')
-      ? <Row title={t(permission === 'unavailable' ? 'settings:notificationCenter.browserUnavailable'
-        : 'settings:notificationCenter.browserPermission')} /> : null}
+    {permission === 'denied' || (settings.browserNotices && permission !== 'granted')
+      ? <Row title={t('settings:notificationCenter.browserPermission')} /> : null}</> : null}
     {desktop.data?.available ? <ToggleRow id="desktopAlertsSetting" title={t('settings:notificationCenter.desktop')}
       description={t('settings:notificationCenter.desktopHelp')} copyKey="notificationCenter.desktop"
       checked={desktop.data.enabled} disabled={saveDesktop.isPending} onToggle={on => saveDesktop.mutate(on)} /> : null}
@@ -637,8 +649,8 @@ function BrowseGroup({ host: current, tab, epoch }: GroupProps) {
           </div>
         </Row>
         <Row title={t('settings:preferencesPanel.videoCardSize')}>
-          <IconSwitch id="javSizeSetting" name="video-size" legend={t('settings:preferencesPanel.videoCardSize')} options={current.videoLayouts}
-            value={current.videoLayout()} attr="data-video-layout" variant="javimageswitch" text epoch={epoch}
+          <PreferenceSegments id="javSizeSetting" label={t('settings:preferencesPanel.videoCardSize')} options={current.videoLayouts}
+            value={current.videoLayout()}
             onChoose={(layout) => save(() => current.setVideoLayout(layout))} />
         </Row>
         <ToggleRow id="groupCollapseSetting" title={t('settings:preferencesPanel.groupEditions')}
@@ -691,8 +703,8 @@ function JavGroup({ host: current, tab, epoch }: GroupProps) {
         <NameLanguageSetting host={current} epoch={epoch} />
         <SourceTagSetting host={current} epoch={epoch} />
         <Row title={t('settings:preferencesPanel.defaultImage')} description={t('settings:preferencesPanel.defaultImageHelp')}>
-          <IconSwitch id="javImageSetting" name="jav-image" legend={t('settings:preferencesPanel.defaultImage')} options={JAV_IMAGE_OPTIONS}
-            value={settings.javImage} attr="data-jav-image-choice" variant="javimageswitch" text epoch={epoch}
+          <PreferenceSegments id="javImageSetting" label={t('settings:preferencesPanel.defaultImage')} options={JAV_IMAGE_OPTIONS}
+            value={settings.javImage}
             onChoose={(choice) => { settings.javImage = normalizeJavImage(choice); save(); current.changed('javImage') }} />
         </Row>
       </SettingsCard>
@@ -820,12 +832,10 @@ function CompilationToggle({ host: current, id, settingKey, label, title }: {
 }) {
   const save = useSaveSettings();
   const [pending, setPending] = useState<boolean | null>(null);
-  const box = useRef<HTMLInputElement | null>(null);
   const settings: PanelSettings = current.store.value;
   const toggle = (on: boolean) => {
     const report = current.feedback();
     setPending(on);
-    setActionBusy(box.current);
     save.mutate({ [settingKey]: on }, {
       onSuccess: (saved) => {
         settings[settingKey] = saved[settingKey] === true;
@@ -835,16 +845,10 @@ function CompilationToggle({ host: current, id, settingKey, label, title }: {
         current.receipt(on ? t('settings:feedCompilations.hidden', { label }) : t('settings:feedCompilations.shown', { label }));
       },
       onError: (error) => { report('failed'); current.failure(t('settings:feedCompilations.saveFailed', { label }), error) },
-      onSettled: () => { setPending(null); setActionBusy(box.current, false) },
+      onSettled: () => setPending(null),
     });
   };
-  return (
-    <label data-setting-row="">
-      <span><b>{title}</b></span>
-      <input data-toggle="" type="checkbox" id={id} role="switch" ref={box}
-        checked={pending ?? settings[settingKey]} onChange={(event) => toggle(event.target.checked)} />
-    </label>
-  );
+  return <ToggleRow id={id} title={title} checked={pending ?? settings[settingKey]} busy={pending !== null} onToggle={toggle} />;
 }
 
 /** 长按倍速的几档；归一化范围是 1.25～4（`normalizeGestures`）。 */
@@ -858,6 +862,10 @@ function PlaybackRows({ host: current, epoch }: Omit<GroupProps, 'tab'>) {
       <SettingsCard title={t('settings:preferencesPanel.playbackHeading')}>
         <ToggleRow id="detailAutoplaySetting" title={t('settings:preferencesPanel.detailAutoplay')} checked={settings.detailAutoplay}
           onToggle={(on) => { settings.detailAutoplay = on; save() }} />
+        <ToggleRow id="playbackLoudnessSetting" copyKey="settings.preferencesPanel.playbackLoudness"
+          title={t('settings:preferencesPanel.playbackLoudness')}
+          description={t('settings:preferencesPanel.playbackLoudnessHelp')}
+          checked={settings.playbackLoudness} onToggle={(on) => { settings.playbackLoudness = on; save() }} />
         <ToggleRow id="autoChineseSubtitlesSetting" title={t('settings:preferencesPanel.autoChineseSubtitles')}
           description={t('settings:preferencesPanel.autoChineseSubtitlesHelp')}
           checked={settings.autoChineseSubtitles} onToggle={(on) => { settings.autoChineseSubtitles = on; save() }} />
@@ -871,12 +879,12 @@ function PlaybackRows({ host: current, epoch }: Omit<GroupProps, 'tab'>) {
               onApply={(value) => { settings.resumeRestartPercent = boundedPreference(value, 0, 20, 5); save() }} />
           </div>
         </Row>
-        <Row title={t('settings:pictureInPicture.title')} description={t('settings:pictureInPicture.help')}>
+        {browserSupportsNativePip() ? <Row title={t('settings:pictureInPicture.title')} description={t('settings:pictureInPicture.help')}>
           <SelectField id="pictureInPictureSetting" label={t('settings:pictureInPicture.title')} epoch={epoch}
             options={PICTURE_IN_PICTURE_MODES.map(mode => [mode, t(`settings:pictureInPicture.${mode}`)] as Choice)}
             value={settings.pictureInPictureMode}
             onPick={value => { settings.pictureInPictureMode = allowedSetting(value, PICTURE_IN_PICTURE_MODES, 'auto'); save() }} />
-        </Row>
+        </Row> : null}
         <ToggleRow id="miniplayerSetting" title={t('settings:preferencesPanel.miniPlayer')} checked={settings.miniplayer}
           onToggle={(on) => { settings.miniplayer = on; save(); current.changed('miniplayer') }} />
       </SettingsCard>
@@ -930,7 +938,7 @@ function SearchHistoryRow({ host: current, epoch }: { host: SettingsEditorHost; 
   return (
     <Row title={t('settings:preferencesPanel.searchHistoryLimit')} description={<>
       <small>{t('settings:preferencesPanel.searchHistoryLimitHelp')}</small>
-      {save.isError ? <small role="alert" data-setting-save-error="">{errorMessage(save.error)}</small> : null}
+      {save.isError ? <span data-setting-save-error="" className="mt-2 block"><Note tone="error">{errorMessage(save.error)}</Note></span> : null}
     </>}>
       <div id="searchHistoryLimitSetting">
         <NumberSetting key={`${epoch}:${save.failureCount}`} id="searchHistoryLimitSetting" label={t('settings:preferencesPanel.searchHistoryInput')}

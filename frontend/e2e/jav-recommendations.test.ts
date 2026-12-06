@@ -64,6 +64,15 @@ describe('JAV 推荐与加载结构', () => {
       await page.locator('[data-catalog-table] [data-release-row]').first().waitFor();
       assert.deepEqual(await columnWidths(), waitingWidths);
       const onlineTable = page.locator('[data-online-catalog-table]');
+      const toolbar = onlineTable.getByRole('toolbar');
+      await toolbar.getByRole('heading', { name: '在线目录', exact: true }).waitFor();
+      const pageSearch = toolbar.getByRole('searchbox', { name: '筛选本页' });
+      const visibleCount = await onlineTable.locator('[data-release-row]').count();
+      await pageSearch.fill('unmatched-fixture-keyword');
+      await onlineTable.getByText('本页没有符合条件的作品', { exact: true }).waitFor();
+      await pageSearch.fill('');
+      await onlineTable.locator('[data-release-row]').first().waitFor();
+      assert.equal(await onlineTable.locator('[data-release-row]').count(), visibleCount);
       assert.equal(await onlineTable.locator('thead .react-aria-ColumnResizer').count(), 7);
       const columnKeys = () => onlineTable.locator('thead th[data-key]:not([data-table-space])').evaluateAll(
         headers => headers.map(header => header.getAttribute('data-key')));
@@ -82,7 +91,7 @@ describe('JAV 推荐与加载结构', () => {
       assert.equal(headerCue.decoration, 'none');
       assert.notEqual(headerCue.fill, 'rgba(0, 0, 0, 0)');
       await codeFilter.click();
-      await page.getByRole('textbox', { name: '搜索番号', exact: true }).waitFor();
+      await page.getByRole('searchbox', { name: '搜索番号', exact: true }).waitFor();
       await page.keyboard.press('Escape');
       await mode('cards').click();
       await page.getByText('available', { exact: true }).first().waitFor();
@@ -94,7 +103,7 @@ describe('JAV 推荐与加载结构', () => {
       assert.equal(await page.locator('[data-filter-tag-strip]').getByRole('button', { name: /规范标签/ }).count(), 1);
       await page.locator('[data-table-column-filter="online-tags"]').click();
       const tags = page.getByRole('dialog', { name: '标签' });
-      await tags.getByRole('button', { name: /规范标签.*来源别名/ }).waitFor();
+      await tags.getByRole('checkbox', { name: /规范标签.*来源别名/ }).waitFor();
       assert.deepEqual(await tags.locator('[data-filter-option]').evaluateAll(options =>
         options.map(option => option.getAttribute('data-filter-option'))), ['5016', '5017']);
       await page.keyboard.press('Escape');
@@ -181,11 +190,10 @@ describe('JAV 推荐与加载结构', () => {
             });
             return r! * 0.2126 + g! * 0.7152 + b! * 0.0722;
           };
-          const table = cell.closest('[data-board-data-table]')!;
           return [...cell.querySelectorAll('[data-media-avatar]:not(:has(img)) > span, [data-media-who], [data-media-credit-action], [data-cast-trigger] > button')]
             .map(node => {
               const layers = ['#fff'];
-              for (let parent: Element | null = node; parent && parent !== table.parentElement; parent = parent.parentElement) {
+              for (let parent: Element | null = node; parent; parent = parent.parentElement) {
                 layers.splice(1, 0, getComputedStyle(parent).backgroundColor);
               }
               const background = read(layers);
@@ -291,7 +299,7 @@ describe('JAV 推荐与加载结构', () => {
       assert.deepEqual(await bottom.locator('[data-table-column-filter]').evaluateAll(nodes =>
         nodes.map(node => node.getAttribute('data-table-column-filter'))),
       ['jav-discover-performers', 'jav-discover-studios', 'jav-discover-tags']);
-      await top.getByRole('button', { name: '馆藏探索', exact: true }).click();
+      await top.getByRole('radio', { name: '馆藏探索', exact: true }).click();
       await page.getByRole('button', { name: '按发行日期排序', exact: true }).click();
       await page.locator('[data-sort-direction-menu] [data-filter-option="desc"]').click();
       await section.locator('[data-table-column-filter="jav-discover-tags"]').click();
@@ -344,9 +352,9 @@ describe('JAV 推荐与加载结构', () => {
         await page.waitForFunction(() => location.pathname === '/jav' && !document.querySelector('#stage[open]'));
         assert.equal(await drawer(), drawerOpen, `${exit} 关闭详情时侧栏不能跟着收起`);
         assert.equal(await search.inputValue(), 'PCH');
-        assert.equal(await section.locator('[data-catalog-view="library"]').getAttribute('aria-pressed'), 'true');
+        assert.equal(await section.locator('[data-catalog-view="library"]').getAttribute('aria-checked'), 'true');
         await section.locator('[data-table-column-filter="jav-discover-tags"]').click();
-        assert.equal(await page.locator('[data-filter-option="恋足"]').getAttribute('aria-pressed'), 'true');
+        assert.equal(await page.locator('[data-filter-option="恋足"]').getAttribute('aria-checked'), 'true');
         await page.keyboard.press('Escape');
         assert.equal(await section.locator('[data-entity-sort="release_date"]').getAttribute('data-sort-current'), 'true');
         assert.equal(await section.getAttribute('data-return-probe'), 'kept');

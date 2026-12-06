@@ -120,6 +120,12 @@ def in_flight(task_runs, status: str = "active", task_keys=(TASK_KEY, COVER_TASK
 
 
 def has_local_cover(cover_root: Path, code: str) -> bool:
+    from .images import measure_image_file
+    key = normalise_code_key(code)
+    return bool(key) and measure_image_file(Path(cover_root) / f"{key}.jpg") is not None
+
+
+def cover_search_finished(cover_root: Path, code: str) -> bool:
     from .library_processing import cover_settled
     key = normalise_code_key(code)
     return bool(key) and cover_settled(Path(cover_root) / f"{key}.jpg")
@@ -189,7 +195,7 @@ def cover_backlog(connection, cover_root: Path, *, exclude=(), now: datetime | N
     for position, row in enumerate(_visible(rows, exclude, hidden)):
         code = row["code"]
         key = normalise_code_key(code)
-        if (not key or is_korean_mib_code(key) or has_local_cover(cover_root, code)
+        if (not key or is_korean_mib_code(key) or cover_search_finished(cover_root, code)
                 or _bluray_without_cover(row, cover_root)):
             continue
         try:
@@ -235,7 +241,7 @@ def _cover(payload: dict) -> str | None:
     return None
 
 
-def collect(provider, code: str) -> tuple[dict, str | None]:
+def collect(provider, code: str, *, cover_root=None) -> tuple[dict, str | None]:
     """按番号问来源链，返回 (字段, 封面地址)。
 
     问哪几家由 `metadata_routes` 决定，与刮削链同一份判据；这里没有本机证据可给，
@@ -268,18 +274,25 @@ def collect(provider, code: str) -> tuple[dict, str | None]:
             if all(name in fields for name in WANTED):
                 return
 
+    callbacks = {}
+    if cover_root is not None:
+        from .cover_review import publish_first
+        def received(entries):
+            take(entries)
+            publish_first(provider, code, cover_root, entries, deadline)
+        callbacks['received'] = received
     try:
         if metadata_routes.classify(code) == "fc2":
             # 综合索引那一档对 FC2 只剩 JavDB，先问 FC2 自己与存档站；取齐就不再问 JavDB。
             try:
-                take(provider.fc2(code, deadline=deadline, route=FC2_FEED_SITES))
+                take(provider.fc2(code, deadline=deadline, route=FC2_FEED_SITES, **callbacks))
             except DeadlineExceeded:
                 raise
             except Exception:  # noqa: BLE001 - 这几站都没给就照常问综合索引，原因由那一步报
                 pass
         if not (all(name in fields for name in WANTED) and cover):
             try:
-                take(provider.community(code, deadline=deadline, route=metadata_routes.community_route(code)))
+                take(provider.community(code, deadline=deadline, route=metadata_routes.community_route(code), **callbacks))
             except DeadlineExceeded:
                 raise
             except Exception:
@@ -324,6 +337,16 @@ def fetch_cover(contract, code: str,
                 if metadata_routes.classify(code) in COVER_FALLBACK_TYPES else None)
     siblings = ()
     try:
+        if cover_url and not (contract.cover_root / (code + '.jpg')).exists() and not _recorded_cover_url(contract.cover_root, code):
+            from .cover_review import first_picture
+            first = first_picture(transport, code, cover_url, deadline)
+            if first is not None:
+                candidate, size, data = first
+                digest = hashlib.sha256(data).hexdigest()
+                return data, size, {'code': code, 'source': candidate.source, 'source_url': candidate.url,
+                                    'raw_sha256': digest, 'installed_sha256': digest, 'width': size[0],
+                                    'height': size[1], 'title': artwork_title(snapshots),
+                                    'resolver': 'first-picture', 'checked_at': time.time()}
         if provider is not None:
             try:
                 siblings = provider._official_candidates(code, deadline=deadline, absent=FC2_BROWSER_SITES)
@@ -550,24 +573,48 @@ def ensure_cover(contract, code: str, cover_url: str | None = None) -> bool:
     key = normalise_code_key(code)
     if not key or is_korean_mib_code(key):
         return False
-    if has_local_cover(contract.cover_root, key):
+    if cover_search_finished(contract.cover_root, key):
         return True
     try:
+        from . import cover_review
+        from .cover_artwork import metadata_snapshots
+        target = Path(contract.cover_root) / f'{key}.jpg'
+        prior = cover_review._load(target.with_suffix('.scraping.json'))
+        attempt = cover_attempt(contract.cover_root, key)
+        if target.is_file() and prior.get('resolver') == 'first-picture' and not attempt:
+            record_cover_attempt(contract, key, ok=True)
+            return True
+        if ((target.is_file() and cover_review.managed(target, prior))
+                or (not target.is_file() and attempt and not attempt.get('ok'))):
+            from .cover_source_sweep import background_provider
+            provider = background_provider(contract.follow_secrets_root)
+            try:
+                cover_review.sweep(provider, target, snapshots=metadata_snapshots(
+                    contract.follow_sources_root / 'library-metadata', key),
+                    deadline=time.monotonic() + COVER_SECONDS)
+            finally:
+                provider.close()
+            if not target.is_file():
+                from .jav_cover_fetch import NotFound, Unavailable, NO_CANDIDATES_CODE
+                if cover_review.review_result(target):
+                    raise NotFound(NO_CANDIDATES_CODE)
+                raise Unavailable('errors.javCoverFetch.catalogUnfinished')
+            record_cover_attempt(contract, key, ok=True)
+            return True
         data, size, evidence = fetch_cover(contract, key, cover_url)
         with contract.database.read_connection() as connection:
             row = connection.execute('SELECT title FROM feed_discovery WHERE code=?', (key,)).fetchone()
         if row and not evidence.get('title'):
             evidence = {**evidence, 'title': row['title']}
-        from .community_catalog import origin_of
         from .images import measure_image_file
         target = Path(contract.cover_root) / f'{key}.jpg'
         kept = measure_image_file(target)
-        incoming_community = origin_of(str(evidence.get('source_url') or '')) in ('javdb', 'javbus')
-        if kept and incoming_community and size[0] * size[1] <= kept[0] * kept[1]:
+        if kept and size[0] * size[1] <= kept[0] * kept[1]:
             record_cover_attempt(contract, key, ok=True)
             return True
         install_cover(target, key, data, size, evidence=evidence,
-                      portrait=fetch_portrait(contract, str(evidence.get('source_url') or '')))
+                      portrait=(None if evidence.get('resolver') == 'first-picture' else
+                                fetch_portrait(contract, str(evidence.get('source_url') or ''))))
     except Exception as error:
         record_cover_attempt(contract, key, ok=False, error=error)
         raise
@@ -626,7 +673,7 @@ def _scrape_fields(contract, provider, row) -> bool:
     """取一部的资料写进壳。返回取没取到；取不到的原因写在壳的 `scrape_error` 上。"""
     code = row["code"]
     try:
-        fields, cover = collect(provider, code)
+        fields, cover = collect(provider, code, cover_root=contract.cover_root)
     except Exception as error:  # noqa: BLE001 - 原因要写到壳上给人看
         with contract.database.write_transaction() as connection:
             connection.execute(

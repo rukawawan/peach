@@ -1,5 +1,4 @@
-/* 侧栏光晕的详细设置，照 feralui.dev/gradients 的工作台面板来：参数行是「84px 标签 + 自绘拉条 +
- * 右侧等宽读数」，颜色行点开在自己下方弹一张色板。
+/* 侧栏光晕的参数使用 BoardUI Slider，颜色行点开后在下方显示色板。
  * 取证见 docs/reference-snapshots/feralui-studio-boardui-accent-measured.md。
  *
  * 预设色块在这一屏和侧栏底部那张配色卡上是同一组色块、同一份写入（`GlowPresetGrid`），两处读的都是
@@ -9,6 +8,8 @@
  * 颗粒、柔化、大小和三枚颜色于是全都管不着任何东西，这一档把它们收起来，换一句说明颜色由明暗
  * 主题给。漂移速度不收——自带那两团也在漂。「恢复默认」同样不收，任何一档下都要能一步回到出厂那一套。 */
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { Button } from '@/components/base/buttons/button';
+import { SegmentedControl, SegmentedControlItem } from '@/components/base/segmented-control/segmented-control';
 
 import { closeAnchoredMenu, wireAnchoredMenu } from '@peach/legacy/ui';
 import {
@@ -20,8 +21,19 @@ import { GlowPresetGrid } from '../components/glow-preset-grid';
 import { useOverlayScrollbar } from '../components/overlay-scrollbar';
 import type { SettingsEditorHost } from './settings-panel-api';
 import { Icon } from './icon';
-import { DialRow } from './legacy-controls';
+import { GlowSlider } from './preference-controls';
 import { t } from '../../i18n';
+
+/** 色系键前的色点：各色系取色板里最能代表它的一档（石灰、夕阳红、阳光黄、草绿、浅水青、靛蓝、薰衣草、赭石），
+ * 「全部」把这些色点拼成一圈。 */
+const FAMILY_DOT_HEX: Record<string, string> = {
+  gray: '#8f98a4', red: '#f0574d', yellow: '#ffc24b', green: '#5da34f',
+  cyan: '#5ce3e6', blue: '#4478c0', purple: '#a67fd2', brown: '#a86a52',
+};
+const FAMILY_DOTS: Record<string, string> = {
+  ...FAMILY_DOT_HEX,
+  all: `conic-gradient(${[...Object.values(FAMILY_DOT_HEX).slice(1), FAMILY_DOT_HEX.red].join(', ')})`,
+};
 
 type Field = 'strength' | 'noise' | 'speed' | 'soften' | 'size';
 type Spot = 'spot1' | 'spot2' | 'spot3';
@@ -64,11 +76,18 @@ function StopRow({ host, spot, index, glow }: { host: SettingsEditorHost; spot: 
         <Icon name="chevron-down" />
       </button>
       <div className="popmenu" data-glow-stop-pop="" popover="manual" hidden ref={pop}>
-        <div data-glow-pills="" role="group" aria-label={t('settings:sidebarGlow.colorFamilies')}>
-          {GLOW_SWATCH_FAMILIES.map(([key, name]) => (
-            <button type="button" key={key} data-glow-pill={key} aria-pressed={key === family}
-              onClick={() => setFamily(key)}>{name}</button>
-          ))}
+        <div data-glow-pills="" className="peach-react">
+          <SegmentedControl aria-label={t('settings:sidebarGlow.colorFamilies')} className="flex-none" selectedKeys={[family]}
+            onSelectionChange={keys => { const next = [...keys][0]; if (typeof next === 'string') setFamily(next) }}>
+            {GLOW_SWATCH_FAMILIES.map(([key, name]) => (
+              <SegmentedControlItem key={key} id={key} data-glow-pill={key}>
+                <span className="inline-flex items-center gap-1.5">
+                  <span aria-hidden="true" data-glow-pill-dot="" style={{ '--glow-swatch': FAMILY_DOTS[key] } as CSSProperties} />
+                  {name}
+                </span>
+              </SegmentedControlItem>
+            ))}
+          </SegmentedControl>
         </div>
         <div data-glow-palette-frame="">
         <div ref={palette} data-glow-palette="" role="radiogroup" aria-label={t('settings:sidebarGlow.spotColor', { label })}>
@@ -100,14 +119,14 @@ export function GlowSettings({ host }: { host: SettingsEditorHost }) {
           {/* 拖动中只改参数、只排一帧重画；落盘留给松手那一下。其余玻璃面跟着走的只有速度，
               而它那两枚变量只能写在根上，所以拖动期间只有侧栏那一层在变，松手才铺到整页。 */}
           {FIELDS.map(([field, label, max]) => (
-            <DialRow key={field} field={field} label={label} max={max} value={glow[field]} hidden={native && field !== 'speed'}
+            <GlowSlider key={field} field={field} label={label} max={max} value={glow[field]} hidden={native && field !== 'speed'}
               onStep={(value) => { host.store.value.homeGlow[field] = value; host.changed('glowFrame') }}
               onSettle={() => { host.saveLocal(); if (field === 'speed') host.changed('glow') }} />
           ))}
         </div>
-        <div data-glow-actions="">
-          <button type="button" className="geist-button" data-glow-reset="" data-copy-interact=""
-            onClick={() => { host.store.value.homeGlow = normalizeHomeGlow(null); host.saveLocal(); host.changed('glow') }}>{t('settings:shared.reset')}</button>
+        <div data-glow-actions="" className="peach-react">
+          <Button variant="secondary" size="small" data-glow-reset="" data-copy-interact=""
+            onClick={() => { host.store.value.homeGlow = normalizeHomeGlow(null); host.saveLocal(); host.changed('glow') }}>{t('settings:shared.reset')}</Button>
         </div>
         </div>
       </section>

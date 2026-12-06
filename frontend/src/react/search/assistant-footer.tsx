@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties } from 'react';
+import { useRef, useState } from 'react';
 import { Popover } from 'react-aria-components';
 import { RiBarChartLine, RiRestartLine } from '@remixicon/react';
 import { MEDIA_SOURCE_ICONS } from '@peach/legacy/ui';
@@ -12,9 +12,11 @@ import { AIProviderLogo } from '../components/ai-provider-logo';
 import { LibraryLabel } from '../components/library-label';
 import { MenuDialog } from '../components/menu-dialog';
 import { QueryErrorNote } from '../components/query-error-note';
+import { SegmentBar } from '../components/segment-bar';
 import { ACCOUNT_DASHBOARDS, useAccountUsage } from '../settings/ai-account-usage';
 import { Disclosure, ExternalLink, Help, SourceMark } from '../settings/section';
 import { assistantCopy as copy } from './assistant-workspace';
+import { Chip } from '@/components/base/badges/chip';
 
 export type TokenUsage = { input_tokens: number; output_tokens: number };
 export type ConversationUsage = TokenUsage & { requests: number; measured: number };
@@ -66,7 +68,6 @@ export function ConversationUsagePopover({ usage, demo = false, pending = false,
   };
   const label = copy('usage');
   const numbers = new Intl.NumberFormat();
-  const percentages = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 });
   const total = usage.input_tokens + usage.output_tokens;
   const segments = [
     { key: 'usageInput', tokens: usage.input_tokens, color: 'bg-chart-4' },
@@ -85,10 +86,10 @@ export function ConversationUsagePopover({ usage, demo = false, pending = false,
       <MenuDialog aria-label={label} data-copy-choice-host="" className="flex min-w-0 flex-col gap-3 outline-none">
         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
           <p className="text-body-2-medium text-text-primary" data-copy-key="catalog.libraryAssistant.conversationUsage">{copy('conversationUsage')}</p>
-          {usage.requests ? <dl className="flex items-baseline gap-1 rounded-full bg-background-tertiary-default px-2 py-0.5 text-caption-1-regular text-text-secondary">
-            <dt data-copy-key="catalog.libraryAssistant.usageRequests">{copy('usageRequests')}</dt>
-            <dd className="text-text-primary tabular-nums">{numbers.format(usage.requests)}</dd>
-          </dl> : null}
+          {usage.requests ? <Chip variant="caption" color="neutral"><span className="inline-flex gap-1">
+            <span data-copy-key="catalog.libraryAssistant.usageRequests">{copy('usageRequests')}</span>
+            <span className="text-text-primary tabular-nums">{numbers.format(usage.requests)}</span>
+          </span></Chip> : null}
         </div>
         {usage.measured ? <>
           <dl>
@@ -97,22 +98,10 @@ export function ConversationUsagePopover({ usage, demo = false, pending = false,
               <dd className="order-first text-title-1-medium text-text-primary tabular-nums">{numbers.format(total)}</dd>
             </div>
           </dl>
-          <div aria-hidden="true" data-conversation-token-bar="" className="flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-background-tertiary-default">
-            {segments.filter(segment => segment.tokens > 0).map(segment => <span key={segment.key}
-              className={cx('min-w-0 basis-0', segment.color)} style={{ '--conversation-token-weight': segment.tokens } as CSSProperties} />)}
-          </div>
-          <dl className="inline-grid w-full grid-cols-2 gap-3">
-            {segments.map(segment => <div key={segment.key} className="flex min-w-0 flex-col gap-0.5">
-              <dt className="flex min-w-0 items-center gap-1.5 text-caption-1-regular text-text-secondary">
-                <span className={cx('size-2 shrink-0 rounded-full', segment.color)} aria-hidden="true" />
-                <span data-copy-key={'catalog.libraryAssistant.' + segment.key}>{copy(segment.key)}</span>
-              </dt>
-              <dd className="flex flex-wrap items-baseline gap-x-1.5 text-body-2-medium text-text-primary tabular-nums">
-                {numbers.format(segment.tokens)}
-                {total > 0 ? <span className="text-caption-1-regular text-text-secondary">{percentages.format(segment.tokens / total)}</span> : null}
-              </dd>
-            </div>)}
-          </dl>
+          <SegmentBar format={value => numbers.format(value)} segments={segments.map(segment => ({
+            key: segment.key, value: segment.tokens, color: segment.color,
+            name: <span data-copy-key={'catalog.libraryAssistant.' + segment.key}>{copy(segment.key)}</span>,
+          }))} />
         </> : null}
         {status ? <p className="text-caption-1-regular text-text-secondary" data-copy-key={'catalog.libraryAssistant.' + status}>{copy(status)}</p> : null}
         {usage.requests > 0 ? <Disclosure summary={

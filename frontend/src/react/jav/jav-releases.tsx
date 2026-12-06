@@ -41,7 +41,7 @@ import { releaseColumns } from './release-table-columns';
 import { CatalogDisplayControls } from '../catalog-grid/catalog-view-toggle';
 import { useCatalogView } from '../catalog-grid/catalog-view';
 import { useJavRectangle, useVisibleJavWorks } from './jav-selection';
-import { JavGlassSearch } from './jav-header';
+import { JavSectionSearch } from './jav-header';
 import { t } from '../../i18n';
 import { rememberPageSize, rememberedPageSize } from '../components/page-size-preferences';
 import { columnRangeKinds, columnValueSelected, readColumnFilters, toggleColumnValue, writeColumnFilters, type ColumnRange, type ColumnSelection } from '../../column-filters';
@@ -188,12 +188,11 @@ export function Releases({ readOnly, receipt, resource, query, navigate, clearTe
   const data = releases.data;
   const tagChoices = (data?.facets.tags || []).map(row => ({ id: row.name, label: row.name, count: row.count,
     selected: releaseColumnValues(filters, 'tag').includes(row.name) }));
-  useVisibleJavWorks(data?.items || []);
-  const waiting = releases.isPending;
-  const facetsPending = waiting || releases.isPlaceholderData;
-  const tagsPending = facetsPending || (reading && !tagChoices.length);
+  const waiting = releases.isPending || releases.isPlaceholderData;
+  useVisibleJavWorks(waiting ? [] : data?.items || []);
+  const tagsPending = waiting || (reading && !tagChoices.length);
   const facetError = data ? undefined : releases.error;
-  const rectangle = useJavRectangle(!waiting && !releases.isPlaceholderData);
+  const rectangle = useJavRectangle(!waiting);
   const filtered = !!(filters.performer || filters.studio || filters.tag || filters.column_filters || filters.q || filters.code);
   const pages = Math.max(1, Math.ceil((data?.total || 0) / filters.size));
   useEffect(() => {
@@ -201,6 +200,11 @@ export function Releases({ readOnly, receipt, resource, query, navigate, clearTe
     setFilters(current => ({ ...current, page: pages }));
     writeJavQuery({ page: pages > 1 ? String(pages) : '' });
   }, [data, releases.isPlaceholderData, filters.page, pages]);
+  const empty = !waiting && !releases.error && !data?.items.length ? <EmptyState icon={RiRssLine} title={filtered ? t('catalog:javReleases.noMatches') : t('catalog:javReleases.emptyTitle')}
+      actions={filtered ? <Button size="small" onClick={clear}>{t('catalog:shared.clearFilters')}</Button>
+        : <ButtonLink size="small" href="/subscriptions?tab=add">{t('catalog:javReleases.addSubscription')}</ButtonLink>}>
+      {filtered ? t('catalog:javReleases.clearFiltersHint') : t('catalog:javReleases.emptyHint')}
+    </EmptyState> : null;
   return <section ref={section} aria-label={t('catalog:entityHero.subscribeNewReleases')} aria-busy={waiting || releases.isFetching} className="flex min-w-0 scroll-mt-24 flex-col gap-4">
     {waiting ? <div data-catalog-tiers="" className={JAV_CATALOG_TIERS} aria-busy="true" dangerouslySetInnerHTML={{ __html: TIER_PLACEHOLDERS }} /> : null}
     {data && (data.facets.performers.length || data.facets.studios.length) ? <div data-catalog-tiers="" data-release-tiers="" className={JAV_CATALOG_TIERS}>
@@ -222,21 +226,21 @@ export function Releases({ readOnly, receipt, resource, query, navigate, clearTe
       </div> : null} bottom={<>
         <span data-catalog-readout="">{waiting ? <span data-skeleton="count" aria-hidden className="relative inline-block h-3.5 w-37.5 rounded-md align-middle skeleton-sheen" />
           : filtered ? t('catalog:javReleases.matchedCount', { matched: data?.total || 0, count: data?.candidate_total || 0 }) : t('catalog:countLabel.works', { count: data?.total || 0 })}</span>
-        <JavGlassSearch tab="releases" />
+        {view !== 'list' && <JavSectionSearch tab="releases" />}
         {filtered ? <FilterActionButton onPress={clear}>{t('catalog:shared.clearFilters')}</FilterActionButton> : null}
         <FilterToolbarControls tools={<>
           <Shuffle onPress={reshuffle} busy={filters.sort === 'random' && releases.isFetching} />
           <CatalogDisplayControls cardLayout={<Segments label={t('catalog:entityFilter.javCardLayout')} value={layout} options={JAV_LAYOUTS} onChange={storeJavLayout} />} />
         </>} fields={<>
           <FilterDropdown id="jav-release-performers" orderKey="performer" label={t('catalog:shared.performers')}
-            pending={facetsPending} error={facetError} withAvatar
+            pending={waiting} error={facetError} withAvatar
             choices={(data?.facets.performers || []).map(person => ({ id: person.name, label: person.name, count: person.count,
             selected: releaseColumnValues(filters, 'performer').includes(person.name),
             leading: <ColumnFilterAvatar person={person} /> }))} onSelect={name => choose('performer', name)}
             active={releaseColumnSelection(filters, 'performer') !== undefined}
             onClear={releaseColumnSelection(filters, 'performer') !== undefined ? () => chooseValues('performer', undefined) : undefined} />
           <FilterDropdown id="jav-release-studios" orderKey="studio" label={t('catalog:shared.label')}
-            pending={facetsPending} error={facetError} withAvatar
+            pending={waiting} error={facetError} withAvatar
             choices={(data?.facets.studios || []).map(studio => ({ id: studio.name, label: studio.name, count: studio.count,
             selected: releaseColumnValues(filters, 'studio').includes(studio.name),
             leading: <ColumnFilterStudioAvatar studio={studio} /> }))} onSelect={name => choose('studio', name)}
@@ -268,31 +272,27 @@ export function Releases({ readOnly, receipt, resource, query, navigate, clearTe
     }>{metadataAction.error}</Note> : null}
     {reading && metadata ? <div data-jav-metadata="" className="min-w-0"><TaskProgress kind={activityKind('jav-discovery-metadata')}
       label={t('catalog:javMetadata.loadingProgress', { completed: metadata.completed, count: metadata.total })} value={metadata.completed} total={metadata.total} /></div> : null}
-    {readOnly ? null : <CoverQueue scope={t('catalog:javReleases.coverQueueScope')} fetchOne={fetchReleaseCover}
+    {readOnly || waiting ? null : <CoverQueue scope={t('catalog:javReleases.coverQueueScope')} fetchOne={fetchReleaseCover}
       codes={(data?.items || []).filter(item => item.cover_state === 'queued' && !item.cover_url).map(item => item.code)}
       settled={(got, total) => {
         receipt(got === total ? t('catalog:javReleases.coversFetched', { count: total }) : t('catalog:javReleases.coversPartial', { got, count: total }));
         void releases.refetch();
       }} />}
-    {!waiting && !releases.error && !data?.items.length && (view === 'cards' || !filtered) ? <EmptyState icon={RiRssLine} title={filtered ? t('catalog:javReleases.noMatches') : t('catalog:javReleases.emptyTitle')}
-      actions={filtered ? <Button size="small" onClick={clear}>{t('catalog:shared.clearFilters')}</Button>
-        : <ButtonLink size="small" href="/subscriptions?tab=add">{t('catalog:javReleases.addSubscription')}</ButtonLink>}>
-      {filtered ? t('catalog:javReleases.clearFiltersHint') : t('catalog:javReleases.emptyHint')}
-    </EmptyState> : null}
+    {view === 'cards' && empty}
     {action.error ? <Note tone="error">{action.error}</Note> : null}
-    {view === 'list' ? waiting || data?.items.length || filtered ? <ReleaseTable items={data?.items || []} waiting={waiting} filters={filters} tableTop={tableTop}
+    {view === 'list' ? waiting || data ? <ReleaseTable empty={empty} items={data?.items || []} waiting={waiting} filters={filters} tableTop={tableTop}
       selecting={!releases.isPlaceholderData}
       studios={data?.facets.studios || []} javImage={settings.value.javImage} readOnly={readOnly} navigate={navigate}
       facets={data?.facets} onFilter={chooseValues} onRange={chooseRange}
       onTag={value => choose('tag', value)} onSort={setSort} wanting={item => action.busy === String(item.id)}
       onWant={want} onResource={item => resource(resourcePrefill(item))} /> : null
-    : <div data-media-grid="" className={JAV_RECOMMENDATION_GRID} style={{ '--card-ratio': ratio } as CSSProperties} {...rectangle}>
+    : waiting ? null : <div data-media-grid="" className={JAV_RECOMMENDATION_GRID} style={{ '--card-ratio': ratio } as CSSProperties} {...rectangle}>
       {(data?.items || []).map(item => <DiscoveryCard key={item.id} item={item} layout={layout} javImage={settings.value.javImage}
         readOnly={readOnly} navigate={navigate} tag={releaseColumnValues(filters, 'tag')} onTag={value => choose('tag', value)}
         wanting={action.busy === String(item.id)} onWant={() => want(item)}
         onResource={() => resource(resourcePrefill(item))} badge={filters.sort === 'taste' || selectedRanges.taste ? <TasteChip value={item.taste_score} /> : undefined} />)}
     </div>}
-    {data ? <DataTableFooter label={t('catalog:javTabs.newReleases')} total={data.total}
+    {data && !waiting ? <DataTableFooter label={t('catalog:javTabs.newReleases')} total={data.total}
       pagination={{ pageIndex: filters.page - 1, pageSize: filters.size }} onChange={changePage}
       scrollTarget={view === 'list' ? tableTop : undefined}
       stickyHeader={() => section.current?.querySelector<HTMLElement>('[data-filter-frame]') ?? null}

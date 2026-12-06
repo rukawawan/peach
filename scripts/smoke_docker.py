@@ -177,7 +177,7 @@ from contextlib import closing
 import sqlite3
 import sys
 from peach.config import DATABASE_PATH, MIGRATIONS_DIR
-from peach.migrations import plan
+from peach.migrations import plan, readonly_uri
 
 migrations, pending = plan(DATABASE_PATH, MIGRATIONS_DIR)
 assert not pending
@@ -189,7 +189,7 @@ if previous_count < len(migrations):
     assert len(plan(backups[0], MIGRATIONS_DIR)[1]) == len(migrations) - previous_count
     paths.append(backups[0])
 for path in paths:
-    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as connection:
+    with closing(sqlite3.connect(readonly_uri(path), uri=True)) as connection:
         assert connection.execute("PRAGMA quick_check").fetchone()[0] == "ok"
         assert connection.execute("SELECT name FROM asset WHERE id=?", (int(sys.argv[2]),)).fetchone() == ("fixture.mp4",)
 """, str(previous_migrations), str(asset))
@@ -236,6 +236,54 @@ def transcode_checks(name: str, identity: str = "1000:1000") -> None:
                                     "-show_entries", "stream=codec_name,pix_fmt", "-of", "json",
                                     "/data/smoke-media/" + filename))
         assert report["streams"][0] == {"codec_name": "h264", "pix_fmt": "yuv420p"}, report
+
+
+def tunnel_and_repair_checks(name: str, identity: str = "1000:1000") -> None:
+    """用应用的搜索路径运行隧道客户端和索引修复工具，核对随镜像提供的对应源码。"""
+    exec_as(name, identity, "python", "-c", """
+import hashlib
+import json
+import subprocess
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from peach import mp4recover, settings_file, tunnel
+from peach.ffmpeg import FFmpegResolver
+from peach.mp4repair import _top_level
+
+doc = Path('/usr/local/share/doc')
+cloudflared = tunnel.resolve_binary()
+assert cloudflared is not None
+assert 'cloudflared version' in subprocess.check_output([cloudflared, '--version'], text=True)
+assert 'Apache License' in (doc / 'cloudflared/LICENSE').read_text()
+tools = settings_file.active().directory('tools')
+untrunc = mp4recover.untrunc_path(tools)
+assert untrunc is not None
+source = doc / 'untrunc'
+lock = json.loads((source / 'scripts/untrunc-sources.json').read_text())
+assert lock['version'] in subprocess.check_output([untrunc, '-V'], text=True)
+for entry in lock['sources']:
+    with (source / 'sources' / entry['archive']).open('rb') as stream:
+        assert hashlib.file_digest(stream, 'sha256').hexdigest() == entry['sha256']
+assert (source / 'scripts/build_untrunc_linux.sh').is_file()
+assert (source / 'LICENSE-untrunc').is_file() and (source / 'LICENSE-FFmpeg').is_file()
+resolver = FFmpegResolver(tools / 'ffmpeg')
+ffmpeg, ffprobe = resolver.ffmpeg().path, resolver.ffprobe().path
+with TemporaryDirectory() as directory:
+    root = Path(directory)
+    reference = root / 'reference.mp4'
+    subprocess.run([ffmpeg, '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=128x96:rate=10',
+                    '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000', '-t', '2',
+                    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', reference], check=True)
+    with reference.open('rb') as stream:
+        last = list(_top_level(stream))[-1]
+    assert last[0] == b'moov'
+    broken = root / 'broken.mp4'
+    broken.write_bytes(reference.read_bytes()[:last[1]])
+    result = mp4recover.recover(broken, [reference], untrunc=untrunc, ffmpeg=ffmpeg,
+                                ffprobe=ffprobe, work=root / 'repaired')
+    assert not mp4recover.missing_index(result.path) and result.coverage > .95
+    assert abs(result.duration - 2) < .2
+""")
 
 
 def ocr_checks(name: str, identity: str = "1000:1000") -> None:
@@ -356,6 +404,7 @@ def main() -> None:
         media = json.loads(request(name, f"/stream?id={asset}", headers={"Range": "bytes=0-63"}))
         assert media == {"status": 206, "size": 64}, media
         transcode_checks(name)
+        tunnel_and_repair_checks(name)
         amane_checks(name)
         ocr_checks(name)
         config_path = "/data/config.toml"
@@ -388,7 +437,7 @@ def main() -> None:
             published_upgrade_checks(f"{name}-upgrade-{index}", previous, args.image)
 
         print(json.dumps({"image": args.image, "checks": ["first-setup", "non-root", "ready", "auth", "configuration",
-                                                         "scan", "range", "vaapi-stack", "transcode-fallback",
+                                                         "scan", "range", "vaapi-stack", "transcode-fallback", "tunnel-client", "mp4-recovery",
                                                          "amane-prerequisites", "visual-ocr", "reload", "restart", "persistence",
                                                          "uid-gid-migration", "published-image-upgrade",
                                                          "group-add", "readonly-data",

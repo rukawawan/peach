@@ -127,6 +127,9 @@ JAVARCHIVE_ROWS = {
 
 # ---- 一本道 ----
 
+#: DUGA 搜索页标题中带括号的作品数。
+DUGA_RESULT_COUNT = r'[（(]([\d,]+)作品[）)]'
+
 #: 一本道自己在页面、作品目录与文件名里的写法。
 ONEPONDO_MARKS = ("1pon", "一本道", "1pondo")
 

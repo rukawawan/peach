@@ -4,7 +4,7 @@
  * 分组方式和筛选项按**整条队列**算，卡片只画当前这一页：筛选里的计数说的是队列，不是
  * 这一屏。筛选条高度保持不变，勾选项目时不会把下滑后吸顶的内容往下推。 */
 import { useLayoutEffect, useRef, useState } from 'react';
-import { RiCheckDoubleLine } from '@remixicon/react';
+import { SelectItemsIcon } from '../components/action-icons';
 
 import { Button } from '@/components/base/buttons/button';
 import { Select, SelectItem } from '../components/select';
@@ -12,6 +12,7 @@ import { exitPageSelection } from '../components/page-selection';
 import { SelectionDock, type DockAction } from '../components/selection-dock';
 import { FilterGlassRows, FilterSearch } from '../components/filter-glass';
 import { useViewGlide } from '../components/use-view-glide';
+import { radioGroupKeys, radioKey } from '../components/radio-keys';
 import type { ReviewGroup, ReviewGrouping, ReviewQueue, ReviewRow } from './review';
 import { commonReviewSources, REVIEW_QUEUES, REVIEW_QUEUE_LABELS } from './review';
 import { t } from '../../i18n';
@@ -69,7 +70,7 @@ export function BulkToolbar(props: BulkToolbarProps) {
   const stateRow = useRef<HTMLDivElement>(null);
   const controlRow = useRef<HTMLDivElement>(null);
   const [joinedRows, setJoinedRows] = useState(false);
-  const stateGlide = useViewGlide(statePane, stateRow, '[data-entity-state][aria-pressed="true"]', queueView);
+  const stateGlide = useViewGlide(statePane, stateRow, '[data-entity-state][aria-checked="true"]', queueView);
   useLayoutEffect(() => {
     const states = stateRow.current, controls = controlRow.current;
     const statusLine = states?.parentElement;
@@ -96,10 +97,10 @@ export function BulkToolbar(props: BulkToolbarProps) {
         bottomClassName={showControls ? 'min-h-12 max-w-full flex-none [&>*]:shrink-0' : 'hidden'}
         bottomRef={controlRow}
         panes={<span ref={statePane} data-view-glide="" aria-hidden="true" />}
-        top={<div ref={stateRow} role="group" aria-label={t('manage:reviewToolbar.reviewStatus')} data-entity-states=""
-          onPointerLeave={stateGlide.leave}>
+        top={<div ref={stateRow} role="radiogroup" aria-label={t('manage:reviewToolbar.reviewStatus')} data-entity-states=""
+          onPointerLeave={stateGlide.leave} onKeyDown={radioGroupKeys}>
           {REVIEW_QUEUES.map(key => <button key={key} type="button" data-entity-state={key} data-entity-press=""
-            disabled={busy} aria-pressed={queueView === key} onPointerEnter={stateGlide.hover}
+            disabled={busy} {...radioKey(queueView === key)} onPointerEnter={stateGlide.hover}
             onClick={() => { if (key !== queueView) onQueueChange(key) }}>
             <span data-copy-key={`review.queue.${key}`}>{REVIEW_QUEUE_LABELS[key]}</span>{' '}
             <span className="ms-1.5 tabular-nums text-caption-1-medium text-text-secondary">
@@ -138,8 +139,8 @@ export function BulkToolbar(props: BulkToolbarProps) {
             ))}
           </Select>
         ) : null}
-        {locked ? null : <Button variant="secondary" size="small" leadingIcon={RiCheckDoubleLine}
-          aria-pressed={allShown} disabled={busy} onClick={toggleAll}>
+        {locked ? null : <Button variant="secondary" size="small" leadingIcon={SelectItemsIcon}
+          disabled={busy} onClick={toggleAll}>
           {allShown ? t('manage:reviewToolbar.clearSelection') : filter ? t('manage:reviewToolbar.selectGroup') : t('manage:reviewToolbar.selectPage')}
         </Button>}
         {!locked && metadata && queueView === 'pending' && onAdoptOfficial

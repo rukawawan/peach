@@ -46,7 +46,7 @@ describe('设计决定：数据管理、索引页与资料页头', () => {
         }
         const below = actions.top >= heading.bottom - 1;
         if (below) {
-          assert.ok(Math.abs(actions.left - toolbar.left) < 1, `${width}px 换行操作区未左对齐`);
+          assert.ok(Math.abs(actions.left - heading.left) < 1, `${width}px 换行操作区未与标题左对齐`);
         } else {
           assert.ok(actions.left >= heading.right, `${width}px 操作区与标题重叠`);
           assert.ok(Math.max(...buttons.map((b) => b.top)) - Math.min(...buttons.map((b) => b.top)) < 2,
@@ -55,9 +55,9 @@ describe('设计决定：数据管理、索引页与资料页头', () => {
         if (width === 1698) assert.equal(below, false);
         if (width <= 650) assert.equal(below, true);
         const authorButtons = await page.locator('[data-follow-author-controls]').evaluateAll(groups => groups.map(group =>
-          [...group.querySelectorAll(':scope > span:last-child > button')].map(button => button.getBoundingClientRect().top)));
+          [...group.querySelectorAll(':scope > button')].map(button => button.getBoundingClientRect().top)));
         assert.ok(authorButtons.every(tops => tops.length === 2 && Math.abs(tops[0]! - tops[1]!) < 1),
-          `${width}px 创作者卡的全选与收起按钮被拆行`);
+          `${width}px 创作者卡的检查与收起按钮被拆行`);
       }
       assert.deepEqual(opened.problems, []);
     } finally {
@@ -127,6 +127,28 @@ describe('设计决定：数据管理、索引页与资料页头', () => {
     ['/data-cleanup/batch-delete', 'batch-delete'],
   ] as const;
   for (const viewport of [DESKTOP, MOBILE]) {
+    it(`资源同步来源卡的连接状态在右上角（${viewport.name}）`, { timeout: 60_000 }, async () => {
+      const opened = await visit(browser, '/data-cleanup/resource-sync', viewport, async page => {
+        await page.route('**/api/resource-sync/apply', route => route.fulfill({ json: { status: 'idle' } }));
+        await page.route('**/api/resource-sync/scan', route => route.fulfill({ json: {
+          status: 'complete', sources: [{ location: 'local', online: true, missing: 3, unreadable: 0 }],
+        } }));
+      });
+      try {
+        const status = opened.page.locator('#resource-sync [data-snapshot-stat] [data-mount="online"]');
+        await status.waitFor();
+        const position = await status.evaluate(element => {
+          const card = element.closest('[data-snapshot-stat]')!;
+          const { top, right, width } = card.getBoundingClientRect();
+          const badge = element.getBoundingClientRect();
+          return { top: badge.top - top, right: right - badge.right, inRightHalf: badge.left >= right - width / 2 };
+        });
+        assert.ok(position.top >= 0 && position.top < 32);
+        assert.ok(position.right >= 0 && position.right < 24);
+        assert.ok(position.inRightHalf);
+      } finally { await opened.close(); }
+    });
+
     it(`资源同步的错误整行对齐，说明和检查按钮不移位（${viewport.name}）`, { timeout: 60_000 }, async () => {
       let unavailable = false;
       const opened = await visit(browser, '/data-cleanup/resource-sync', viewport, async page => {
@@ -223,32 +245,24 @@ describe('设计决定：数据管理、索引页与资料页头', () => {
     });
   }
 
-  it('工具页标题和链接读数采用 Medium，说明采用 Caption 1 Regular', { timeout: 60_000 }, async () => {
+  it('链接管理把检查入口放在页首，资源同步保留卡片标题', { timeout: 60_000 }, async () => {
     const opened = await visit(browser, '/data-cleanup/links', DESKTOP);
     try {
       const page = opened.page;
-      for (const [path, id, name] of [
-        ['/data-cleanup/links', 'link-manager', '链接管理'],
-        ['/data-cleanup/resource-sync', 'resource-sync', '资源同步'],
-      ]) {
-        await page.goto(new URL(path!, page.url()).href);
-        await page.locator(`#${id}-title`).waitFor({ timeout: 15_000 });
-        await settle(page);
-        const heading = await page.locator(`#${id}-title`).evaluate(node => {
-          const css = getComputedStyle(node);
-          return [css.fontSize, css.fontWeight, css.lineHeight, css.marginBottom];
-        });
-        assert.deepEqual(heading, ['20px', '500', '26px', '8px'], `${name}标题样式`);
-        assert.equal(await page.locator(`#${id} > h2, #${id} > h3`).count(), 0, '出现了框外标题');
-        if (id === 'link-manager') {
-          const styles = await page.locator('#link-manager .link-stat-grid').evaluate(node => {
-            const label = getComputedStyle(node.querySelector('span')!);
-            const figure = getComputedStyle(node.querySelector('b')!);
-            return [label.fontSize, label.fontWeight, label.lineHeight, figure.fontSize, figure.fontWeight, figure.lineHeight];
-          });
-          assert.deepEqual(styles, ['12px', '400', '16px', '20px', '500', '26px']);
-        }
-      }
+      const header = page.locator('#link-manager header').first();
+      await header.getByRole('heading', { name: '链接管理', exact: true }).waitFor();
+      assert.equal(await header.locator('[data-link-check]').count(), 1);
+      await page.locator('#link-manager [data-snapshot-stat]').getByText('链接总数').waitFor();
+      await page.goto(new URL('/data-cleanup/resource-sync', page.url()).href);
+      const heading = page.locator('#resource-sync-title');
+      await heading.waitFor();
+      await settle(page);
+      const style = await heading.evaluate(node => {
+        const css = getComputedStyle(node);
+        return [css.fontSize, css.fontWeight, css.lineHeight, css.marginBottom];
+      });
+      assert.deepEqual(style, ['20px', '500', '26px', '8px']);
+      assert.equal(await page.locator('#resource-sync > h2, #resource-sync > h3').count(), 0);
       assert.deepEqual(opened.problems, []);
     } finally { await opened.close() }
   });
@@ -417,7 +431,7 @@ describe('设计决定：数据管理、索引页与资料页头', () => {
       assert.deepEqual(lifted, ['matrix(1.05, 0, 0, 1.05, 0, -4)', 'matrix(1, 0, 0, 1, 10, -1.8)']);
       // 点点点菜单外宽 172px，同旧卡片菜单。
       await page.locator('#stats [data-playlist-card="1"] [data-playlist-menu]').click();
-      const panel = page.locator(':has(> [role="dialog"][aria-label="播放列表操作：列表1"])');
+      const panel = page.locator(':has(> [role="menu"][aria-label="播放列表操作：列表1"])');
       await panel.waitFor({ timeout: 5_000 });
       assert.equal(await panel.evaluate((element) => getComputedStyle(element).width), '172px');
       assert.deepEqual(opened.problems, []);
@@ -546,20 +560,20 @@ describe('设计决定：数据管理、索引页与资料页头', () => {
       await page.emulateMedia({ reducedMotion: 'no-preference' });
       const trigger = page.locator('[data-playlist-card="1"] [data-playlist-menu]');
       await trigger.click();
-      const menu = page.getByRole('dialog', { name: '播放列表操作：列表1' });
-      await menu.getByRole('button', { name: '编辑名称' }).hover();
+      const menu = page.getByRole('menu', { name: '播放列表操作：列表1' });
+      await menu.getByRole('menuitem', { name: '编辑名称' }).hover();
       const pane = menu.locator('[data-moving-surface]');
       await pane.waitFor();
-      await menu.getByRole('button', { name: '删除播放列表' }).hover();
+      await menu.getByRole('menuitem', { name: '删除播放列表' }).hover();
       await page.waitForFunction(() => {
         const host = document.querySelector('[data-surface-host="hover"]')!;
         const pane = host.querySelector('[data-moving-surface]')!.getBoundingClientRect();
-        const button = [...host.querySelectorAll('button')].at(-1)!.getBoundingClientRect();
-        return Math.abs(pane.y - button.y) < 1;
+        const row = [...host.querySelectorAll('[role="menuitem"]')].at(-1)!.getBoundingClientRect();
+        return Math.abs(pane.y - row.y) < 1;
       });
-      await page.keyboard.press('Tab');
+      await page.keyboard.press('ArrowDown');
       assert.equal(await pane.isVisible(), false);
-      await menu.getByRole('button', { name: '编辑名称' }).click();
+      await menu.getByRole('menuitem', { name: '编辑名称' }).click();
       const modal = page.locator('[data-modal-motion]');
       await modal.waitFor();
       await modal.getByRole('textbox', { name: '名称' }).waitFor();
@@ -568,7 +582,7 @@ describe('设计决定：数据管理、索引页与资料页头', () => {
       await modal.locator('form').getByRole('button', { name: '取消', exact: true }).click();
       await modal.waitFor({ state: 'detached' });
       await trigger.click();
-      await menu.getByRole('button', { name: '编辑名称' }).focus();
+      await menu.getByRole('menuitem', { name: '编辑名称' }).focus();
       await page.keyboard.press('Enter');
       await modal.waitFor();
       assert.equal(await modal.getAttribute('data-motion-instant'), 'true');
@@ -602,15 +616,17 @@ describe('设计决定：数据管理、索引页与资料页头', () => {
         });
         await page.getByRole('button', { name: '添加标签规则', exact: true }).click();
         const input = page.getByRole('combobox', { name: '标签名称' });
+        const toggle = page.locator('[data-tag-name-combobox] button[aria-haspopup="listbox"]');
+        assert.equal(await toggle.isVisible(), false);
         const idle = await input.boundingBox();
         assert.ok(idle);
         await input.fill('tag');
-        await page.locator('dialog[open] .ui-geist-spinner').waitFor();
+        await page.locator('[data-modal-surface] [data-action-spinner]').waitFor();
         const busy = await input.boundingBox();
         assert.ok(busy);
         assert.ok(Math.abs(idle.x - busy.x) < 1, '加载图标改变了输入文字的起点');
-        const slot = await page.locator('dialog[open] .ui-geist-spinner').evaluate(node => {
-          const icon = node.getBoundingClientRect(), slot = node.parentElement!.getBoundingClientRect();
+        const slot = await page.locator('[data-modal-surface] [data-action-spinner]').evaluate(node => {
+          const icon = node.firstElementChild!.getBoundingClientRect(), slot = node.getBoundingClientRect();
           return { width: slot.width, height: slot.height,
             centerX: icon.x + icon.width / 2 - slot.x - slot.width / 2,
             centerY: icon.y + icon.height / 2 - slot.y - slot.height / 2 };
@@ -619,21 +635,21 @@ describe('设计决定：数据管理、索引页与资料页头', () => {
         assert.ok(Math.abs(slot.centerX) < 1 && Math.abs(slot.centerY) < 1, '加载图标没有在占位框内居中');
         release();
         await page.getByRole('option').first().waitFor();
-        await page.locator('[data-trigger="ComboBox"] > .ovtrack.ov-y:not([hidden])').waitFor();
+        await page.locator('[data-trigger="ComboBox"] .ovtrack.ov-y:not([hidden])').waitFor();
         const geometry = await page.locator('[data-trigger="ComboBox"]').evaluate(menu => {
           const panel = menu.getBoundingClientRect();
-          const track = menu.querySelector<HTMLElement>(':scope > .ovtrack.ov-y:not([hidden])')!.getBoundingClientRect();
-          return { edgeGap: panel.right - track.right, countGaps: [...menu.querySelectorAll('[role="option"] > span:last-child')]
+          const track = menu.querySelector<HTMLElement>('.ovtrack.ov-y:not([hidden])')!.getBoundingClientRect();
+          return { edgeGap: panel.right - track.right, countGaps: [...menu.querySelectorAll('[data-tag-option-count]')]
             .map(count => track.left - count.getBoundingClientRect().right) };
         });
         assert.ok(geometry.edgeGap >= 0 && geometry.edgeGap <= 2, '滚动条没有贴在候选面板右边缘');
         assert.ok(geometry.countGaps.every(gap => gap >= 4), '滚动条命中区与标签计数重叠');
         await input.press('Escape');
-        await page.getByRole('listbox', { name: '搜索结果' }).waitFor({ state: 'hidden' });
-        assert.equal(await page.locator('dialog[open]').count(), 1, '收起候选时关闭了标签表单');
+        await page.locator('[data-trigger="ComboBox"] [role=listbox]').waitFor({ state: 'hidden' });
+        assert.equal(await page.locator('[data-modal-surface]').count(), 1, '收起候选时关闭了标签表单');
         assert.equal(await input.inputValue(), 'tag');
         await input.press('Escape');
-        await page.locator('dialog[open]').waitFor({ state: 'hidden' });
+        await page.locator('[data-modal-surface]').waitFor({ state: 'hidden' });
         assert.deepEqual(opened.problems, []);
       } finally {
         release();
@@ -829,7 +845,7 @@ describe('设计决定：数据管理、索引页与资料页头', () => {
         try {
           const { page } = opened;
           if (example.path === '/settings/diagnostics') {
-            await page.locator('summary').filter({ hasText: '空清单样例 · 0 项' }).click();
+            await page.getByRole('button', { name: '空清单样例 · 0 项', exact: true }).click();
           }
           const empty = page.locator('[data-empty-state]').filter({
             has: page.getByRole('heading', { name: example.title, exact: true }),
@@ -1128,21 +1144,22 @@ describe('设计决定：数据管理、索引页与资料页头', () => {
         ],
       });
       try {
-        await opened.page.waitForFunction(() => {
+        const FIGURE = '[data-snapshot-stat] section > div:nth-child(2) p:last-child';
+        await opened.page.waitForFunction((figure) => {
           const card = document.querySelector('[data-measured-reading="updates"]');
-          const value = card?.querySelector('[skullet-pane]:not([skullet-exiting]) [data-follow-reading]');
-          return !!card && !card.querySelector('[aria-busy="true"]') && value?.textContent?.includes('1,284,000');
-        });
-        const spill = await opened.page.evaluate(() => {
+          return !!card && card.getAttribute('aria-busy') !== 'true' && !!card.querySelector(figure)?.textContent?.includes('1,284,000');
+        }, FIGURE);
+        const spill = await opened.page.evaluate((figure) => {
           const out = (node: Element, frame: Element) => node.getBoundingClientRect().right > frame.getBoundingClientRect().right + 1;
-          const values = [...document.querySelectorAll('[data-measured-reading] [data-follow-reading]')]
-            .filter(node => !node.closest('[aria-hidden="true"], [inert], [skullet-exiting]'));
+          const values = [...document.querySelectorAll(`[data-measured-reading] ${figure}`)];
           const readings = values
-            .filter((node) => [...node.children].some((part) => out(part, node.parentElement!)))
+            .filter((node) => out(node, node.closest('section')!) || node.scrollWidth > node.clientWidth + 1)
             .map((node) => node.textContent);
+          // 大数和单位是同一个文本节点：折行就会多出一个行框。
           const wrapped = values.filter((node) => {
-            const [figure, unit] = [...node.children].map((part) => part.getBoundingClientRect());
-            return unit!.top >= figure!.bottom - 1;
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size > 1;
           }).map((node) => node.textContent);
           const rows = [...document.querySelectorAll('[data-follow-source-row]')];
           const spilled = rows
@@ -1157,8 +1174,8 @@ describe('设计决定：数据管理、索引页与资料页头', () => {
             return middle < name.top - 1 || middle > name.bottom + 1;
           }).map((row) => row.textContent);
           return { readings, wrapped, spilled, split, rows: rows.length, values: values.length,
-            text: document.querySelector('[data-measured-reading="updates"] [skullet-pane]:not([skullet-exiting]) [data-follow-reading]')?.textContent };
-        });
+            text: document.querySelector(`[data-measured-reading="updates"] ${figure}`)?.textContent };
+        }, FIGURE);
         assert.ok(spill.text?.includes('1,284,000'), `读数没有用上七位数：${spill.text}`);
         assert.equal(spill.values, 6, '应测量六个已显示的真实读数，不包含隐藏样本');
         assert.equal(spill.rows, 5, '造的五条来源没有全部画出来');
@@ -1167,14 +1184,13 @@ describe('设计决定：数据管理、索引页与资料页头', () => {
         assert.deepEqual(spill.spilled, [], '来源行的控件越出了行');
         if (!viewport.mobile) assert.deepEqual(spill.split, [], '桌面上来源行的操作键掉到了名字下面');
         // 英文名字会折行：把第一张卡的名字拉长到三行，同一排的读数仍压在同一条底线上。
-        const baselines = await opened.page.evaluate(() => {
+        const baselines = await opened.page.evaluate((figure) => {
           const cards = [...document.querySelectorAll('[data-measured-reading]')];
-          cards[0]!.querySelector(':scope > span')!.textContent = 'A deliberately long reading label '.repeat(3);
+          cards[0]!.querySelector('[data-snapshot-stat] section > div:nth-child(2) p:first-child')!.textContent = 'A deliberately long reading label '.repeat(3);
           const top = cards[0]!.getBoundingClientRect().top;
           return cards.filter((card) => Math.abs(card.getBoundingClientRect().top - top) < 1)
-            .map((card) => card.querySelector('[skullet-pane]:not([skullet-exiting]) [data-follow-reading]')!
-              .getBoundingClientRect().bottom);
-        });
+            .map((card) => card.querySelector(figure)!.getBoundingClientRect().bottom);
+        }, FIGURE);
         assert.ok(baselines.length > 1 && Math.max(...baselines) - Math.min(...baselines) <= 1,
           `同一排读数的底边错开了：${baselines.join(', ')}`);
         assert.deepEqual(opened.problems, []);
@@ -1253,7 +1269,7 @@ describe('设计决定：数据管理、索引页与资料页头', () => {
       assert.ok(placed, '说明浮层越出了视口');
       await toggle.focus();
       await opened.page.keyboard.press('Escape');
-      assert.equal(await tip.isVisible(), false, 'Escape 收不起说明浮层');
+      await tip.waitFor({ state: 'hidden', timeout: 5_000 }).catch(() => assert.fail('Escape 收不起说明浮层'));
     } finally {
       await opened.close();
     }
@@ -1271,9 +1287,8 @@ describe('设计决定：数据管理、索引页与资料页头', () => {
         const placement = await tip.evaluate((element) => {
           const box = element.getBoundingClientRect();
           const clippedBy: string[] = [];
-          // 顶层里的元素不受祖先 overflow 裁切，只有写在文档流里的浮层才要逐层量。
-          const topLayer = element.matches(':popover-open');
-          for (let node = topLayer ? null : element.parentElement; node; node = node.parentElement) {
+          // 逐层量祖先的 overflow：挂在资料卡里就会被它裁掉。
+          for (let node = element.parentElement; node; node = node.parentElement) {
             const style = getComputedStyle(node);
             if (style.overflowX === 'visible' && style.overflowY === 'visible') continue;
             const clip = node.getBoundingClientRect();
@@ -1411,7 +1426,7 @@ describe('设计决定：数据管理、索引页与资料页头', () => {
         const shown = await pop.evaluate((element) => {
           const box = element.getBoundingClientRect();
           return {
-            topLayer: element.matches(':popover-open'),
+            outsideCard: !element.closest('[data-entity-card]'),
             inView: box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight,
             title: element.querySelector('[data-hero-pop-head]')?.textContent?.trim(),
             groups: [...element.querySelectorAll('dt')].map((dt) => dt.textContent!.trim()),
@@ -1420,7 +1435,7 @@ describe('设计决定：数据管理、索引页与资料页头', () => {
           };
         });
         assert.equal(shown.shadow, await popmenuShadow(page), '别名浮层的落影和 .popmenu 不是同一副');
-        assert.equal(shown.topLayer, true, '别名浮层没进顶层，会被资料卡的 overflow:hidden 裁掉');
+        assert.equal(shown.outsideCard, true, '别名浮层挂在资料卡里，会被它的 overflow:hidden 裁掉');
         assert.ok(shown.inView, '别名浮层越出了视口');
         assert.equal(shown.title, '7 个别名');
         assert.deepEqual(shown.groups, ['旧名义', '舞ワイフ', 'ラグジュTV', '其它']);

@@ -11,6 +11,7 @@ import { Disclosure } from '../settings/section';
 import { GuideFieldDetails } from './guide-help';
 import { t } from '../../i18n';
 import { InterfaceLocale } from '../interface-locale';
+import { cardClass } from '../components/card';
 
 function GuidePopover({ step, position, total, missing, next, previous, close, invitation, finish }: GuidePopoverProps) {
   const body = useOverlayScrollbar<HTMLDivElement>();
@@ -21,7 +22,7 @@ function GuidePopover({ step, position, total, missing, next, previous, close, i
       <SettingsDialogClose label={invitation ? t('onboarding:guidePopover.dismissInvite') : t('onboarding:guidePopover.endTour')} onPress={close} />
     </header>
     <div className="peach-guide-step-frame"><div ref={body} className="peach-guide-step-body flex flex-col gap-3 px-4 pb-4">
-      {entry ? <section aria-label={t('onboarding:guidePopover.howToOpen')} className="flex flex-col gap-2 rounded-xl bg-background-secondary-default p-3">
+      {entry ? <section aria-label={t('onboarding:guidePopover.howToOpen')} className={cardClass({ radius: 'tile', padding: 'tile', className: 'flex flex-col gap-2' })}>
         <div className="flex items-center gap-2 text-body-2-medium text-text-secondary"><RiCursorLine className="size-4 shrink-0" aria-hidden="true" />{t('onboarding:guidePopover.howToOpen')}</div>
         <ol className="flex flex-wrap items-center gap-x-1 gap-y-1 text-body-2-medium text-text-primary">
           {entry.path.map((label, index) => <li key={`${index}-${label}`} className="inline-flex items-center gap-1">

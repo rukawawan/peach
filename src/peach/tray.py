@@ -127,6 +127,10 @@ TRAY_RESTART_WAIT = 300.0
 #: 「同步 Ledger」那次 `peach ledger-sync` 的期限。它跑时服务停着、托盘操作锁被占着，
 #: 自愈每一轮都在跳过；超时收掉整棵进程树，照常把服务拉回来。复制走原子替换，被打断不留半份账本。
 LEDGER_SYNC_SECONDS = 1800.0
+#: 子进程还没通过过健康检查就退出时，第二次起按 5 s、10 s、20 s……翻倍推迟补拉，封顶 300 s。
+#: 端口被占、权限不足这类起不来的故障，健康监测每 2–10 s 补拉一次会让每个新进程都上报一遍诊断。
+RESTART_BACKOFF_BASE = 5.0
+RESTART_BACKOFF_MAX = 300.0
 #: `launchctl print` 与 `kickstart` 的期限。
 LAUNCHCTL_SECONDS = 30.0
 
@@ -357,6 +361,9 @@ class ServiceManager:
         self._launched_at: dict[str, float] = {}
         self._awaiting_ready: set[str] = set()
         self._failures: dict[str, tuple[int, float, str]] = {}
+        # 连续「没通过健康检查就退出」：(连续次数, 最早可再拉起的时刻, 计入这次的子进程)。
+        # 通过健康检查、手动停止或换配置时清掉。
+        self._crash_backoff: dict[str, tuple[int, float, object]] = {}
         self._lock = threading.RLock()
 
     def healthy(self, spec: ServiceSpec) -> bool:
@@ -393,6 +400,7 @@ class ServiceManager:
             if ok:
                 self._desktop_health_faults[spec.name] = desktop_alerts.health_faults(payload)
                 self._failures.pop(spec.name, None)
+                self._crash_backoff.pop(spec.name, None)
                 if spec.name in self._awaiting_ready:
                     self._awaiting_ready.discard(spec.name)
                     ready_after = time.monotonic() - self._launched_at[spec.name]
@@ -497,6 +505,7 @@ class ServiceManager:
             self._last_health = {spec.name: (False, tray_text("tray.health.notChecked")) for spec in self.specs}
             self._mount_warnings.clear()
             self._failures.clear()
+            self._crash_backoff.clear()
 
     def child_environment(self) -> dict[str, str]:
         environment = os.environ.copy()
@@ -512,8 +521,10 @@ class ServiceManager:
         """拉起不健康、又不在本托盘手里跑着的服务；`reason` 是调用方写进日志的拉起原因。
 
         本托盘拉起、还活着的子进程不论健康与否都跳过：这里不会因为健康检查失败去重拉
-        一个活着的进程。拉起日志另附这里自己看到的事实：上一个子进程的退出码与运行时长，
-        或本托盘手里没有子进程，以及此前的连续健康检查失败。
+        一个活着的进程。子进程没通过过健康检查就退出时，第一次立即补拉，之后按
+        `RESTART_BACKOFF_BASE` 翻倍推迟、封顶 `RESTART_BACKOFF_MAX`。拉起日志另附这里
+        自己看到的事实：上一个子进程的退出码与运行时长，或本托盘手里没有子进程，
+        以及此前的连续健康检查失败。
         """
         self._log_dir.mkdir(parents=True, exist_ok=True)
         environment = self.child_environment()
@@ -535,6 +546,8 @@ class ServiceManager:
                     ran = f", ran {time.monotonic() - launched:.1f} s" if launched is not None else ""
                     readiness = "never passed a health check" if spec.name in self._awaiting_ready else "had passed health checks"
                     observed = f"previous child process exited with code {exit_code}{ran}, {readiness}"
+                    if spec.name in self._awaiting_ready and self._defer_crashed(spec.name, owned, exit_code):
+                        continue
                 failures = self._failure_summary(spec.name)
                 if self._job is None:
                     self._job = create_kill_on_close_job()
@@ -562,6 +575,20 @@ class ServiceManager:
                 logging.getLogger(__name__).info(
                     "Launched %s service, PID %s; reason: %s; %s; %s",
                     spec.name, getattr(process, "pid", "?"), reason, observed, failures)
+
+    def _defer_crashed(self, name: str, process: object, exit_code: int) -> bool:
+        """记一次没通过健康检查就退出，返回这一轮是否还要推迟补拉。调用方持有 `_lock`。"""
+        now = time.monotonic()
+        streak, not_before, counted = self._crash_backoff.get(name, (0, now, None))
+        if counted is not process:
+            streak += 1
+            delay = 0.0 if streak == 1 else min(RESTART_BACKOFF_BASE * 2 ** (streak - 2), RESTART_BACKOFF_MAX)
+            not_before = now + delay
+            self._crash_backoff[name] = (streak, not_before, process)
+            if delay:
+                LOGGER.info("%s service exited with code %s before passing a health check, %d times in a row; "
+                            "next launch in %.0f s", name, exit_code, streak, delay)
+        return now < not_before
 
     def wait_until_ready(self, timeout: float = 20.0) -> bool:
         deadline = time.monotonic() + timeout
@@ -599,6 +626,7 @@ class ServiceManager:
                                 key, time.monotonic() - launched)
                 self._awaiting_ready.discard(key)
                 self._failures.pop(key, None)
+                self._crash_backoff.pop(key, None)
         for process in processes:
             if process.poll() is None:
                 process.terminate()
@@ -1848,28 +1876,6 @@ class MacUpdateEntry:
             self.sparkle.follow(state_dir)
 
 
-def _macos_open_callback(gate: SetupGate) -> Callable[[], None]:
-    """各菜单入口共享一个按需创建的原生窗口。"""
-    native_window = None
-
-    def open_peach() -> None:
-        nonlocal native_window
-        if gate.waiting:
-            gate.open()
-            return
-        try:
-            from .macos_webview import MacWindow
-
-            if native_window is None:
-                native_window = MacWindow(webbrowser.open)
-            native_window.open(gate.open_url())
-        except Exception:
-            LOGGER.exception("Could not open the Peach WebKit window")
-            gate.open()
-
-    return open_peach
-
-
 def run_macos_menu_bar(manager: "ServiceManager", gate: "SetupGate | None" = None, *, silent: bool = False, show_browser: bool = False) -> None:
     """macOS 走原生菜单栏项。
 
@@ -1879,7 +1885,7 @@ def run_macos_menu_bar(manager: "ServiceManager", gate: "SetupGate | None" = Non
     from .menubar import MenuBarApp, Submenu
 
     gate = gate or SetupGate(manager, settings_file.active(), waiting=False)
-    open_peach = _macos_open_callback(gate)
+    open_peach = gate.open
     versions = VersionManager()
     # 「同步开发进度」会把版本行写旧，所以标题读这个可变快照而不是闭包里那一份。
     # 不在标题里直接调 `inspect()`：它要开四次 git，而标题每 5 秒刷新一次。
@@ -1999,7 +2005,7 @@ def run_macos_menu_bar(manager: "ServiceManager", gate: "SetupGate | None" = Non
             (None, None),
             (tray_text("tray.menu.quit"), quit_now),
         ],
-        # Finder 重新打开应用时复用菜单第一项，保留窗口里的浏览状态。
+        # Finder 重新打开应用时也使用菜单栏的浏览器入口。
         reopen=open_peach,
     )
     app["app"] = menu

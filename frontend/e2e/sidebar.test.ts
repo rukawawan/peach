@@ -400,7 +400,7 @@ describe('侧栏岛', () => {
       assert.ok(lists.some((params) => params.get('provider') === 'rule34xxx'), '按下来源之后没有按它向服务端取数');
 
       await openGroup(page, '时长');
-      await page.locator('#durMin').focus();
+      await page.locator('#durationRange input[type="range"]').first().focus();
       await page.keyboard.press('ArrowRight');
       await page.waitForFunction(() => new URL(location.href).searchParams.get('dur_min') === '60', undefined, { timeout: 5_000 });
       await page.waitForFunction(() => document.querySelector('#drawer')?.classList.contains('open'), undefined, { timeout: 5_000 });
@@ -410,7 +410,7 @@ describe('侧栏岛', () => {
 
       await page.reload({ waitUntil: 'load' });
       await page.locator('#drawer [data-sidebar-chip][data-val="rule34xxx"][aria-pressed="true"]').waitFor({ state: 'attached', timeout: 10_000 });
-      assert.equal(await page.locator('#durMin').inputValue(), '1', '刷新之后时长左端没有照地址回到 1 分钟');
+      assert.equal(await page.locator('#durationRange input[type="range"]').first().inputValue(), '1', '刷新之后时长左端没有照地址回到 1 分钟');
       await openGroup(page, '时长');
       await page.locator('#durMinNumber').fill('12.5');
       await page.locator('#durMinNumber').press('Enter');

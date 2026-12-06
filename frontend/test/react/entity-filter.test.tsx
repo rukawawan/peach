@@ -5,6 +5,7 @@
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
+import { FilterSearch } from '../../src/react/components/filter-glass';
 import { EntityFilterPage } from '../../src/react/entity-filter/entity-filter-page';
 import {
   videoOnly, type EntityFilterActions, type EntityFilterHelpers, type EntityFilterProps, type EntityOnlineHead,
@@ -61,11 +62,11 @@ describe('只在作品视图上成立的那几样', () => {
 describe('作品视图', () => {
   it('视图键、观看状态、标签与计数、交集条、排序与版式都摆出来，按下态照 props', async () => {
     const host = await mount(<EntityFilterPage {...props()} />);
-    expect($$(host, '[data-media-view]').map((key) => [key.dataset.mediaView, key.getAttribute('aria-pressed')]))
+    expect($$(host, '[data-media-view]').map((key) => [key.dataset.mediaView, key.getAttribute('aria-checked')]))
       .toEqual([['videos', 'true'], ['photos', 'false']]);
     expect($(host, '[data-media-view="photos"]')?.getAttribute('aria-label')).toBe('照片 18');
     expect($(host, '[data-entity-states]')?.hidden).toBe(false);
-    expect($(host, '[data-entity-state=""]')?.getAttribute('aria-pressed')).toBe('true');
+    expect($(host, '[data-entity-state=""]')?.getAttribute('aria-checked')).toBe('true');
     expect($$(host, '[data-filter-tag]').map((tag) => [tag.textContent, tag.getAttribute('aria-pressed')]))
       .toEqual([['巨乳1,200', 'false'], ['中出36', 'true']]);
     expect($(host, '[data-entity-combo]')?.hidden).toBe(false);
@@ -177,7 +178,7 @@ describe('照片与名册视图', () => {
       views: { label: '页面视图', people: { label: '艺人', count: 3, icon: 'user-round' }, videos: { count: 24 }, photos: null, online: null },
     })} />);
     expect($$(host, '[data-media-view]').map((key) => key.dataset.mediaView)).toEqual(['people', 'videos']);
-    expect($(host, '[data-media-view="people"]')?.getAttribute('aria-pressed')).toBe('true');
+    expect($(host, '[data-media-view="people"]')?.getAttribute('aria-checked')).toBe('true');
     expect($(host, '[data-entity-media]')?.getAttribute('aria-label')).toBe('页面视图');
     expect($$(host, '[data-filter-row="bottom"] > *').map((node) => node.tagName)).toEqual(['H3', 'SPAN']);
     expect($(host, '[data-filter-row="bottom"] [aria-label="我的收藏"]')).not.toBeNull();
@@ -245,5 +246,17 @@ describe('在线视图', () => {
     })} />);
     expect($(host, '[data-filter-row="top"]')).toBeNull();
     expect($(host, '[data-filter-row="bottom"]')).not.toBeNull();
+  });
+});
+
+describe('收起的查找框', () => {
+  it('点在放大镜上就把焦点交给输入框并展开', async () => {
+    const host = await mount(<FilterSearch compact label="在这一页里查找" value="" onQuery={() => {}} />);
+    const box = $(host, '[data-filter-search]')!;
+    const input = box.querySelector('input')!;
+    const glyph = box.querySelector('svg')!;
+    await act(async () => { glyph.dispatchEvent(new MouseEvent('click', { bubbles: true })) });
+    expect(document.activeElement).toBe(input);
+    expect(box.hasAttribute('data-open')).toBe(true);
   });
 });

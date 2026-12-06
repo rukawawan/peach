@@ -1,3 +1,4 @@
+import { cx } from '@/utils/cx';
 import { useEffect, useState, type ReactElement } from 'react';
 import type { Key, Selection } from 'react-aria-components';
 import { useQueries, useQuery } from '@tanstack/react-query';
@@ -9,8 +10,8 @@ import { errorMessage } from '../../api';
 import { t } from '../../i18n';
 import { fetchScanDirectories, type ScanDirectoryChoices } from './library-processing';
 
-export function ScanDirectoryPicker({ libraryId, confirmButton, onSelect }: {
-  libraryId?: string; confirmButton: HTMLButtonElement; onSelect(path?: string): void;
+export function ScanDirectoryPicker({ libraryId, onReady, onSelect }: {
+  libraryId?: string; onReady(ready: boolean): void; onSelect(path?: string): void;
 }) {
   const [selected, setSelected] = useState<string>();
   const [expanded, setExpanded] = useState<Set<Key>>(new Set());
@@ -28,15 +29,15 @@ export function ScanDirectoryPicker({ libraryId, confirmButton, onSelect }: {
 
   useEffect(() => {
     onSelect(confirmed);
-    confirmButton.disabled = !confirmed;
-  }, [confirmButton, confirmed, onSelect]);
+    onReady(Boolean(confirmed));
+  }, [onReady, confirmed, onSelect]);
 
   const select = (selection: Selection) => {
     if (selection === 'all') return;
     const key = selection.values().next().value;
     if (typeof key !== 'string') return;
     onSelect();
-    confirmButton.disabled = true;
+    onReady(false);
     setSelected(key);
     setExpanded(previous => new Set([...previous, key]));
   };
@@ -53,7 +54,7 @@ export function ScanDirectoryPicker({ libraryId, confirmButton, onSelect }: {
   return <div className="flex min-w-0 flex-col gap-3">
     {roots.isPending ? <div role="status" data-skeleton="scan-directories" aria-label={t('manage:syncMenu.loadingDirectories')}>
       {['w-32', 'w-40', 'w-28', 'w-36'].map(width => <div key={width} aria-hidden="true" className="flex h-8 items-center gap-2 px-3">
-        <span className="skeleton-sheen size-4 rounded-sm" /><span className={`skeleton-sheen h-3.5 rounded-sm ${width}`} />
+        <span className="skeleton-sheen size-4 rounded-sm" /><span className={cx('skeleton-sheen h-3.5 rounded-sm', width)} />
       </div>)}
     </div> : null}
     {failed.length ? <Note tone="error" action={

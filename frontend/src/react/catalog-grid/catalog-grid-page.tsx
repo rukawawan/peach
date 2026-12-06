@@ -31,7 +31,8 @@ import {
 import type { CatalogGridProps, MediaCardLayout, MediaCardHelpers, MediaItem, MediaPage } from './types';
 import { VideoWall } from '../video-wall/video-wall';
 import { finiteWallFilters, wallHasCover } from '../video-wall/wall-layout';
-import { wallEmptyHtml } from '../video-wall/wall-empty';
+import { wallEmpty } from '../video-wall/wall-empty';
+import { EmptyStateView } from '../components/empty-state';
 import { LibraryCompletionPrompt, meteredPreviewIds, missingPreviewIds } from '../library-processing/library-completion';
 import { useCatalogView } from './catalog-view';
 import { queryClient } from '../query';
@@ -239,18 +240,18 @@ function GridBody(props: CatalogGridProps & { filterBar?: ReactNode }) {
       loading={result.isPending || (!result.data && result.isFetching)}
       error={!result.data && !result.isPending ? requestErrorMessage(result.error) : ''}
       retry={() => void result.refetch()}
-      emptyHtml={result.data && !wallPool.length ? wallEmptyHtml({
+      empty={result.data && !wallPool.length ? wallEmpty({
         libraryEmpty: !!result.data.pages[0]?.libraryEmpty, matches: total, hasMore: !!result.hasNextPage,
-        catalogEmpty: props.emptyHtml?.({ trash, libraryEmpty: !!result.data.pages[0]?.libraryEmpty }),
-      }) : ''}
+        catalogEmpty: props.empty?.({ trash, libraryEmpty: !!result.data.pages[0]?.libraryEmpty }) ?? undefined,
+      }) : null}
       loadMore={loadNext} actions={actions} helpers={helpers} javImage={layout.javImage} />;
     if (result.isPending) return null;
     if (!result.data) {
       return <RetryNote message={requestErrorMessage(result.error)} onRetry={() => void result.refetch()} />;
     }
     if (!tiles.length) {
-      const html = props.emptyHtml?.({ trash, libraryEmpty: !!result.data.pages[0]?.libraryEmpty }) || '';
-      return <div data-media-empty="" dangerouslySetInnerHTML={{ __html: html }} />;
+      const empty = props.empty?.({ trash, libraryEmpty: !!result.data.pages[0]?.libraryEmpty });
+      return <div data-media-empty="">{empty ? <EmptyStateView content={empty} /> : null}</div>;
     }
     return (
       <>

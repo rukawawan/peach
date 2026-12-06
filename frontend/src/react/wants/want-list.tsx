@@ -4,7 +4,8 @@ import { ImageWithFallback } from '../components/image-with-fallback';
 import { Radio } from 'react-aria-components';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { RiStarLine, RiExternalLinkLine, RiDeleteBinLine, RiSearchLine, RiRestartLine, RiCheckboxLine } from '@remixicon/react';
+import { RiStarLine, RiExternalLinkLine, RiSearchLine, RiRestartLine } from '@remixicon/react';
+import { DeleteIcon, SelectItemsIcon } from '../components/action-icons';
 
 import { Button, ButtonLink } from '@/components/base/buttons/button';
 import { Checkbox } from '@/components/base/checkbox/checkbox';
@@ -88,8 +89,8 @@ function WantRow({ want, readOnly, busy, onReset, onRemove, onCloudDownload, dow
   if (want.phase === 'given_up') operations.push({ id: 'reset', label: t('catalog:wants.searchAgain'), icon: RiRestartLine,
     disabled: readOnly || !!busy, run: onReset });
   if (picked) operations.push({ id: 'select', label: t(picked.on ? 'catalog:mediaActions.deselect' : 'catalog:mediaActions.select'),
-    icon: RiCheckboxLine, run: () => picked.toggle(!picked.on) });
-  operations.push({ id: 'remove', label: t('catalog:shared.remove'), icon: RiDeleteBinLine, danger: true,
+    icon: SelectItemsIcon, run: () => picked.toggle(!picked.on) });
+  operations.push({ id: 'remove', label: t('catalog:shared.remove'), icon: DeleteIcon, danger: true,
     disabled: readOnly || !!busy, run: onRemove });
   const menuContext = { key: want.id, operations };
   return (
@@ -110,7 +111,7 @@ function WantRow({ want, readOnly, busy, onReset, onRemove, onCloudDownload, dow
         </p>
         {facts(want) ? <p className="text-body-2-regular text-text-secondary">{facts(want)}</p> : null}
         {note ? <p data-want-note="" className="text-caption-1-regular text-text-secondary">{note}</p> : null}
-        {want.scrape_error ? <ErrorLine text={want.scrape_error} prefix={t('catalog:wants.metadataNotFound')} tone="muted" /> : null}
+        {want.scrape_error ? <ErrorLine text={want.scrape_error} prefix={t('catalog:wants.metadataNotFound')} /> : null}
         <div data-want-actions="" className="mt-1 flex flex-wrap items-center gap-2">
           {pages.map(page => <ButtonLink key={page.source} data-button-link="" variant="secondary" size="small" trailingIcon={RiExternalLinkLine}
             href={page.url} target="_blank" rel="noopener noreferrer"><ScrapeSourceLabel source={page.source} label={page.label} /></ButtonLink>)}
@@ -122,7 +123,7 @@ function WantRow({ want, readOnly, busy, onReset, onRemove, onCloudDownload, dow
           {want.phase === 'searching' || want.phase === 'given_up' ? (
             <Button variant="primary" size="small" leadingIcon={RiSearchLine} onClick={onCloudDownload}>{t('catalog:shared.searchTorrents')}</Button>
           ) : null}
-          <Button variant="secondary" size="small" leadingIcon={RiDeleteBinLine} disabled={readOnly} {...busyProps(busy === `remove:${want.id}`)}
+          <Button variant="secondary" size="small" leadingIcon={DeleteIcon} disabled={readOnly} {...busyProps(busy === `remove:${want.id}`)}
             onClick={onRemove}>{t('catalog:shared.remove')}</Button>
         </div>
       </div>

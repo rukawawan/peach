@@ -115,7 +115,7 @@ const catalogOpen = (patch: Partial<CatalogGridProps> = {}): CatalogGridProps =>
   mode: 'catalog', helpers, actions: cardActions(), layout: { active: false, size: 'small', portrait: false, javImage: 'cover' },
   selectMode: false, selected: new Set(), seekSeconds: 10, revision: 0, skeletonHtml: () => '', wireDrag: vi.fn(),
   settled: vi.fn(), filters: { sort: 'seed' }, batchSize: 60, groupCollapse: true, excludeVertical: false,
-  mix: false, shorts: false, onCount: vi.fn(), emptyHtml: () => '', canLoadMore: () => true, ...patch,
+  mix: false, shorts: false, onCount: vi.fn(), empty: () => null, canLoadMore: () => true, ...patch,
 });
 
 /** 垃圾队列那一页的打开：计数行是壳的 `#count`，壳往里铺着骨架那一版。 */

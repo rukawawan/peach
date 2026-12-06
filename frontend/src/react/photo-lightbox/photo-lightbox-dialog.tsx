@@ -7,13 +7,13 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useFocusVisible } from 'react-aria';
 import { Button } from '@/components/base/buttons/button';
+import { Slider } from '@/components/base/slider/slider';
 import { createRoot, type Root } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 
 import { icon } from '@peach/legacy/core';
-import { setActionBusy, spinnerHtml, wireContextCard } from '@peach/legacy/ui';
+import { setActionBusy, wireContextCard } from '@peach/legacy/ui';
 
-import { syncBoardRange } from '../../board-controls';
 import {
   loadSwiper, photoMeta, photoTitle, photoZoom, PHOTO_ZOOM_MAX, PHOTO_ZOOM_MIN, PHOTO_ZOOM_STEP,
   type LightboxHost, type LightboxSlide, type PhotoZoom, type SwiperConstructor, type SwiperInstance,
@@ -22,6 +22,7 @@ import { t } from '../../i18n';
 import { InterfaceLocale } from '../interface-locale';
 import { SpriteIcon } from '../settings/section';
 import './photo-lightbox.css';
+import { ActionSpinner } from '../components/action-spinner';
 
 const CloseIcon = () => <SpriteIcon name="x" />;
 const ChevronIcon = () => <SpriteIcon name="chevron-left" />;
@@ -90,7 +91,6 @@ export function PhotoLightbox({ slides, index, Swiper, host: actions, onClose, d
   const fwd = useRef<HTMLButtonElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLElement>(null);
-  const range = useRef<HTMLInputElement>(null);
   const zoom = useRef<PhotoZoom | null>(null);
   const detail = useRef<Detail | null>(null);
   const [active, setActive] = useState(index);
@@ -191,8 +191,6 @@ export function PhotoLightbox({ slides, index, Swiper, host: actions, onClose, d
     // 每次打开换一份新的（`key`），这一段只在挂上与卸下时各跑一次。
   }, []);
 
-  useLayoutEffect(() => { if (range.current) syncBoardRange(range.current) }, [percent]);
-
   const slide = slides[active];
   const asset = slide.asset ?? null;
   const reveal = async (button: HTMLButtonElement) => {
@@ -224,7 +222,6 @@ export function PhotoLightbox({ slides, index, Swiper, host: actions, onClose, d
     setBroken((prev) => new Set(prev).add(at));
   };
   const apply = (raw: number | 'fit') => zoom.current?.apply(raw);
-  const revealLabel = `<span>${t('catalog:photoLightbox.reveal')}</span>`;
 
   return (
     <dialog ref={box} aria-label={t('catalog:photoLightbox.label')} data-photo-lightbox="" data-has-strip={many ? '' : undefined}
@@ -271,8 +268,10 @@ export function PhotoLightbox({ slides, index, Swiper, host: actions, onClose, d
         <div data-photo-zoom="">
           <Button data-zoom-step="-1" size="xs" variant="ghost" iconOnly leadingIcon={ZoomOutIcon}
             aria-label={t('catalog:photoLightbox.zoomOut')} onClick={() => apply(percent - PHOTO_ZOOM_STEP)} />
-          <input ref={range} type="range" min={PHOTO_ZOOM_MIN} max={PHOTO_ZOOM_MAX} step="1" value={percent}
-            aria-label={t('catalog:photoLightbox.zoom')} onChange={(event) => apply(Number(event.currentTarget.value))} />
+          <div data-photo-zoom-range="">
+            <Slider thumbLabel={t('catalog:photoLightbox.zoom')} minValue={PHOTO_ZOOM_MIN} maxValue={PHOTO_ZOOM_MAX} step={1}
+              value={percent} onChange={apply} showTooltip={false} />
+          </div>
           <Button data-zoom-step="1" size="xs" variant="ghost" iconOnly leadingIcon={ZoomInIcon}
             aria-label={t('catalog:photoLightbox.zoomIn')} onClick={() => apply(percent + PHOTO_ZOOM_STEP)} />
           <b data-photo-zoom-readout="">{`${percent}%`}</b>
@@ -292,8 +291,11 @@ export function PhotoLightbox({ slides, index, Swiper, host: actions, onClose, d
           <span data-photo-detail-meta="">{photoMeta(slide, natural[active])}</span>
         </div>
         <button type="button" data-photo-reveal="" hidden={!asset || !actions}
-          onClick={(event) => void reveal(event.currentTarget)}
-          dangerouslySetInnerHTML={{ __html: (busy ? spinnerHtml(t('catalog:detailSource.locating')) : icon('folder-open')) + revealLabel }} />
+          onClick={(event) => void reveal(event.currentTarget)}>
+          {busy ? <ActionSpinner label={t('catalog:detailSource.locating')} />
+            : <span className="contents" dangerouslySetInnerHTML={{ __html: icon('folder-open') }} />}
+          <span>{t('catalog:photoLightbox.reveal')}</span>
+        </button>
         <span data-photo-status="" aria-live="polite">{status.at === active ? status.text : ''}</span>
       </section>
       <div ref={stripEl} className="swiper" data-photo-strip="">

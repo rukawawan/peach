@@ -25,7 +25,7 @@ import { DEFAULT_SFW_SHORTCUT, SFW_SHORTCUT_KEY, parseShortcut, serializeShortcu
 import { mediaState, repaintDetailPoster } from './media.js';
 import { loadingState } from './loading.js';
 import { updateManagedRoute } from './../history/managed';
-import { MEDIA_SOURCE_ICONS, emptyStateHtml, wireHorizontalScroller } from '../ui-kit';
+import { MEDIA_SOURCE_ICONS, wireHorizontalScroller } from '../ui-kit';
 import { tagLabel } from '../core/tags';
 import { codedText } from '../core/server-text';
 import { rereadPlaylists } from './playlists.js';
@@ -33,7 +33,7 @@ import { receiptsState } from './receipts.js';
 import { dropBars } from './../catalog-bars';
 import { applicationEffects } from './effects';
 import { syncPhotoWalls } from './entity.js';
-export const preferencesState = { sourceOnline: undefined, sourceProblems: undefined, sourceOffline: undefined, OFFLINE_HINT: undefined, OFFLINE_REASON: undefined, offlineReason: undefined, settingsStore: undefined, appSettings: undefined, saveSettings: undefined, catalogLoadWaiters: undefined, nextCatalogLoad: undefined, handOff: undefined, settingsEffects: undefined, syncGlassOptics: undefined, placeSidebarHead: undefined, SRCICON: undefined, srcBadge: undefined, emptyState: undefined, CENSOR_KEY: undefined };
+export const preferencesState = { sourceOnline: undefined, sourceProblems: undefined, sourceOffline: undefined, OFFLINE_HINT: undefined, OFFLINE_REASON: undefined, offlineReason: undefined, settingsStore: undefined, appSettings: undefined, saveSettings: undefined, catalogLoadWaiters: undefined, nextCatalogLoad: undefined, handOff: undefined, settingsEffects: undefined, syncGlassOptics: undefined, placeSidebarHead: undefined, sidebarChrome: null, SRCICON: undefined, srcBadge: undefined, CENSOR_KEY: undefined };
 
 export async function loadSourceStatus(throwOnError=false){
   const effects=applicationEffects;
@@ -273,7 +273,6 @@ preferencesState.SRCICON = {
 preferencesState.srcBadge = (loc,cost,cls)=>{const label=cost==='metered'?t('shell:storageLabel.metered', { label: LOC[loc]||loc }):LOC[loc]||loc;
   return `<span class="${cls||'src'} ${cost==='metered'?'metered':'free'}" title="${esc(label)}" aria-label="${esc(label)}">`
     +(preferencesState.SRCICON[loc]||'')+'</span>'};
-preferencesState.emptyState = emptyStateHtml;
 }
 
 export function installPreferences23() {

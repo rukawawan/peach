@@ -151,9 +151,11 @@ describe('换手', () => {
     expect(host.root.childNodes.length, '骨架清掉了，首帧没有 props、画成空').toBe(0);
 
     await act(async () => { api!.render(first) });
+    /* `data-react-aria-*` 是 React Aria 运行时给可按元素打的标记，静态骨架里没有，不算结构。 */
     const shape = (node: ParentNode) => [...node.querySelectorAll('*')]
       .filter(el => !el.hasAttribute('data-pill-thumb'))
-      .map((el) => [el.tagName, ...[...el.attributes].map((a) => a.name).filter((name) => name.startsWith('data-') || name.startsWith('aria-')).sort()].join(' '))
+      .map((el) => [el.tagName, ...[...el.attributes].map((a) => a.name)
+        .filter((name) => (name.startsWith('data-') || name.startsWith('aria-')) && !name.startsWith('data-react-aria-')).sort()].join(' '))
       .filter((line) => !line.startsWith('USE'));
     expect(shape(host.root)).toEqual(shape(skeleton));
     expect(host.root.querySelector('[data-pill-thumb]')).not.toBeNull();
@@ -266,7 +268,7 @@ describe('管理条与面包屑', () => {
     const { root, host } = await setup(props('cleanup', '/duplicates'));
     const link = root.querySelector<HTMLAnchorElement>('[data-manage-crumb] a')!;
     expect(link.getAttribute('href')).toBe('/data-cleanup');
-    expect(root.querySelector('[data-manage-crumb] [aria-current="true"]')!.textContent).toBe('重复文件');
+    expect(root.querySelector('[data-manage-crumb] [aria-current="page"]')!.textContent).toBe('重复文件');
     const fire = (init: MouseEventInit) => {
       const event = new MouseEvent('click', { bubbles: true, cancelable: true, ...init });
       act(() => { link.dispatchEvent(event) });

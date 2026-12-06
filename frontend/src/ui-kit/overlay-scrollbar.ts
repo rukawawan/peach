@@ -40,7 +40,7 @@ export function refreshOverlayScrollbars(root:HTMLElement):void{
  * 返回一个手动重算函数，给那些既不改容器尺寸也不改子树的情形（例如换字体后重排）。
  */
 export function attachOverlayScrollbar(
-  container: HTMLElement | null, { variant = '', axes: requestedAxes }: { variant?: string; axes?: readonly Lane['axis'][] } = {},
+  container: HTMLElement | null, { variant = '', axes: requestedAxes, position }: { variant?: string; axes?: readonly Lane['axis'][]; position?: string | undefined } = {},
 ): OverlayScrollbar | null {
   if(!container)return null;
   if(container.dataset.overlayScrollbar){
@@ -49,8 +49,8 @@ export function attachOverlayScrollbar(
   }
   const root=container===document.documentElement;
   const axes=root?['y'] as const:requestedAxes??['y','x'] as const;
-  const style=getComputedStyle(container);
-  const internal=!root&&(style.position==='absolute'||style.position==='fixed'||container.matches('dialog,[popover]'));
+  const containerPosition=position??getComputedStyle(container).position;
+  const internal=!root&&(containerPosition==='absolute'||containerPosition==='fixed'||container.matches('dialog,[popover]'));
   const host=root?document.body:internal?container:container.parentElement;
   if(!host)return null;
   container.dataset.overlayScrollbar='true';

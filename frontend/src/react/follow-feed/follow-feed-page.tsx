@@ -10,9 +10,8 @@
  * `helpers.jobProgress` 盯着，跑完失效这一页的查询重取。 */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, type InfiniteData } from '@tanstack/react-query';
-import { esc, icon, leadingGraphemes, requestErrorMessage } from '@peach/legacy/core';
+import { icon, leadingGraphemes, requestErrorMessage } from '@peach/legacy/core';
 import { tagLabel } from '@peach/legacy/tags';
-import { spinnerHtml } from '@peach/legacy/ui';
 
 import { Button, ButtonLink } from '@/components/base/buttons/button';
 import { EmptyState } from '../components/empty-state';
@@ -27,12 +26,14 @@ import { RetryNote } from '../components/grid-reveal';
 import { SkeletonContent } from '../components/skeleton-content';
 import { spriteGlyph } from '../components/sprite-glyph';
 import { useViewGlide } from '../components/use-view-glide';
+import { radioGroupKeys, radioKey } from '../components/radio-keys';
 import { useMasonryGrid } from '../components/use-masonry-grid';
 import { Segments, Shuffle, SortKeys } from '../entity-filter/entity-filter-page';
 import type { SegmentOption } from '../entity-filter/entity-filter';
 import { checkSummary, FOLLOW_CHECK_URL, FOLLOW_STATUS_URL, sourceIconUrl } from '../follow-manage/follow-manage';
 import { followManageEntry } from '../follow-manage/manage-route';
 import { Note } from '../components/note';
+import { translateWithNodes } from '../settings/section';
 import { TaskProgress } from '../components/task-progress';
 import type { FollowJobView } from '../../jobs';
 import { sidebarTagCounts } from '../../sidebar';
@@ -50,6 +51,7 @@ import {
 } from './follow-feed';
 import { t } from '../../i18n';
 import { useRectangleSelection } from '../components/rectangle-selection';
+import { ActionSpinner } from '../components/action-spinner';
 
 const Sep = () => <span data-entity-sep="" aria-hidden="true" />;
 const SETTINGS = spriteGlyph('settings');
@@ -189,11 +191,9 @@ export function FollowFeedPage(props: FollowFeedProps) {
         <Head>
           {facets.sources.length ? (
             <Button variant="primary" data-follow-recheck="" aria-label={t('follow:followFeed.checkAllSources')}
-              aria-busy={job.busy || undefined}
+              aria-busy={job.busy || undefined} leadingIcon={job.starting === 'check' ? ActionSpinner : undefined}
               onClick={() => void job.start(false)}>
-              {job.starting === 'check'
-                ? <span className="contents" dangerouslySetInnerHTML={{ __html: spinnerHtml(t('follow:followFeed.checking')) }} />
-                : t('follow:followCheck.checkUpdates')}
+              {job.starting === 'check' ? t('follow:followFeed.checking') : t('follow:followCheck.checkUpdates')}
             </Button>
           ) : null}
         </Head>
@@ -210,7 +210,7 @@ export function FollowFeedPage(props: FollowFeedProps) {
             aria-disabled={job.busy || undefined} onClick={() => { if (!job.busy) void job.start(false) }}>{t('follow:followCheck.checkUpdates')}</Button>} />
         {data.has_more || canBackfill ? (
           <div data-follow-pagination="">
-            {data.has_more ? (
+            {data.has_more && !listPending ? (
               <span data-follow-page-action="">
                 {data.groups.length < FOLLOW_AUTO_LOAD_LIMIT ? (
                   <LoadMore key={result.data?.pages.length} entity enabled={() => !job.busyRef.current}
@@ -226,12 +226,10 @@ export function FollowFeedPage(props: FollowFeedProps) {
             ) : null}
             {canBackfill ? (
               <span data-follow-page-action="">
-                <Button variant="secondary" leadingIcon={job.olderBusy ? undefined : HISTORY} data-follow-older=""
+                <Button variant="secondary" leadingIcon={job.olderBusy ? ActionSpinner : HISTORY} data-follow-older=""
                   aria-busy={job.busy || undefined}
                   onClick={() => void job.start(true)}>
-                  {job.olderBusy
-                    ? <><span className="contents" dangerouslySetInnerHTML={{ __html: spinnerHtml(t('follow:followFeed.fetching')) }} /><span>{t('follow:followFeed.fetching')}</span></>
-                    : t('follow:followFeed.fetchOlderPage')}
+                  {job.olderBusy ? t('follow:followFeed.fetching') : t('follow:followFeed.fetchOlderPage')}
                 </Button>
                 <span data-follow-backfill="">{backfillState(facets.sources)}</span>
               </span>
@@ -416,8 +414,8 @@ function Glass({ facets, view, total, busy, props, route }: {
   const scroll = useRef<HTMLDivElement>(null);
   const tagRow = useRef<HTMLDivElement>(null);
   const showMedia = !!facets.mediaCounts.images || view.media === 'images';
-  const stateGlide = useViewGlide(statePane, stateRow, '[data-follow-filter][aria-pressed="true"]', view.status);
-  const mediaGlide = useViewGlide(mediaPane, mediaRow, '[data-media-view][aria-pressed="true"]', `${view.media}:${showMedia}`);
+  const stateGlide = useViewGlide(statePane, stateRow, '[data-follow-filter][aria-checked="true"]', view.status);
+  const mediaGlide = useViewGlide(mediaPane, mediaRow, '[data-media-view][aria-checked="true"]', `${view.media}:${showMedia}`);
   useEffect(() => {
     helpers.wireDrag(scroll.current);
     helpers.wireDrag(tagRow.current);
@@ -438,13 +436,14 @@ function Glass({ facets, view, total, busy, props, route }: {
       top={<>
         {showMedia ? (
           <>
-            <div ref={mediaRow} role="group" aria-label={t('follow:followFeed.mediaType')} data-entity-media="" onPointerLeave={mediaGlide.leave}>
+            <div ref={mediaRow} role="radiogroup" aria-label={t('follow:followFeed.mediaType')} data-entity-media="" onPointerLeave={mediaGlide.leave}
+              onKeyDown={radioGroupKeys}>
               {([['videos', t('follow:shared.video'), facets.mediaCounts.videos, 'play', 'video'],
                 ['images', t('follow:shared.image'), facets.mediaCounts.images, 'pics', 'image']] as const).map(([value, text, count, symbol, kind]) => {
                 const title = t('follow:followFeed.mediaCountTitle', { kind: text, count: Math.max(0, count || 0) });
                 return (
                   <button key={value} type="button" data-media-view={value} data-media-icon={kind}
-                    aria-pressed={view.media === value} aria-label={title} title={title}
+                    {...radioKey(view.media === value)} aria-label={title} title={title}
                     onPointerEnter={mediaGlide.hover} onClick={() => { if (view.media !== value) route({ media: value }) }}
                     dangerouslySetInnerHTML={{ __html: icon(symbol) }} />
                 );
@@ -454,10 +453,12 @@ function Glass({ facets, view, total, busy, props, route }: {
           </>
         ) : null}
         <div ref={scroll} data-entity-scroll="">
-          <div ref={stateRow} role="group" aria-label={t('follow:shared.status')} data-entity-states="" onPointerLeave={stateGlide.leave}>
-            {FOLLOW_FILTERS.map(([key, label]) => (
+          <div ref={stateRow} role="radiogroup" aria-label={t('follow:shared.status')} data-entity-states="" onPointerLeave={stateGlide.leave}
+            onKeyDown={radioGroupKeys}>
+            {FOLLOW_FILTERS.map(([key, label], index) => (
               <button key={key} type="button" data-entity-state={key} data-follow-filter={key} data-entity-press=""
-                aria-pressed={view.status === key} onPointerEnter={stateGlide.hover}
+                {...radioKey(view.status === key, index === 0 && !FOLLOW_FILTERS.some(([other]) => other === view.status))}
+                onPointerEnter={stateGlide.hover}
                 onClick={() => { if (view.status !== key) route({ status: key }) }}>
                 {label}
               </button>
@@ -490,7 +491,7 @@ function Glass({ facets, view, total, busy, props, route }: {
             </>
           ) : null}
         </>} fields={providers.length || tagChoices.length || busy ? <>
-          {providers.length ? <FilterDropdown id="follow-source" orderKey="source" label={t('follow:searchResults.source')}
+          {providers.length ? <FilterDropdown single id="follow-source" orderKey="source" label={t('follow:searchResults.source')}
             choices={providers.map(([id, label]) => ({ id, label, selected: facets.provider === id,
               leading: <span aria-hidden className="size-4 shrink-0 [&>img]:size-full"
                 dangerouslySetInnerHTML={{ __html: sourceMark(id, label) }} /> }))}
@@ -533,13 +534,15 @@ function Combo({ conditions, onDrop, onClear }: {
   );
 }
 
-/** 有来源上次检查失败：这一页不摊原因，指到管理页去看。Note 的边界与图标取全站那一份。 */
+/** 有来源上次检查失败：这一页不摊原因，指到管理页去看。链接留在句中，语序跟着译文走。 */
 function BrokenNote({ count }: { count: number }) {
+  const link = <a href={manageHref()} data-follow-manage="" className="font-medium underline underline-offset-2">
+    {t('follow:followFeed.manageLink')}
+  </a>;
   return (
-    <div data-follow-broken="" dangerouslySetInnerHTML={{
-      __html: `<div class="geist-note geist-note-error fwarn" role="alert">${icon('alert')}<span>${t('follow:followFeed.brokenSources', {
-        count, link: `<a class="flink" href="${esc(manageHref())}" data-follow-manage>${esc(t('follow:followFeed.manageLink'))}</a>` })}</span></div>`,
-    }} />
+    <div data-follow-broken="">
+      <Note tone="error">{translateWithNodes('follow:followFeed.brokenSources', { count }, { link })}</Note>
+    </div>
   );
 }
 

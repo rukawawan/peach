@@ -53,7 +53,6 @@
 @import "../ui-kit/scroll.css";
 @import "../ui-kit/overlay-scrollbar.css";
 @import "./components/modal-layout.css";
-@import "../ui-kit/modal.css";
 @import "../board-skeleton.css";
 @import "../ui-kit/skeleton.css";
 @import "../entity-skeleton.css";
@@ -101,6 +100,7 @@
 @source "../tag-skeleton.ts";
 @source "../entity-skeleton.ts";
 @source "../filter-controls-skeleton.ts";
+@source "../cleanup-tool-skeletons.ts";
 .dark .peach-react [data-link-result="gone"] [data-link-code],
 .dark .peach-react [data-status-tone="error"]{color:var(--color-text-error-primary)}
 .peach-react [data-source-mark="rss"]{color:var(--feed-mark)}
@@ -153,8 +153,7 @@
   --radius-glass-key: 7px;
   /* 分类列并回正文上方的那一档，以及药丸缩一号的那一档。 */
   --breakpoint-review-split: 900px;
-  /* 模态弹层的遮罩。注册表里没有模态弹层，也就没有它的底色；取值同
-   * `ui-kit/modal.css` 里 `.ui-geist-modal::backdrop` 的黑 60%，深浅两档共用一个。 */
+  /* 模态弹层的遮罩：黑 60%，深浅两档共用一个。 */
   --color-scrim: color-mix(in srgb, var(--color-black) 60%, transparent);
   /* 统计与口味两页的折行断点，旧 `05-insights.css` 的媒体查询统一钉在 1000px，
    * 不落在 Tailwind 的 sm/md/lg 上。写成断点 token，`board:` 变体照常生成。 */
@@ -177,12 +176,11 @@
   --container-index-person: 150px;
   --container-index-company: 180px;
   --container-index-tag: 200px;
-  /* 空状态两档（`components/empty-state.tsx`）共用三个值，同遗留层
-   * `ui-kit/markup.css` 的 `.ui-emptystate`：图标盒子 54px 见方，说明最宽 340px、行高 1.55。 */
+  /* 空状态两档（`components/empty-state.tsx`）共用三个值：图标盒子 54px 见方，说明最宽 340px、行高 1.55。 */
   --spacing-empty-glyph: 54px;
   --container-empty-copy: 340px;
   --leading-empty-copy: 1.55;
-  /* 填一份表的弹层（`components/modal-frame.tsx` 的 `form` 档），同 `ui-kit/modal.css` 里 `.ui-geist-modal` 的 540px。 */
+  /* 填一份表与确认框的弹层宽度（`components/modal-frame.tsx` 的 `form` 档）。 */
   --container-form-modal: 540px;
   /* 封面格里「无预览」那一行的字距，同旧 `.nopic` 的 .12em。 */
   --tracking-caps: 0.12em;
@@ -236,12 +234,6 @@
   }
 }
 
-/* 站外链接那几格读数：按可用宽度自动排，一格最窄 150px。 */
-@utility link-stat-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-}
-
 /* 索引页的名册网格：列宽不随版式变，大图只把圆框拉成竖幅，一屏人数不变而每张脸更大。
  * 公司格放宽一档；760px 以下收回人格那一档，手机上仍是两列。 */
 @utility index-grid-person {
@@ -280,16 +272,6 @@
   to { transform: translateX(-50%); }
 }
 
-/* 自动测量仅用于有限的只读读数，沿用 Peach 色彩和微光，不覆盖卡片布局。 */
-.peach-react [data-measured-reading] {
-  --skullet-base: var(--color-background-tertiary-default);
-  --skullet-highlight: var(--skeleton-sheen);
-  --skullet-animation: none;
-}
-/* 测量不依赖可见性，旧版 Safari 不支持上游的 @scope 时也不露出样本。 */
-.peach-react [data-measured-reading] :is([skullet-ghost], [skullet-snapshot]) {
-  visibility: hidden;
-}
 @utility skeleton-sheen {
   position: relative;
   overflow: hidden;
@@ -318,12 +300,9 @@
 }
 .peach-react [data-content-current] { opacity: 1; }
 .peach-react [data-content-skeleton] { position: absolute; inset: 0; opacity: 0; visibility: hidden; pointer-events: none; }
-.peach-react [data-content-transition][data-pending] > [data-content-current] { opacity: 0; }
-.peach-react [data-content-transition][data-pending] > [data-content-skeleton] { position: relative; opacity: 1; visibility: visible; }
+.peach-react [data-content-transition][data-pending] > [data-content-current] { opacity: 0; transition: none; }
+.peach-react [data-content-transition][data-pending] > [data-content-skeleton] { position: relative; opacity: 1; visibility: visible; transition: none; }
 .peach-react :is([data-async-text-value], [data-async-text-skeleton]) { transition: opacity var(--motion-content); }
-@starting-style {
-  .peach-react [data-content-transition][data-pending] > [data-content-skeleton] { opacity: 0; }
-}
 @utility reveal-skeleton {
   transition: opacity var(--motion-reveal), filter var(--motion-reveal);
   &[data-revealed] { opacity: 0; filter: blur(2px); }
@@ -549,30 +528,48 @@ html:has([data-selection-dock]) {
 .peach-react [data-mix-avatars] > :is(:hover, :focus-visible) + * + * + * + * { --lift-x: 40px; }
 
 /* 标签的类型色：本地九类取 ledger 的分类，在线那一套取上游 booru 的 tag_type（`r34-*`）。
- * 标签云、字母表的色点和浮层上排的类型药丸读同一个 `--tag-color`，和卡片上标签的着色一致。
- * 「全部」那一枚的色点是一段渐变，不落在任何一类上。 */
-.peach-react [data-tag-cat] { --tag-color: #7a91a8; }
+ * 标签云、字母表的色点、浮层上排的类型药丸、关注页的标签药丸和侧栏筛选组都读这一组 `--tag-cat-*`。
+ * 侧栏宿主不包 `.peach-react`，所以声明在 `:root` 上。两档主题同一副色。
+ * 本地与在线的 general 是同一种「普通标签」，共用一档蓝；relationship 与 artist 同色。`source` 是侧栏的存储来源组，不是标签类型，
+ * 和标签放在一组是因为侧栏按同一副写法着色。「全部」那一枚的色点是一段渐变，不落在任何一类上。 */
+:root {
+  --tag-cat-other: #7a91a8;
+  --tag-cat-general: #6c9bd6;
+  --tag-cat-artist: #d2703f;
+  --tag-cat-meta: #7f909e;
+  --tag-cat-role: #ed78af;
+  --tag-cat-appearance: #a989f5;
+  --tag-cat-scene: #53b8a4;
+  --tag-cat-story: #e19a5b;
+  --tag-cat-position: #d66e8d;
+  --tag-cat-source: #7fbf7f;
+  --tag-cat-r34-artist: #e36c6c;
+  --tag-cat-r34-character: #68c76f;
+  --tag-cat-r34-copyright: #d675d6;
+  --tag-cat-r34-metadata: #f5a24a;
+}
+.peach-react [data-tag-cat] { --tag-color: var(--tag-cat-other); }
 .peach-react [data-tag-cat="general"],
-.peach-react [data-tag-cat="r34-general"] { --tag-color: #55a7ff; }
-.peach-react [data-tag-cat="artist"] { --tag-color: #f1a454; }
-.peach-react [data-tag-cat="meta"] { --tag-color: #7f909e; }
-.peach-react [data-tag-cat="relationship"] { --tag-color: #f1a454; }
-.peach-react [data-tag-cat="role"] { --tag-color: #ed78af; }
-.peach-react [data-tag-cat="appearance"] { --tag-color: #a989f5; }
-.peach-react [data-tag-cat="scene"] { --tag-color: #53b8a4; }
-.peach-react [data-tag-cat="story"] { --tag-color: #e19a5b; }
-.peach-react [data-tag-cat="position"] { --tag-color: #d66e8d; }
-.peach-react [data-tag-cat="r34-artist"] { --tag-color: #e36c6c; }
-.peach-react [data-tag-cat="r34-character"] { --tag-color: #68c76f; }
-.peach-react [data-tag-cat="r34-copyright"] { --tag-color: #d675d6; }
-.peach-react [data-tag-cat="r34-metadata"] { --tag-color: #f5a24a; }
+.peach-react [data-tag-cat="r34-general"] { --tag-color: var(--tag-cat-general); }
+.peach-react [data-tag-cat="artist"] { --tag-color: var(--tag-cat-artist); }
+.peach-react [data-tag-cat="meta"] { --tag-color: var(--tag-cat-meta); }
+.peach-react [data-tag-cat="relationship"] { --tag-color: var(--tag-cat-artist); }
+.peach-react [data-tag-cat="role"] { --tag-color: var(--tag-cat-role); }
+.peach-react [data-tag-cat="appearance"] { --tag-color: var(--tag-cat-appearance); }
+.peach-react [data-tag-cat="scene"] { --tag-color: var(--tag-cat-scene); }
+.peach-react [data-tag-cat="story"] { --tag-color: var(--tag-cat-story); }
+.peach-react [data-tag-cat="position"] { --tag-color: var(--tag-cat-position); }
+.peach-react [data-tag-cat="r34-artist"] { --tag-color: var(--tag-cat-r34-artist); }
+.peach-react [data-tag-cat="r34-character"] { --tag-color: var(--tag-cat-r34-character); }
+.peach-react [data-tag-cat="r34-copyright"] { --tag-color: var(--tag-cat-r34-copyright); }
+.peach-react [data-tag-cat="r34-metadata"] { --tag-color: var(--tag-cat-r34-metadata); }
 .peach-react [data-tag-cat="r34-unknown"] { --tag-color: var(--muted); }
 /* 浮层上排的药丸没有「未分类」那一档：「全部」不带类型色，选中时退回主文字色。 */
 .peach-react [data-tag-pill][data-tag-cat="all"] { --tag-color: initial; }
 .peach-react [data-tag-name-combobox] > [role="group"] { border: 1px solid var(--color-border-button-default); }
 .peach-react [data-tag-dot] { background: var(--tag-color, var(--muted)); }
 .peach-react [data-tag-pill][data-tag-cat="all"] [data-tag-dot] {
-  background: linear-gradient(135deg, #55a7ff, #d783ff);
+  background: linear-gradient(135deg, var(--tag-cat-general), #d783ff);
 }
 
 /* 标签云保留类型色边线，悬停使用标签与署名共用的底色，选中使用浮层选中态。
@@ -616,45 +613,76 @@ html:has([data-selection-dock]) {
   scroll-margin-top: calc(var(--topH) + 124px);
 }
 
-.peach-react [data-source-divider] > * + * {
-  border-top: 1px solid var(--color-border-button-default);
+/* 关注列表的分组视图和表格同一道外框：组与组、组内来源行之间都用表格行的那条分隔线，
+ * 分组标题行通到外框两沿，换视图时底色与线条不变。 */
+.peach-react [data-source-divider] > * + *,
+.peach-react [data-follow-groups] > * + * {
+  border-top: 1px solid var(--color-separator-border);
+}
+
+/* 分组视图紧贴「全选本页」那条表头带，和表格的表头与首行之间一样没有缝；行本身通到外框两沿，
+ * 框选留白只留底部，左右不再伸出外框（伸出去会把外层滚动区撑出横向滚动）。 */
+.peach-react [data-table-surface] > [data-follow-groups][data-rectangle-area] {
+  margin: -8px 0 -16px;
+  padding: 0 0 16px;
 }
 
 .peach-react [data-follow-author-header][data-open] {
-  border-bottom: 1px solid var(--color-border-button-default);
+  border-bottom: 1px solid var(--color-separator-border);
 }
 
-/* 关注表格坐在关注列表的 secondary 外框里，自己的 primary 面负责浅色的白底与暗色的
- * 实体卡面；选中行回到 BoardUI Data Table 的 secondary 反馈。这里的边线取 button border，
- * 因为 Peach 暗色 primary 与 separator 同为 neutral-800，用 separator 会完全消失。 */
+/* 带工具栏的表格从表头到分页共用一道外框；独立表格由滚动容器收边。 */
+.peach-react [data-table-surface],
+.peach-react [data-static-table],
 .peach-react [data-board-data-table] {
-  /* 隐藏列标题的绝对定位由表格外框承接，滚动内容不扩大页面。 */
+  min-width: 0;
+  border: 1px solid var(--color-border-table);
+  border-radius: var(--radius-2xl);
+  background: var(--color-background-full);
+}
+.peach-react [data-table-surface] {
+  gap: 8px;
+  padding: 8px 0 12px;
+  box-shadow: none;
+}
+.peach-react [data-table-surface] > :where([role="toolbar"], [role="group"], [data-responsive-toolbar], [data-list-skeleton-tools], [data-index-skeleton-columns], [data-table-pagination], p, footer) {
+  padding-inline: 12px;
+}
+/* 工具栏与表头之间的提示区（拉取失败、检查结果）：左右与工具栏对齐，上下各让到 12px，
+ * 和卡片底边、左右的留白同一档，不贴着工具栏和表头的分隔线。 */
+.peach-react [data-table-surface] > [data-table-notes] {
+  margin: 4px 12px;
+}
+.peach-react [data-table-surface] > :is(footer, [data-follow-summary]) {
+  margin: 0 0 -12px;
+}
+.peach-react [data-table-surface] > [data-table-pagination] {
+  padding-top: 12px;
+  border-top: 1px solid var(--color-separator-border);
+}
+.peach-react [data-board-data-table] {
   position: relative;
   overflow: hidden;
-  border: 1px solid var(--color-border-button-default);
-  border-radius: var(--radius-surface);
-  background: var(--color-background-primary-default);
+}
+.peach-react [data-table-surface] > [data-board-data-table] {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
 
-.peach-react [data-board-data-table] .bui-table th {
-  border-top: 0;
+/* 表格的半透明底色整行绘制，分数缩放时相邻单元格不会各留半个像素。 */
+.peach-react [data-board-data-table] .bui-table tbody tr:hover {
+  --row-hover-color: var(--table-row-highlight, var(--color-background-primary-hover));
+  @apply shadow-[inset_0_0_0_100vmax_var(--library-row-tint,transparent),inset_0_0_0_100vmax_var(--row-hover-color)];
 }
-
-.peach-react [data-board-data-table] .bui-table th,
-.peach-react [data-board-data-table] .bui-table tbody tr:not(:last-child) {
-  border-color: var(--color-border-button-default);
-}
-
-/* 指着哪一行哪一行换底：整行都能点选之后，没有这层反馈就不知道点下去落在哪一行。
- * 取 BoardUI primary 面的 hover 档，只给没选中的行；选中行的底色在下面，压过这一条。 */
-.peach-react [data-board-data-table] .bui-table tbody tr:hover,
 .peach-react [data-source-divider] > :hover {
   background-color: var(--color-background-primary-hover);
 }
 
 .peach-react [data-board-data-table] .bui-table tbody tr[data-follow-selected],
 .peach-react [data-board-data-table] .bui-table tbody tr[data-board-selected] {
-  background-color: var(--color-background-secondary-default);
+  --table-row-highlight: var(--color-background-secondary-default);
+  background-color: var(--table-row-highlight);
 }
 
 /* 卡片视图里勾上的来源行走同一档反馈：两种视图共用一个勾选集合，只有表格给底色的话，
@@ -720,28 +748,7 @@ html:has([data-selection-dock]) {
   z-index: 1;
   bottom: 4px;
   left: 50%;
-  display: grid;
-  width: 40px;
-  height: 20px;
-  padding: 0;
   transform: translateX(-50%);
-  place-items: center;
-  border: 1px solid var(--color-border-button-default);
-  border-radius: 999px;
-  background: var(--color-background-primary-default);
-  box-shadow: var(--shadow-sm);
-  color: var(--color-text-secondary);
-  cursor: pointer;
-}
-
-.peach-react [data-ranking-toggle]:hover {
-  background: var(--color-background-primary-hover);
-  color: var(--color-text-primary);
-}
-
-.peach-react [data-ranking-toggle]:focus-visible {
-  outline: 2px solid var(--color-border-focus-ring);
-  outline-offset: 2px;
 }
 
 .peach-react [data-ranking-toggle] svg {
@@ -804,14 +811,14 @@ html:has([data-selection-dock]) {
 }
 
 .bui-table {
-  @apply w-full border-collapse text-left;
+  @apply w-full border-collapse text-start;
 }
 /* Header background + border-y live on the cells: with border-collapse the
  * browser doesn't paint backgrounds/borders set on the <thead> row group.
  * Backgrounds/borders are set with explicit CSS (theme vars) rather than
  * @apply, which drops border-width/bg on these row-group cells. */
-.bui-table th {
-  @apply px-3 py-2.5 text-left align-middle text-body-medium text-text-tertiary whitespace-nowrap outline-none;
+.bui-table thead th {
+  @apply px-3 py-2.5 text-start align-middle text-body-medium text-text-tertiary whitespace-nowrap outline-none;
   background-color: var(--color-background-secondary-default);
   border-top: 1px solid var(--color-separator-border);
   border-bottom: 1px solid var(--color-separator-border);
@@ -823,6 +830,13 @@ html:has([data-selection-dock]) {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+[data-responsive-toolbar]:has(> [data-toolbar-search]) > [data-toolbar-heading] { margin-inline-end: 0; }
+[data-toolbar-search] { flex: 1 1 9rem; min-width: 0; max-width: 20rem; margin-inline-end: auto; }
+@media (max-width: 640px) {
+  [data-toolbar-search] { max-width: none; }
+  [data-toolbar-search] + [data-toolbar-actions] { width: 100%; gap: 4px; }
+  [data-toolbar-search] + [data-toolbar-actions] > :is(div, span) { gap: 4px; }
 }
 [data-toolbar-heading] {
   display: flex;
@@ -840,11 +854,15 @@ html:has([data-selection-dock]) {
   align-items: center;
   gap: 8px;
 }
-[data-pagination-layout] { grid-template-columns: auto minmax(0, 1fr) auto; }
 
-.bui-table td {
+.bui-table tbody :is(th, td) {
   @apply px-3 py-2.5 align-middle text-body-medium text-text-primary outline-none;
   transition: padding 200ms ease, font-size 200ms ease;
+}
+/* 选择列的勾选框按块排、在格里居中：行内排会坐在文字基线上，比同行单行文字高 2px。 */
+.bui-table label[data-table-selection] {
+  display: flex;
+  width: fit-content;
 }
 /* Separators sit *between* rows only: the trailing row's boundary is drawn by
  * whatever follows the table (the container's bottom edge, or the pagination
@@ -869,3 +887,38 @@ html:has([data-selection-dock]) {
 @utility assistant-library-width {
   max-width: 55%;
 }
+
+/* BoardUI Progress 的不定量状态在等待服务端回执时使用。 */
+@keyframes bui-progress-sweep {
+  from { translate: -100% 0; }
+  to { translate: 250% 0; }
+}
+
+/* SnapshotStat 的读数来自同一时点，没有同期差值。 */
+.peach-react [data-snapshot-stat] { position: relative; min-width: 0; height: 100%; }
+/* 一排卡被最高的那张撑齐，说明条贴底。名字照上游单行截断：英文名字再长，同一排的大数也落在
+   同一条线上，有没有说明条都一样。 */
+.peach-react [data-snapshot-stat] section { height: 100%; }
+/* 读数卡当页签或入口时，悬停与选中的那一档面由宿主铺，卡面自己的底色让出来。 */
+.peach-react [data-stat-host] > [data-snapshot-stat] { height: 100%; }
+/* 选中只压那圈描边、不换面：换成浮层那档面后，卡底说明条和卡面成了同一个颜色，说明条就看不见了。 */
+.peach-react [data-stat-host][data-selected] { background-color: var(--color-background-secondary-default); }
+.peach-react [data-stat-host] > [data-snapshot-stat] section { height: 100%; background: transparent; }
+.peach-react [data-snapshot-stat] section > div:last-child > :last-child,
+.peach-react [data-snapshot-stat]:not([data-has-caption]) section > div:last-child { display: none; }
+/* 卡底说明条放得下就一行，窄卡（手机两列）放不下时折到第二行，第三行起才省略：上游的单行截断
+   在两列窄卡里会把「可回收多少」这类后半句整段吃掉。资源同步的来源说明不限行数。 */
+.peach-react [data-snapshot-stat] section > div:last-child p {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal;
+}
+.peach-react #resource-sync [data-snapshot-stat] section > div:last-child p { display: block; -webkit-line-clamp: none; line-clamp: none; overflow-wrap: anywhere; }
+/* 大数按卡宽收字号：`--figure-em` 是这串字大约占几个字宽（`SnapshotStat` 算），卡宽除以它就是
+   放得下的字号，封顶是原来的 display-4，最小收到正文一档；行高不变，同一排的底线仍对齐。
+   数字串里没有断点，收到最小还放不下才在空格处折行，不会把七位数拆开。 */
+.peach-react [data-snapshot-stat] { container-type: inline-size; }
+.peach-react [data-snapshot-stat] section > div:nth-child(2) p:last-child {
+  white-space: normal; overflow-wrap: normal;
+  font-size: max(1rem, min(var(--text-display-4-medium), calc((100cqi - 2rem) / var(--figure-em, 4))));
+}
+.peach-react [data-snapshot-stat]:has(> [data-snapshot-status]) { display: flex; flex-direction: column; border-radius: 1rem; background: var(--color-background-secondary-default); }
+.peach-react [data-snapshot-status] { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: 0 1rem .75rem; }

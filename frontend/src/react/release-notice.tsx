@@ -6,11 +6,13 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  RiArrowLeftRightLine, RiAspectRatioLine, RiCheckboxMultipleLine, RiDatabase2Line, RiDownloadCloud2Line, RiDraggable,
+  RiArrowLeftRightLine, RiAspectRatioLine, RiDatabase2Line, RiDownloadCloud2Line, RiDraggable,
   RiEditLine, RiFeedbackLine, RiFilter3Line, RiFolderLine, RiHardDrive3Line, RiNotification3Line, RiRefreshLine, RiRobot2Line, RiServerLine,
   RiShieldCheckLine, RiSparklingLine, RiSpeedUpLine,
-  RiStackLine, RiTranslate2, RiUserLine, type RemixiconComponentType,
+  RiStackLine, RiTranslate2, RiUserLine,
 } from '@remixicon/react';
+import { SelectItemsIcon } from './components/action-icons';
+import type { Glyph } from './components/sprite-glyph';
 import { Button } from '@/components/base/buttons/button';
 import { apiGet, apiSend } from '../api';
 import { serverLabel } from '../core/server-text';
@@ -53,8 +55,8 @@ function localizeNotice(data: ReleaseNoticeSnapshot): ReleaseNoticeSnapshot {
     } } : {}),
   };
 }
-const ICONS: Record<string, RemixiconComponentType> = {
-  storage: RiHardDrive3Line, reorder: RiDraggable, library: RiFolderLine, select: RiCheckboxMultipleLine,
+const ICONS: Record<string, Glyph> = {
+  storage: RiHardDrive3Line, reorder: RiDraggable, library: RiFolderLine, select: SelectItemsIcon,
   resize: RiAspectRatioLine, server: RiServerLine, person: RiUserLine, shield: RiShieldCheckLine,
   stack: RiStackLine, switch: RiArrowLeftRightLine, speed: RiSpeedUpLine, refresh: RiRefreshLine,
   database: RiDatabase2Line, sparkle: RiSparklingLine, translate: RiTranslate2, download: RiDownloadCloud2Line,
@@ -135,6 +137,7 @@ export function ReleaseNotice({ navigate }: { navigate(path: string): void }) {
         description={<span data-copy-key={`server.${releaseNoteKey(data.current)}.headline`}>{notice.headline}</span>}
         closeLabel={t('shell:releaseNotice.close')} onClose={() => setOpen(false)} />
       <div data-modal-body="footer" data-modal-content="" className="flex flex-1 flex-col gap-4 overflow-y-auto">
+        {error ? <Note tone="error">{error}</Note> : null}
         {notice.attention.map(item => (
           <Note key={item.title} tone="warning" title={item.title}
             action={item.route ? <Button size="small" variant="secondary" onClick={() => go(item.route!)}>{t('shell:releaseNotice.goToSettings')}</Button> : undefined}>
@@ -163,7 +166,6 @@ export function ReleaseNotice({ navigate }: { navigate(path: string): void }) {
       <footer data-modal-footer="spread">
         <ExternalLink href={data.release_url}>{t('shell:releaseNotice.changelog')}</ExternalLink>
         <div className="flex items-center gap-3">
-          {error ? <p role="alert" className="text-body-2-regular text-text-error-primary">{error}</p> : null}
           <Button onClick={done}>{t('shell:releaseNotice.dismiss')}</Button>
         </div>
       </footer>

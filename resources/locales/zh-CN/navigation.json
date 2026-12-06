@@ -15,7 +15,8 @@
     "minimum": "最短时长（分钟）",
     "minimumLabel": "最短（分）",
     "minutes": "{{count, number}} 分钟",
-    "noLimit": "不限"
+    "noLimit": "不限",
+    "range": "时长范围（分钟）"
   },
   "favoritesTabs": {
     "agencies": "事务所",

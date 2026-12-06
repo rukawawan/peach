@@ -22,7 +22,7 @@ import { buttonNamed, choose, click, mount, mountRoot, pending, settle } from '.
 
 vi.mock('@peach/legacy/ui', async (original) => ({
   ...await original<typeof import('@peach/legacy/ui')>(),
-  confirmModal: (await import('../../src/ui-kit/modal')).confirmModal,
+  confirmModal: (await import('../../src/react/components/confirm-modal')).confirmModal,
 }));
 
 // 客户端是模块级的单例（所有 React 根共用一个），用例之间不清就互相喂数据。
@@ -414,20 +414,20 @@ it('取消任务先复用确认框，初始聚焦取消，未确认或关闭弹�
   await prefetchTasks(new AbortController().signal);
   const host = await mount(page());
   await click(controlButton('取消', host));
-  const dialog = document.querySelector<HTMLDialogElement>('dialog')!;
-  expect(dialog.open).toBe(true);
-  expect(dialog.querySelector('h3')?.textContent).toBe('取消任务「追更检查」');
+  const dialog = document.querySelector<HTMLElement>('[data-confirm-modal]')!;
+  expect(dialog.isConnected).toBe(true);
+  expect(dialog.querySelector('[data-modal-title]')?.textContent).toBe('取消任务「追更检查」');
   expect(dialog.textContent).toContain('已保存的资料和结果会保留');
   expect(dialog.textContent).toContain('取消后不能继续');
   expect(document.activeElement).toBe(dialog.querySelector('[data-modal-cancel]'));
   expect(posts).toEqual([]);
   await click(dialog.querySelector('[data-modal-cancel]'));
-  expect(document.querySelector('dialog')).toBeNull();
+  expect(document.querySelector<HTMLElement>('[data-confirm-modal]')).toBeNull();
   expect(posts).toEqual([]);
   await click(controlButton('取消', host));
   await confirmTaskCancellation();
   await vi.waitFor(() => expect(posts).toEqual([{ action: 'cancel' }]));
-  await vi.waitFor(() => expect(document.querySelector('dialog')).toBeNull());
+  await vi.waitFor(() => expect(document.querySelector<HTMLElement>('[data-confirm-modal]')).toBeNull());
 });
 
 it('确认取消的请求忙态阻止重复提交，失败留在弹窗内供重试', async () => {
@@ -444,7 +444,7 @@ it('确认取消的请求忙态阻止重复提交，失败留在弹窗内供重�
   await prefetchTasks(new AbortController().signal);
   const host = await mount(page());
   await click(controlButton('取消', host));
-  const dialog = document.querySelector<HTMLDialogElement>('dialog')!;
+  const dialog = document.querySelector<HTMLElement>('[data-confirm-modal]')!;
   const confirm = dialog.querySelector<HTMLButtonElement>('[data-modal-confirm]')!;
   await click(confirm);
   expect(confirm.getAttribute('aria-busy')).toBe('true');
@@ -452,13 +452,13 @@ it('确认取消的请求忙态阻止重复提交，失败留在弹窗内供重�
   await click(confirm);
   await click(dialog.querySelector('[data-modal-cancel]'));
   expect(attempts).toBe(1);
-  expect(dialog.open).toBe(true);
+  expect(dialog.isConnected).toBe(true);
   await answer.release({ ok: false, status: 409, json: async () => ({ message: '任务暂时无法停止' }) });
   await vi.waitFor(() => expect(dialog.querySelector('[data-modal-error]')?.textContent).toContain('任务暂时无法停止'));
-  expect(dialog.open).toBe(true);
+  expect(dialog.isConnected).toBe(true);
   await click(confirm);
   await vi.waitFor(() => expect(attempts).toBe(2));
-  await vi.waitFor(() => expect(document.querySelector('dialog')).toBeNull());
+  await vi.waitFor(() => expect(document.querySelector<HTMLElement>('[data-confirm-modal]')).toBeNull());
 });
 
 it('已结束父任务的取消确认明确覆盖全部正在处理和排队的后继', async () => {
@@ -467,8 +467,8 @@ it('已结束父任务的取消确认明确覆盖全部正在处理和排队的�
   const { fetcher, host } = await open(payload({ running: [child], finished: [parent],
     followup_counts: { '1': { pending: 1200 } } }));
   await click(controlButton('取消后续任务', host));
-  const dialog = document.querySelector<HTMLDialogElement>('dialog')!;
-  expect(dialog.querySelector('h3')?.textContent).toBe('取消「追更检查」的全部后续任务');
+  const dialog = document.querySelector<HTMLElement>('[data-confirm-modal]')!;
+  expect(dialog.querySelector('[data-modal-title]')?.textContent).toBe('取消「追更检查」的全部后续任务');
   expect(dialog.textContent).toContain('全部后续任务，包括正在处理和排队的项目');
   expect(dialog.querySelector('[data-modal-confirm]')?.textContent).toBe('取消后续任务');
   expect(fetcher.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0);
@@ -530,6 +530,7 @@ it('取消请求未被接受时，任务自然完成和原卡卸载后仍保留�
   expect(host.querySelector('[data-task-control-feedback]')?.textContent).toContain('这轮任务已经结束');
   expect(host.querySelector('#run-1')?.textContent).toContain('已完成');
   expect(host.querySelector('#run-1')?.textContent).not.toContain('已取消');
+  await click(document.querySelector('[data-confirm-modal] [data-modal-cancel]'));
 });
 
 it('父任务的后继取消后在卡片上直接显示取消状态及数量', async () => {
@@ -778,6 +779,29 @@ it('做完的几批派发并成一张卡，摘要说一共处理了几项、失�
     .toEqual(['共处理 192 项', '其中 3 项失败']);
   expect(card.querySelector('summary')?.textContent).toBe('任务明细 · 192 项');
   expect(card.querySelector('[data-followup-key]')?.getAttribute('data-status')).toBe('failed');
+});
+
+it('点摘要里的「其中 M 项失败」展开任务明细，滚过去并把焦点移进明细', async () => {
+  const batch = (id: number, minute: number) => run({
+    id, task_key: 'upgrade-repairs', task_label: '自动修复', trigger: 'scheduled', status: 'succeeded',
+    progress_total: null, finished_at: `2026-10-28T08:${minute}:00Z`, result_summary: { outcome: '已安排 64 项处理' } });
+  const child = (id: number, parent: number, status: string) => followup(parent, {
+    id, task_key: 'upgrade-library', task_label: '资料自动修复', status,
+    result_summary: { outcome: '影片升级补全完成', name: `ABC-${id}` }, followup_key: `upgrade-library:x:${id}` });
+  const { host } = await open(payload({
+    finished: [batch(2, 42), batch(1, 41), child(21, 2, 'failed'), child(11, 1, 'succeeded')],
+    followup_counts: { 1: { succeeded: 64 }, 2: { succeeded: 62, failed: 2 } },
+  }));
+  const card = host.querySelector('[data-task-key=upgrade-repairs]')!;
+  const toggle = card.querySelector('summary')!;
+  const detail = card.querySelector<HTMLElement>('#run-2-followups')!;
+  const scrolled = detail.scrollIntoView = vi.fn();
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  await click(card.querySelector('button[aria-label="其中 2 项失败，展开任务明细查看"]'));
+  await act(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  expect(scrolled).toHaveBeenCalledTimes(1);
+  expect(document.activeElement).toBe(detail);
 });
 
 it('派出几十条后继的几批合成一张进行中的卡，进度按计数，正在跑的排最前，排队的不给空的技术详情', async () => {

@@ -11,9 +11,9 @@
  * 前缀表排在最后。读数与配置跟着各自的开关收起：网盘通道关着时那段配置指向一件不会
  * 发生的事；本机监视在总开关关着时读作「没有运行」，分不出是没开还是坏了。 */
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
-import { RiDeleteBinLine } from '@remixicon/react';
+import { DeleteIcon } from '../components/action-icons';
 
-import { SettingsRow } from '@/components/application/settings/settings-rows';
+import { SettingsRow } from '../components/settings-row';
 import { Button } from '@/components/base/buttons/button';
 import { Input } from '@/components/base/input/input';
 import { Select, SelectItem } from '../components/select';
@@ -23,6 +23,7 @@ import { StatusLabel } from '../components/status-label';
 import { apiSend, errorMessage } from '../../api';
 import type { PushDiscoveryPrefix, PushDiscoveryState } from '../bundle';
 import { CodeBlock } from '../components/code-block';
+import { FieldErrorText } from '../components/configuration-fields';
 import { Note } from '../components/note';
 import { Disclosure, ErrorText, FieldLabel, Footer, Help, Rows, Section, Stack } from './section';
 import { busyProps, useAction } from './use-action';
@@ -37,13 +38,9 @@ function DiscoveryStatusRow({ label, help, status, children }: {
   label: string; help: string; status?: string; children: ReactNode;
 }) {
   return (
-    <div className="flex min-h-13 w-full items-center justify-between gap-4 border-b border-separator-border py-2.5 pr-2.5 last:border-b-0">
-      <div className="flex min-w-0 flex-col">
-        <p className="text-body-regular text-text-primary">{label}</p>
-        <Help><span>{help}</span>{status ? <span className="block">{status}</span> : null}</Help>
-      </div>
+    <SettingsRow label={label} description={<><span>{help}</span>{status ? <span className="block">{status}</span> : null}</>}>
       {children}
-    </div>
+    </SettingsRow>
   );
 }
 
@@ -185,16 +182,16 @@ export function PushDiscoveryForm({ initial, receipt }: {
                       onSelectionChange={(key) => { if (key !== null) { edit(index, { root: String(key) }); validation.clear(); } }}>
                       {roots.map((root) => <SelectItem key={root} id={root} glyph="folder-open">{root}</SelectItem>)}
                     </Select>
-                    {rootError ? <ErrorText id={`${errorId}-${index}`}>{rootError}</ErrorText> : null}
+                    {rootError ? <FieldErrorText id={`${errorId}-${index}`} role="alert">{rootError}</FieldErrorText> : null}
                   </div>
-                  <Button variant="secondary" iconOnly leadingIcon={RiDeleteBinLine} aria-label={t('settings:pushDiscovery.removeRow')}
+                  <Button variant="secondary" iconOnly leadingIcon={DeleteIcon} aria-label={t('settings:pushDiscovery.removeRow')}
                     onClick={() => { setRows((list) => list.filter((_row, i) => i !== index)); validation.clear(); }} />
                 </div>;
               })}
             </div>
             <div>
               <Button variant="secondary"
-                onClick={() => setRows((list) => [...list, { prefix: '', root: roots[0] ?? '' }])}>
+                onClick={() => setRows((list) => [...list, { prefix: '', root: roots.length === 1 ? roots[0]! : '' }])}>
                 {t('settings:pushDiscovery.addPrefix')}
               </Button>
             </div>

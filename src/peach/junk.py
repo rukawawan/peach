@@ -1,9 +1,12 @@
 """物理媒体垃圾证据与复核评分；扫描、后处理和页面共用同一套规则。"""
 from __future__ import annotations
 
+import hashlib
 import json
+import logging
 import re
 import time
+import unicodedata
 from functools import cache, lru_cache
 from pathlib import Path, PureWindowsPath
 
@@ -14,7 +17,7 @@ from .catalog_rules import (
 )
 from .junk_words import (AD_BRAND, AD_BRAND_FORM, AD_DIR_BRAND_MEDIA, AD_DIR_FORM, PAGE_PROMO_CLAIM, PART_MARK,
                          PROMO_FILLER, PROMO_PHRASE)
-from .media_sources import SCANNABLE_LOCATIONS
+from .media_sources import SCANNABLE_LOCATIONS, cost_for
 from .config import STATE_DIR
 from .settings_file import PROJECT_ROOT
 from .personal_records import record_holders
@@ -328,9 +331,67 @@ def _promo_neighbour_counts(rows) -> dict[str, int]:
 
 
 @cache
+def _promo_attachment_data(path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _known_copy_name(name: str) -> str:
+    item = _windows_path(unicodedata.normalize('NFKC', name).casefold())
+    stem = re.sub(r'\s+|\(\d+\)$', '', item.stem.strip())
+    return stem + item.suffix
+
+
+@cache
+def _known_promo_copies(path) -> dict[int, dict[str, set[str]]]:
+    """用大小和规范文件名查找参考 SHA-256。空集合表示该附件只有命名线索。"""
+    by_size = {}
+    for rule in _promo_attachment_data(path).get('known_copies', ()):
+        name = _known_copy_name(rule['name'])
+        hashes = rule.get('sha256', [])
+        if not isinstance(hashes, list) or any(not re.fullmatch(r'[0-9a-f]{64}', value) for value in hashes):
+            raise ValueError(f"invalid promotional attachment SHA-256: {name}")
+        for size in rule['bytes']:
+            by_size.setdefault(size, {}).setdefault(name, set()).update(hashes)
+    return by_size
+
+
+def _promo_copy_hashes(row) -> set[str] | None:
+    names = _known_promo_copies(PROMO_NAMES_FILE).get(row['size'])
+    return names.get(_known_copy_name(row['name'] or row['path'] or '')) if names else None
+
+
+def _file_digest(path, size):
+    """最多读登记的大小加一字节；文件增长或截断都不能确认。"""
+    digest = hashlib.sha256()
+    read = 0
+    with path.open('rb') as source:
+        while chunk := source.read(min(1024 * 1024, size + 1 - read)):
+            digest.update(chunk)
+            read += len(chunk)
+    return (digest.hexdigest() if read == size else None), read
+
+
+def _confirmed_promo_copy(row, content_path):
+    hashes = _promo_copy_hashes(row)
+    if not hashes or content_path is None or cost_for(row['location'], row['path']) == 'metered':
+        return False
+    from . import media_io
+    from .processing_traffic import record_media_read
+    try:
+        raw = row['path']
+        path = content_path(raw)
+        digest, read = media_io.bounded(media_io.mount_key(path), _file_digest, path, row['size'])
+        record_media_read(raw, read)
+    except OSError as error:
+        logging.getLogger(__name__).warning('Cannot verify promotional attachment %s: %s', row['id'], error)
+        return False
+    return digest in hashes
+
+
+@cache
 def promo_name_rules() -> tuple[dict, ...]:
     """读取 `PROMO_NAMES_FILE` 的推广附件命名规则；文件缺失或格式不对直接报错。"""
-    data = json.loads(PROMO_NAMES_FILE.read_text(encoding="utf-8"))
+    data = _promo_attachment_data(PROMO_NAMES_FILE)
     rules = []
     for entry in data["rules"]:
         names = frozenset(re.sub(r"\s", "", name).casefold() for name in entry.get("names", ()))
@@ -735,8 +796,22 @@ def _non_video_evidence(item, stem, suffix, *, self_evident, promo_directory):
     return 0, []
 
 
-def _scored_candidates(database, *, asset_ids, roots, short_limit) -> tuple[list[dict], frozenset[int]]:
+def _review_score(row, visual, score, review_only, why):
+    """合并固定副本命名与视觉证据，限制仍需人工核验的分数。"""
     from . import junk_visual
+    if _promo_copy_hashes(row) is not None:
+        # 同一名字可能同时命中域名、推广语等规则。仅凭这些线索仍须看过内容。
+        score = min(max(score, JUNK_REVIEW_SCORE), AUTO_TRASH_SCORE - 1)
+        why.append(_Reason('promoCopyCandidate'))
+    score, weak, reasons = junk_visual.adjust_score(row, visual, score)
+    why.extend(reasons)
+    review_only += weak
+    if review_only and score - review_only < AUTO_TRASH_SCORE:
+        return min(score, AUTO_TRASH_SCORE - 1)
+    return score
+
+
+def _scored_candidates(database, *, asset_ids, roots, short_limit) -> tuple[list[dict], frozenset[int]]:
     (rows, longer, dismissed_ids, folder_assets, folder_videos, short_attachments,
      download_attachments, copies, visual) = _judgement_inputs(database, asset_ids=asset_ids, roots=roots,
                                                                short_ad_seconds=short_limit)
@@ -822,11 +897,7 @@ def _scored_candidates(database, *, asset_ids, roots, short_limit) -> tuple[list
         if real_owner and residue >= 14 and not _structural_junk(
                 attachment_reason, attachment_reasons, d, short_limit):
             s -= 45
-        s, weak, reasons = junk_visual.adjust_score(d, visual.get(d['id']), s)
-        review_only += weak
-        why.extend(reasons)
-        if review_only and s - review_only < AUTO_TRASH_SCORE:
-            s = min(s, AUTO_TRASH_SCORE - 1)
+        s = _review_score(d, visual.get(d['id']), s, review_only, why)
         if s >= JUNK_REVIEW_SCORE:
             if _repeated_copy_reason(d, copies):
                 d['copy_group'] = json.dumps([name.casefold(), int(d['size']), d['junk_kind']], ensure_ascii=False)
@@ -836,8 +907,8 @@ def _scored_candidates(database, *, asset_ids, roots, short_limit) -> tuple[list
     return out, frozenset(dismissed_ids)
 
 
-def isolate(database, *, asset_ids=None, roots=None, protected_ids=(), short_ad_seconds=None) -> dict:
-    """将明确范围内的高分垃圾移入可还原回收站，不读取或删除媒体。
+def isolate(database, *, asset_ids=None, roots=None, protected_ids=(), short_ad_seconds=None, content_path=None) -> dict:
+    """将明确范围内的高分垃圾或已核对内容指纹的广告副本移入可还原回收站。
 
     人工保留、个人记录、文件自身作品身份和调用方点名的正片受保护。写入前重查评分依据，
     扫描或人工操作在计算期间改变了资产时留待下一次判定。
@@ -850,17 +921,24 @@ def isolate(database, *, asset_ids=None, roots=None, protected_ids=(), short_ad_
     scored, dismissed = scored_candidates(database, asset_ids=asset_ids, roots=roots,
                                           short_ad_seconds=short_ad_seconds)
     protected = set(protected_ids) | set(dismissed)
-    chosen = [row for row in scored if row['score'] >= AUTO_TRASH_SCORE and row['id'] not in protected]
+    chosen = []
+    for row in scored:
+        if row['id'] in protected or row['feedback'] == 'like':
+            continue
+        confirmed = _confirmed_promo_copy(row, content_path)
+        if confirmed or row['score'] >= AUTO_TRASH_SCORE:
+            chosen.append((row, confirmed))
     isolated = []
     if not chosen:
         return {'candidates': len(scored), 'review': sum(row['id'] not in dismissed for row in scored),
                 'isolated': 0, 'ids': []}
     with database.write_transaction() as connection:
         connection.execute('BEGIN IMMEDIATE')
-        holders = record_holders(connection, [row['id'] for row in chosen])
-        for row in chosen:
+        holders = record_holders(connection, [row['id'] for row, _ in chosen])
+        for row, confirmed in chosen:
             current = connection.execute("SELECT * FROM asset WHERE id=?", (row['id'],)).fetchone()
-            if not _can_isolate(connection, current, row, holders) or junk_visual.preserves_intro(database, current):
+            if (not _can_isolate(connection, current, row, holders, confirmed)
+                    or junk_visual.preserves_intro(database, current)):
                 continue
             connection.execute(
                 "UPDATE asset SET disposal='trash',disposal_reason='junk',feedback_at=? WHERE id=? AND disposal IS NULL",
@@ -871,7 +949,7 @@ def isolate(database, *, asset_ids=None, roots=None, protected_ids=(), short_ad_
             'isolated': len(isolated), 'ids': isolated}
 
 
-def _can_isolate(connection, current, evidence, holders) -> bool:
+def _can_isolate(connection, current, evidence, holders, confirmed) -> bool:
     """当前资产仍符合已算出的证据，且没有用户保留意图或自身作品身份。"""
     if current is None or current['disposal'] is not None or current['id'] in holders:
         return False
@@ -883,7 +961,7 @@ def _can_isolate(connection, current, evidence, holders) -> bool:
         return False
     if connection.execute("SELECT 1 FROM asset_subtitle WHERE asset_id=?", (current['id'],)).fetchone():
         return False
-    if current['medium'] == 'video' and (current['duration'] is None or current['duration'] <= 0):
+    if current['medium'] == 'video' and not confirmed and (current['duration'] is None or current['duration'] <= 0):
         return False
     stem = PureWindowsPath(current['name'] or current['path'] or '').stem
     identity = PART_MARK.sub('', PROMO_DOMAIN.sub('', stem)).strip('@._- ')

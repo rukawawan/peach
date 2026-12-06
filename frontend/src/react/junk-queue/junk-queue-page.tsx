@@ -11,16 +11,17 @@
  * 换分类或筛选条件是换查询键。壳处置完推进 `revision` 时查询也换键，
  * 但旧的一份留在屏上直到新的一份到货（`placeholderData`），被处置的那张卡原地消失，
  * 已经往下露出来的那几段也不收回去。 */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { requestErrorMessage } from '@peach/legacy/core';
 import { activityStatusHtml, LOAD_MORE_STATUS, popBadges } from '@peach/legacy/ui';
-import { ButtonLink } from '@/components/base/buttons/button';
+import { Button, ButtonLink } from '@/components/base/buttons/button';
 
 import { EmptyState } from '../components/empty-state';
 import { LOAD_MORE_MARGIN, RetryNote, useSkeletonReveal } from '../components/grid-reveal';
 import { spriteGlyph } from '../components/sprite-glyph';
+import { IndexSearch } from '../index/index-search';
 import { JunkCard } from './junk-card';
 import { JunkFilterChips, JunkList } from './junk-list';
 import { useCatalogView } from '../catalog-grid/catalog-view';
@@ -31,11 +32,13 @@ import { t } from '../../i18n';
 import { useRectangleSelection } from '../components/rectangle-selection';
 import type { TableFilters, RemoteTableFilters } from '../components/use-table-filters';
 
+const SearchGlyph = spriteGlyph('search');
 const CheckGlyph = spriteGlyph('check');
 
 const sameRoute = (key: readonly unknown[], route: JunkRoute) => key[1] === route.view && key[2] === route.kind;
 
 export function JunkQueuePage(props: JunkQueueProps) {
+  const layout = useCatalogView();
   const route: JunkRoute = { kind: props.kind, view: props.view };
   const [filters, setFilters] = useState<TableFilters>({});
   /* 搜索词并进发给服务端的那一份筛选（键 `q`）：读取与「全部移入回收站」带的是同一串，处置范围就是看到的范围。 */
@@ -75,7 +78,7 @@ export function JunkQueuePage(props: JunkQueueProps) {
     onChange: (on: boolean) => selectAll(loaded, on) } : null;
   const count = host
     ? createPortal(<JunkCount route={route} page={query.data} failed={query.isError && !query.data} pickAll={pickAll}
-      sorts={order.sorts} onSort={order.onSort} onNavigate={navigate} search={search} onSearch={setSearch}
+      sorts={order.sorts} onSort={order.onSort} onNavigate={navigate} showSearch={layout === 'cards'} search={search} onSearch={setSearch}
       onDisposeAll={!query.isFetching && !query.isError && route.view === 'pending' && Number(query.data?.total || 0) > 0
         ? () => encoded === '{}' ? props.actions.disposeAll(route.kind, Number(query.data!.total))
           : props.actions.disposeAll(route.kind, Number(query.data!.total), encoded) : undefined} />, host)
@@ -83,7 +86,9 @@ export function JunkQueuePage(props: JunkQueueProps) {
   return (
     <>
       {count}
-      <JunkBody key={`${route.view}:${route.kind}`} props={props} data={query.data} pending={waiting} searching={!!search}
+      <JunkBody key={`${route.view}:${route.kind}`} props={props} data={query.data} pending={waiting || !query.data?.items.length && query.isPlaceholderData} searching={!!search}
+        clearConditions={() => { setSearch(''); setFilters({}) }}
+        tableSearch={<IndexSearch fullWidth label={t('cleanup:junk.search')} value={search} onQuery={setSearch} />}
         filters={{ values: filters, facets: query.data?.column_facets ?? {}, onChange: setFilters }}
         error={query.error} busy={query.isFetching || query.isError} retry={() => void query.refetch()} order={order} />
     </>
@@ -105,15 +110,18 @@ function useCountHost(row: HTMLElement | null): HTMLElement | null {
 }
 
 /** 一个分类、一个视图的网格：骨架、卡片、往下露的下一段与空态。 */
-function JunkBody({ props, data, pending, error, retry, order, filters, busy, searching }: {
+function JunkBody({ props, data, pending, error, retry, order, filters, busy, searching, tableSearch, clearConditions }: {
   props: JunkQueueProps; data: JunkPage | undefined; pending: boolean; error: Error | null; retry(): void;
   order: ReturnType<typeof useQueueSort<JunkItem>>;
   filters: RemoteTableFilters;
   busy: boolean;
   searching: boolean;
+  tableSearch: ReactNode;
+  clearConditions(): void;
 }) {
   const view = useCatalogView();
-  const filtered = searching || Object.values(filters.values).some(value => value !== undefined);
+  const columnFilters = Object.values(filters.values).some(value => value !== undefined);
+  const filtered = searching || columnFilters;
   const reveal = useSkeletonReveal(pending, props.skeletonHtml);
   const batch = Math.max(1, props.batchSize || 60);
   const [segments, setSegments] = useState(1);
@@ -145,8 +153,15 @@ function JunkBody({ props, data, pending, error, retry, order, filters, busy, se
   const content = () => {
     if (pending) return null;
     if (!data) return <RetryNote message={requestErrorMessage(error)} onRetry={retry} />;
+    if (!items.length && error) return null;
+    const noMatches = !items.length && filtered ? <EmptyState icon={SearchGlyph} title={<span data-copy-key="cleanup.junk.noMatches">{t('cleanup:junk.noMatches')}</span>}
+      actions={<Button size="small" variant="secondary" onClick={clearConditions}>
+        <span data-copy-key={columnFilters ? 'catalog.shared.clearFilters' : 'catalog.shared.clearSearch'}>
+          {columnFilters ? t('catalog:shared.clearFilters') : t('catalog:shared.clearSearch')}
+        </span>
+      </Button>}>{null}</EmptyState> : undefined;
     if (!items.length && view !== 'list') {
-      if (filtered) return <EmptyState icon={CheckGlyph} title={t('shell:dataTable.empty')}>{null}</EmptyState>;
+      if (noMatches) return noMatches;
       const dismissed = props.view === 'dismissed';
       return (
         <EmptyState icon={CheckGlyph} title={dismissed ? t('cleanup:junk.emptyExcluded') : t('cleanup:junk.emptyUndecided')}
@@ -157,7 +172,7 @@ function JunkBody({ props, data, pending, error, retry, order, filters, busy, se
     }
     /* 列表版式一次画齐：整批已经在手上，表格行比卡矮，不用往下一段段露。 */
     if (view === 'list') return <>
-      <JunkList items={groups.flatMap(visible)} copies={copyInfo} view={props.view} selected={props.selected} selecting={props.selectMode} actions={props.actions} order={order} filters={filters} busy={busy} />
+      <JunkList search={tableSearch} empty={noMatches} items={groups.flatMap(visible)} copies={copyInfo} view={props.view} selected={props.selected} selecting={props.selectMode} actions={props.actions} order={order} filters={filters} busy={busy} />
       {Number(data.total || 0) > items.length ? <p data-junk-truncated="" className="py-6 text-center text-caption-1-regular text-text-secondary">
         {t('cleanup:junk.truncated', { shown: items.length.toLocaleString(), count: Number(data.total) })}</p> : null}
     </>;

@@ -287,13 +287,13 @@ describe('设计决定：人物与厂牌资料页', () => {
       const shown = await pop.evaluate((element) => {
         const box = element.getBoundingClientRect();
         return {
-          topLayer: element.matches(':popover-open'),
+          outsideCard: !element.closest('[data-entity-card]'),
           inView: box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight,
           title: element.querySelector('[data-hero-pop-head]')?.textContent?.trim(),
           tags: [...element.querySelectorAll('[data-fact-tag]')].map((tag) => tag.textContent!.trim()),
         };
       });
-      assert.equal(shown.topLayer, true, '标签浮层没进顶层，会被资料卡的 overflow:hidden 裁掉');
+      assert.equal(shown.outsideCard, true, '标签浮层挂在资料卡里，会被它的 overflow:hidden 裁掉');
       assert.ok(shown.inView, '标签浮层越出了视口');
       assert.equal(shown.title, '9 个标签');
       assert.deepEqual(shown.tags, PROFILED.profile.tags);
@@ -326,6 +326,9 @@ describe('设计决定：人物与厂牌资料页', () => {
       const choices = page.waitForRequest(request => new URL(request.url()).pathname === '/api/avatar-choices');
       await editor.locator('[data-profile-avatar]').click();
       await editor.getByRole('heading', { name: '更换头像' }).waitFor();
+      const upload = editor.locator('[data-modal-footer="tools"] [data-file-drop]');
+      const uploadBox = await upload.boundingBox();
+      assert.equal(uploadBox?.height, 36);
       assert.equal(new URL((await choices).url()).searchParams.get('kind'), 'performer');
       await page.keyboard.press('Escape');
       await editor.locator('[data-profile-avatar]').waitFor();
@@ -565,13 +568,13 @@ describe('设计决定：人物与厂牌资料页', () => {
         assert.notEqual(hover.background, 'none');
         assert.equal(hover.color, 'rgb(255, 255, 255)');
         await entry.click();
-        const modal = page.locator('dialog[data-modal-choices]');
+        const modal = page.locator('[data-confirm-modal][data-modal-choices]');
         await modal.waitFor({state:'visible'});
         assert.equal(await modal.locator('[data-modal-confirm][data-hold-confirm]').count(), 3);
         const bounds = await modal.evaluate(element => {
           const modal = element.getBoundingClientRect();
           const cancel = element.querySelector('[data-modal-cancel]')!.getBoundingClientRect();
-          const body = element.querySelector('.ui-geist-modal-body')!;
+          const body = element.querySelector('[data-modal-body]')!;
           return {modal:{left:modal.left,right:modal.right},cancelRight:cancel.right,
             expectedRight:body.getBoundingClientRect().right-parseFloat(getComputedStyle(body).paddingRight),
             overflow:body.scrollWidth-body.clientWidth};
@@ -1171,7 +1174,7 @@ describe('设计决定：人物与厂牌资料页', () => {
         const actor = page.getByRole('region', { name: '添加 JAV 订阅' });
         await actor.getByRole('combobox', { name: '女优名' }).fill('示例演员');
         await actor.getByRole('combobox', { name: '女优名' }).press('Enter');
-        const tables = ['查找结果', 'JAV 订阅查找结果'].map(name => page.getByRole('grid', { name, exact: true }));
+        const tables = ['主题测试来源', 'JAV 订阅查找结果'].map(name => page.getByRole('grid', { name, exact: true }));
         const aliases = page.getByRole('grid', { name: '已保存创作者别名' });
         for (const table of [...tables, aliases]) await table.waitFor();
         for (const theme of ['light', 'dark']) {
@@ -1180,7 +1183,7 @@ describe('设计决定：人物与厂牌资料页', () => {
             document.documentElement.classList.toggle('dark', value === 'dark');
           }, theme);
           const surface = (element: Element) => {
-            const s = getComputedStyle(element.closest('[data-board-data-table]') || element);
+            const s = getComputedStyle(element.closest('[data-table-surface]') || element);
             const header = getComputedStyle(element.querySelector('thead th')!);
             return { shadow: s.boxShadow, width: s.borderTopWidth, border: s.borderTopColor,
               bg: s.backgroundColor, radius: s.borderTopLeftRadius, header: header.backgroundColor };

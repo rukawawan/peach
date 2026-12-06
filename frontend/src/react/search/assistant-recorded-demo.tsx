@@ -14,6 +14,7 @@ import type { AssistantProfile } from './assistant-profile';
 import recording from './assistant-demo-recording.json';
 import type { WorkTask } from './assistant-work-tasks';
 import { assistantCopy as copy } from './assistant-workspace';
+import { cardClass } from '../components/card';
 
 const result = recording.results[interfaceLanguage];
 const primary = demoCatalogue['IPZZ-690'];
@@ -53,7 +54,7 @@ export function RecordedTaskDemo({ task, phase, run, profile }: { task: WorkTask
 }
 
 function DemoSource({ task }: { task: WorkTask }) {
-  return <section className="flex min-w-0 flex-col gap-3 rounded-xl bg-background-primary-default p-3 wrap-anywhere">
+  return <section className={cardClass({ variant: 'raised', radius: 'tile', padding: 'tile', className: 'flex flex-col gap-3 wrap-anywhere' })}>
     <h2 className="text-body-medium! text-text-primary" data-copy-key="catalog.libraryAssistant.demoSource">{copy('demoSource')}</h2>
     {task === 'organize' ? <ul className="flex flex-col gap-2">
       <li><DemoWorkIdentity work={primary}>
@@ -98,7 +99,7 @@ function TranslationReview() {
   const [title, setTitle] = useState(result.translation.title);
   const [summary, setSummary] = useState(result.translation.summary);
   const [accepted, setAccepted] = useState(false);
-  return <div className="flex min-w-0 flex-col gap-3 rounded-xl bg-background-primary-default p-3">
+  return <div className={cardClass({ variant: 'raised', radius: 'tile', padding: 'tile', className: 'flex flex-col gap-3' })}>
     <Input label={t('catalog:aiLibrary.translatedTitle')} value={title} onChange={value => { setTitle(value); setAccepted(false); }} />
     <Textarea aria-label={t('catalog:aiLibrary.translatedSummary')} rows={3} value={summary}
       onChange={value => { setSummary(value); setAccepted(false); }} />
@@ -127,7 +128,7 @@ function SuggestionReview({ task }: { task: Exclude<WorkTask, 'translate'> }) {
     id: row.label, title: row.label, evidence: row.evidence,
   }));
   return <div className="flex min-w-0 flex-col gap-2">
-    {candidates.map(row => <div key={row.id} className="flex min-w-0 flex-col gap-1 rounded-xl bg-background-primary-default p-3 wrap-anywhere">
+    {candidates.map(row => <div key={row.id} className={cardClass({ variant: 'raised', radius: 'tile', padding: 'tile', className: 'flex flex-col gap-1 wrap-anywhere' })}>
       <Checkbox isSelected={selected.includes(row.id)} onChange={value => {
         setSelected(current => value ? [...current, row.id] : current.filter(id => id !== row.id));
         setAccepted(null);

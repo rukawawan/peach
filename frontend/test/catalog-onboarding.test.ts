@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { catalogEmptyHtml, catalogSuggestions, clearCatalogAddress } from '../src/catalog-onboarding';
+import { catalogEmpty, catalogSuggestions, clearCatalogAddress } from '../src/catalog-onboarding';
 
 describe('当前馆藏推荐', () => {
   it('空实例不显示示例词', async () => {
@@ -27,30 +27,18 @@ describe('当前馆藏推荐', () => {
   });
 });
 
-describe('馆藏与资料空状态', () => {
-  it('空首页提供添加内容与来源的真实入口', () => {
-    const html = catalogEmptyHtml({ configurable: true });
-    expect(html).toContain('data-geist-empty-state');
-    expect(html).toContain('href="/settings/library"');
-    expect(html).toContain('href="/subscriptions?tab=add"');
-    expect(catalogEmptyHtml()).toContain('href="/settings/library"');
-    expect(catalogEmptyHtml({ online: true })).toContain('class="geist-button primary" href="/subscriptions?tab=add"');
-    expect(catalogEmptyHtml({ configurable: true }).match(/class="geist-button primary"/g)).toHaveLength(1);
+describe('馆藏空状态', () => {
+  it('空首页提供添加内容与来源的真实入口，只有添加媒体是主按钮', () => {
+    const empty = catalogEmpty();
+    expect(empty.title).toBe('还没有视频');
+    expect(empty.actions?.map(action => [action.href, !!action.primary]))
+      .toEqual([['/settings/library', true], ['/subscriptions?tab=add', false]]);
   });
   it('JAV 与筛选无结果可查看未筛选内容', () => {
-    expect(catalogEmptyHtml({ jav: true })).toContain('尚未补充发行资料');
-    expect(catalogEmptyHtml({ filtered: true })).toContain('清除筛选');
-    const page = document.createElement('div');
-    page.innerHTML = catalogEmptyHtml({ jav: true, filtered: true });
-    expect([...page.querySelectorAll('a')].map(link => link.getAttribute('href')))
+    expect(catalogEmpty({ jav: true }).hint).toContain('尚未补充发行资料');
+    expect(catalogEmpty({ filtered: true }).actions?.map(action => action.label)).toEqual(['清除筛选']);
+    expect(catalogEmpty({ jav: true, filtered: true }).actions?.map(action => action.href))
       .toEqual(['/?loc=&thumb=0', '/data-cleanup#libraryProcessing']);
-  });
-  it('标签和各类实体没有资料时显示说明', () => {
-    for (const kind of ['tags', 'performers', 'creators', 'studios', 'agencies', 'series']) {
-      expect(catalogEmptyHtml({ kind })).toContain('data-geist-empty-state');
-    }
-    expect(catalogEmptyHtml({ kind: 'tags', online: true })).toContain('关注来源');
-    expect(catalogEmptyHtml({ kind: 'creators' })).toContain('还没有卖家');
   });
   it('清除条件保留当前索引、视图与在线范围', () => {
     expect(clearCatalogAddress('/tags?scope=online&view=alphabet&q=missing&tag=x&category=role'))

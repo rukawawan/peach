@@ -60,7 +60,7 @@
   border-radius: inherit;
 }
 
-[data-feedback-attachment] button[data-feedback-action]:focus-visible {
+[data-feedback-attachment] :is(button[data-feedback-action], [data-attachment-remove] button):focus-visible {
   outline: 2px solid var(--color-border-focus-ring);
   outline-offset: -2px;
   box-shadow: none;

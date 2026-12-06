@@ -1,21 +1,21 @@
+import { FileDropArea } from '../components/file-drop-field';
+import type { UploadReading } from '../../api';
+import { UploadProgress } from '../components/upload-progress';
 /* 详情标题旁的「编辑资料」：一个弹层改完这部片的字段、归属和标签，点保存一次写进账本（ADR-0165）。
  *
- * 弹层沿用 `formModal`：遮罩、焦点、Escape 和失败时原因留在原位都由它给，这里只画字段。
+ * 弹层是 `FormModal`：遮罩、焦点、Escape 和失败时原因留在原位都由它给，这里只画字段。
  * 没改动时点空处就关；改了一半点空处不关，丢掉的是用户刚敲的一整份。
  * 草稿只在本地：保存时与打开那一刻比出差异交给 `/api/item-edit`，带上打开时读到的版本，
  * 这期间后台改过这一部就整份拒收。 */
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react';
-import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
-import { UNSAFE_PortalProvider } from 'react-aria';
-import { formModal } from '@peach/legacy/ui';
 import { foldName, icon } from '@peach/legacy/core';
 import { avatarInner, coverImage, coverUrl, performerLabel, type FaceRef } from '@peach/card-art';
 import { Button } from '@/components/base/buttons/button';
 import { Input, InputBase } from '@/components/base/input/input';
 import { Select, SelectItem } from '../components/select';
 import { DetailTags } from '../components/detail-tags';
-import { overlayHost } from '../components/overlay-host';
+import { FormModal } from '../components/form-modal';
 import { ScrapeSourceLabel } from '../components/source-label';
 import { CollapseRegion } from '../components/collapse-region';
 import { DetailEditControl } from '../components/detail-title';
@@ -27,6 +27,7 @@ import { CoverCrop } from '../cover-crop/cover-crop-page';
 import { queryClient } from '../query';
 import { detailTags, itemKey, type DetailEntityRef, type DetailItem, type DetailTag, type ItemDetailHelpers } from './item-detail';
 import { t } from '../../i18n';
+import { Note } from '../components/note';
 
 const Glyph = ({ name }: { name: string }) => <span className="contents" dangerouslySetInnerHTML={{ __html: icon(name) }} />;
 
@@ -134,8 +135,6 @@ export function ItemEditButton({ item, helpers, onSaved }: {
   </>;
 }
 
-type FormDialog = ReturnType<typeof formModal>;
-
 type EditTagHelpers = Pick<ItemDetailHelpers, 'tagLabel' | 'isDurationTag' | 'tagCandidates'>;
 export type MetadataSuggestion = Partial<Pick<Draft['text'], 'title' | 'original_title' | 'release_date'> & { studio: string }>;
 
@@ -152,45 +151,36 @@ export function ItemEditDialog({ item, helpers, close, onSaved, suggestion }: {
     return { ...before, text: { ...before.text, ...text },
       studio: studio && !sameChoice(before.studio, { name: studio, id: null }) ? { name: studio, id: null } : before.studio };
   });
+  const [transfer, setTransfer] = useState<UploadReading | null>(null);
   const draft = useRef(initial);
-  const [view, setView] = useState<{ host: Element; dialog: FormDialog } | null>(null);
-  useEffect(() => {
-    const { item: opened, close: done, onSaved: saved, before: start } = given.current;
-    const dialog = formModal({
-      title: t('catalog:itemEdit.title'), confirmLabel: t('catalog:itemEdit.save'), deferShow: true,
-      backdropCloses: () => draft.current.cover.kind === 'keep' && !editBody(opened, start, draft.current),
-      body: '<div class="peach-react" data-item-edit-fields></div>',
-      onConfirm: async () => {
-        /* 封面先写：它不推这一部的版本号，后面字段那一份带的打开时版本仍然有效。封面写成、字段被拒时
-           原因留在弹层里，再点保存会把同一张图再装一次，结果不变。 */
-        const cover = draft.current.cover;
-        let saved: { item: DetailItem } | null = null;
-        if (cover.kind === 'image') {
-          saved = await apiSendBytes<{ item: DetailItem }>(`${ITEM_COVER_URL}?id=${opened.id}&origin=${cover.origin}`, cover.blob);
-        } else if (cover.kind === 'restore') {
-          saved = await apiSend<{ item: DetailItem }>(`${ITEM_COVER_URL}/restore`, { id: opened.id });
-        }
-        const body = editBody(opened, start, draft.current);
-        return body ? apiSend<{ item: DetailItem }>(ITEM_EDIT_URL, body) : saved;
-      },
-    });
-    dialog.dialog.setAttribute('data-item-edit-dialog', '');
-    setView({ host: dialog.dialog.querySelector('[data-item-edit-fields]')!, dialog });
-    void dialog.done.then(result => {
-      const response = result.result as { item?: DetailItem } | null | undefined;
-      if (result.confirmed && response?.item) saved(response.item);
+  const { item: opened, close: done, onSaved: saved, before: start } = given.current;
+  return <FormModal<{ item: DetailItem } | null> title={t('catalog:itemEdit.title')} confirmLabel={t('catalog:itemEdit.save')}
+    surfaceData={{ 'data-item-edit-dialog': '' }}
+    backdropCloses={() => draft.current.cover.kind === 'keep' && !editBody(opened, start, draft.current)}
+    onConfirm={async () => {
+      /* 封面先写：它不推这一部的版本号，后面字段那一份带的打开时版本仍然有效。封面写成、字段被拒时
+         原因留在弹层里，再点保存会把同一张图再装一次，结果不变。 */
+      const cover = draft.current.cover;
+      let written: { item: DetailItem } | null = null;
+      if (cover.kind === 'image') {
+        setTransfer({ loaded: 0, total: cover.blob.size, sent: false });
+        try {
+          written = await apiSendBytes<{ item: DetailItem }>(`${ITEM_COVER_URL}?id=${opened.id}&origin=${cover.origin}`, cover.blob, undefined, setTransfer);
+        } finally { setTransfer(null) }
+      } else if (cover.kind === 'restore') {
+        written = await apiSend<{ item: DetailItem }>(`${ITEM_COVER_URL}/restore`, { id: opened.id });
+      }
+      const body = editBody(opened, start, draft.current);
+      return body ? apiSend<{ item: DetailItem }>(ITEM_EDIT_URL, body) : written;
+    }}
+    onClose={result => {
+      if (result.confirmed && result.result?.item) saved(result.result.item);
       done();
-    });
-    return () => dialog.close();
-  }, []);
-  /* 表单整张渲染好再弹出：先弹出再渲染，那一下主线程卡住会把进场动效吃掉。 */
-  useEffect(() => { view?.dialog.show() }, [view]);
-  /* 下拉、提示这些弹层挂进编辑框自己的 dialog：经 portal 挂过来的子树仍继承舞台那一层的容器，
-     弹层会落进舞台，被压在这个后开的模态框底下，看起来就是一个空下拉。 */
-  return view ? createPortal(<UNSAFE_PortalProvider getContainer={() => overlayHost(view.dialog.dialog)}>
-    <EditFields item={given.current.item} helpers={helpers} initial={initial}
+    }}>
+    <EditFields item={opened} helpers={helpers} initial={initial}
       update={value => { draft.current = value }} />
-  </UNSAFE_PortalProvider>, view.host) : null;
+    {transfer && <UploadProgress reading={transfer} />}
+  </FormModal>;
 }
 
 function EditFields({ item, helpers, initial, update }: {
@@ -331,9 +321,12 @@ function CoverRow({ item, value, onChange }: { item: DetailItem; value: CoverDra
           </span>
             : <span data-cover-preview="">{value.kind === 'image' ? <img src={value.url} alt="" /> : <Glyph name="image-off" />}</span>}
           <div data-cover-actions="">
+            <FileDropArea label={t('catalog:itemEdit.coverUpload')} accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+              onFile={chosen => image(chosen, 'upload')}>
+              <Button variant="secondary" size="small" data-cover-upload="" onClick={() => file.current?.click()}>{t('catalog:itemEdit.coverUpload')}</Button>
+            </FileDropArea>
             <div data-cover-buttons="">
               {current ? <ItemCoverCrop item={current} labelled onSaved={setPosterBox} /> : null}
-              <Button variant="secondary" size="small" data-cover-upload="" onClick={() => file.current?.click()}>{t('catalog:itemEdit.coverUpload')}</Button>
               <Button variant="secondary" size="small" data-cover-frame="" onClick={() => {
                 playerFrame().then(blob => image(blob, 'frame'), error => setFailure(error instanceof Error ? error.message : String(error)));
               }}>{t('catalog:itemEdit.coverFrame')}</Button>
@@ -345,7 +338,7 @@ function CoverRow({ item, value, onChange }: { item: DetailItem; value: CoverDra
                 onClick={() => { setFailure(''); onChange({ kind: 'keep' }) }}>{t('catalog:itemEdit.undoRestore')}</Button> : null}
             </div>
             {state ? <span data-edit-source="" data-owner={item.cover_user && value.kind === 'keep' ? 'user' : undefined}>{state}</span> : null}
-            {failure ? <span data-cover-failure="" role="alert">{failure}</span> : null}
+            {failure ? <div data-cover-failure=""><Note tone="error">{failure}</Note></div> : null}
           </div>
         </div>
         {samples.length ? <CollapseRegion open={picking} data-cover-samples-region="">

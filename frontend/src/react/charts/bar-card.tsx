@@ -10,7 +10,8 @@ import { ChartTip } from './chart-tip';
 import { interfaceLanguage } from '../../i18n';
 
 /** 一根柱子：显示的名字和它的数。写成类型别名，EvilCharts 的 `data` 要能当 `Record` 收。 */
-export type BarRow = { name: string; value: number };
+/** `href` 是这根柱子点下去去的地址；有它时柱子可点。 */
+export type BarRow = { name: string; value: number; href?: string };
 
 /** 数值轴留两成余量，最长那根柱子端上的数不被图框切掉。 */
 export const BAR_DOMAIN: [number, (max: number) => number] = [0, (max) => max * 1.2];
@@ -37,15 +38,17 @@ export const barLabel = (position: 'top' | 'right') => ({
 /** 浮层那一行的名字：`series` 是这一组数的叫法（「视频」「作品」），不是单位。
  *  一根柱子都没有数时，卡片照留，图的位置换成 `empty` 那句话。 */
 export function BarCard(
-  { title, unit, series, rows, color, empty, layout = 'vertical' }:
+  { title, unit, series, rows, color, empty, layout = 'vertical', onOpen }:
   {
     title: string; unit: CountUnit; series: string; rows: BarRow[]; color: string; empty: string;
     layout?: 'vertical' | 'horizontal';
+    /** 点柱子时调用，传那根柱子的 `href`。 */
+    onOpen?: (href: string) => void;
   },
 ) {
   const data = rows
     .filter((row) => Number.isFinite(row.value) && row.value >= 0)
-    .map((row) => ({ name: row.name, value: row.value }));
+    .map((row) => ({ name: row.name, value: row.value, href: row.href }));
   const total = data.reduce((sum, row) => sum + row.value, 0);
   if (!total) return <ChartEmpty title={title}>{empty}</ChartEmpty>;
   const horizontal = layout === 'horizontal';
@@ -70,7 +73,13 @@ export function BarCard(
           ? <EvilBarChart.XAxis hide domain={BAR_DOMAIN} />
           : <EvilBarChart.YAxis hide domain={BAR_DOMAIN} />}
         <EvilBarChart.Bar dataKey="value" enableHoverHighlight
-          barProps={{ dataKey: 'value', label: barLabel(horizontal ? 'right' : 'top') }} />
+          barProps={{
+            dataKey: 'value', label: barLabel(horizontal ? 'right' : 'top'),
+            ...(onOpen && data.some((row) => row.href) ? {
+              className: 'cursor-pointer',
+              onClick: (entry: { payload?: { href?: string } }) => { if (entry.payload?.href) onOpen(entry.payload.href) },
+            } : {}),
+          }} />
         <ChartTip />
       </EvilBarChart>
     </section>

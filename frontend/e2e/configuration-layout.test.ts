@@ -25,15 +25,36 @@ describe('配置表单与行间距', () => {
     });
     try {
       const row = opened.page.locator('[data-credential-provider="simpcity"]');
-      const details = row.locator('details').first();
-      if (!await details.evaluate(node => (node as HTMLDetailsElement).open)) {
-        await details.locator(':scope > summary').click();
+      const toggle = row.getByRole('button', { name: /^(填写凭据|修改凭据)$/ });
+      if (await toggle.getAttribute('aria-expanded') === 'false') {
+        await toggle.click();
       }
       await row.locator('a[href^="https://simpcity.cr/"]').waitFor();
       await row.getByRole('button', { name: '在浏览器登录并连接' }).click();
       await row.getByRole('button', { name: '取消', exact: true }).waitFor();
       connected = true;
       await row.getByText('已配置', { exact: true }).waitFor();
+    } finally { await opened.close() }
+  });
+  it('窄屏滚动时本页目录从吸顶配置分区下方经过', async () => {
+    const opened = await visit(browser, '/settings/downloads', { name: 'compact', width: 1050, height: 770, mobile: false });
+    const { page } = opened;
+    try {
+      const toc = page.getByRole('button', { name: '本页目录', exact: true });
+      const nav = page.locator('.ui-configpage > [data-section-nav]');
+      await toc.waitFor();
+      const bounds = await toc.boundingBox();
+      assert.ok(bounds);
+      const point = await nav.evaluate((node, center) => {
+        const inset = Number.parseFloat(getComputedStyle(node).top);
+        const y = inset + node.getBoundingClientRect().height / 2;
+        window.scrollTo({ top: window.scrollY + center - y, behavior: 'instant' });
+        return y;
+      }, bounds.y + bounds.height / 2);
+      const scrolled = await toc.boundingBox();
+      assert.ok(scrolled && scrolled.y < point && point < scrolled.y + scrolled.height);
+      assert.ok(await nav.evaluate((node, { x, y }) =>
+        node.contains(document.elementFromPoint(x, y)), { x: bounds.x + bounds.width / 2, y: point }));
     } finally { await opened.close() }
   });
   for (const viewport of VIEWPORTS) {
@@ -283,7 +304,12 @@ describe('配置表单与行间距', () => {
         await page.keyboard.press('ArrowRight');
         assert.equal(await icons.getByRole('radio', { name: '资料库', exact: true }).isChecked(), true);
         assert.equal(await page.evaluate(() => window.scrollY), iconScroll, '选择图标移动了页面');
-        await page.getByRole('dialog').filter({ has: icons }).getByRole('button', { name: '取消', exact: true }).click();
+        const iconDialog = page.getByRole('dialog').filter({ has: icons });
+        await iconDialog.getByRole('button', { name: '取消', exact: true }).click();
+        await iconDialog.waitFor({ state: 'hidden' });
+        // 手机上这一格正贴着视口底边，点击前的自动滚动要到下一帧才派发 scroll，会把刚打开的下拉关掉；先滚到位、等滚动落定再点。
+        await protectedFolder.scrollIntoViewIfNeeded();
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
         await protectedFolder.click();
         await page.getByRole('option', { name: '正常读取', exact: true }).click();
         await settle(page);
@@ -317,25 +343,24 @@ describe('配置表单与行间距', () => {
         assert.deepEqual(opened.problems, []);
       } finally { await opened.close() }
     });
-    it(`${viewport.name}：完全卸载行与设置卡片正文对齐`, async () => {
+    it(`${viewport.name}：卸载范围在确认窗口中显示，窄屏可取消`, async () => {
       const opened = await visit(browser, '/settings/library?section=' + encodeURIComponent('应用与维护'), viewport);
       const { page } = opened;
       try {
         await page.route(CONFIGURATION_ROUTE, async route => {
           const data = await (await route.fetch()).json();
-          await route.fulfill({ json: { ...data, uninstall: { ...data.uninstall, available: false } } });
+          // 完全卸载只在 Windows 独立包能卸载时出现；源码起的演示服务没有这一分区，这里按那种部署回答。
+          await route.fulfill({ json: { ...data, uninstall: { data_root: 'C:/Peach', directories: [],
+            ...data.uninstall, available: true, full_available: true } } });
         });
         await page.reload();
         const region = page.getByRole('region', { name: '卸载 Peach', exact: true });
-        await region.getByText('完全卸载', { exact: true }).waitFor();
-        await settle(page);
-        const geometry = await region.evaluate(node => {
-          const card = node.lastElementChild!.getBoundingClientRect();
-          const label = [...node.querySelectorAll('p')].find(item => item.textContent === '完全卸载')!.getBoundingClientRect();
-          return { top: label.top - card.top, left: label.left - card.left };
-        });
-        assert.ok(geometry.top <= 12 && geometry.top >= 9, JSON.stringify(geometry));
-        assert.ok(Math.abs(geometry.left - 12) <= 1, JSON.stringify(geometry));
+        await region.getByRole('button', { name: '卸载 Peach', exact: true }).click();
+        const dialog = page.getByRole('alertdialog');
+        await dialog.getByText('完全卸载', { exact: false }).first().waitFor();
+        assert.equal(await dialog.locator('[data-modal-choice]').count(), 2);
+        assert.ok(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
+        await dialog.getByRole('button', { name: '取消' }).click();
         assert.deepEqual(opened.problems, []);
       } finally { await opened.close() }
     });

@@ -18,6 +18,7 @@ from .fsutil import atomic_write_text
 from .user_messages import UserValueError
 from .western_artwork import artwork_key
 from .metadata_policy import MAKER_SOURCES
+from .migrations import readonly_uri
 from .metadata_routes import AMANE_STAGE, ROUTES
 from .scraping_access import SOURCES, cooldown_state, source_checks
 
@@ -161,10 +162,10 @@ def change_ignored(config, group_key, asset_ids, ignore):
         atomic_write_text(path, json.dumps({key: sorted(values) for key, values in state.items() if values}))
 
 
-def library(settings, config, filters=None, *, show_ignored=False):
+def library(settings, config, filters=None, *, show_ignored=False, searches=None):
     groups = {key: group(key) for key in GROUP_CODES}
     try:
-        with closing(sqlite3.connect(settings.db_path.resolve().as_uri() + "?mode=ro", uri=True, timeout=1)) as connection:
+        with closing(sqlite3.connect(readonly_uri(settings.db_path.resolve()), uri=True, timeout=1)) as connection:
             connection.execute("PRAGMA query_only=ON")
             rows = connection.execute("SELECT id,code,duration,name,catalog_title,original_title,location,path,size "
                                       "FROM asset WHERE medium='video' "
@@ -178,6 +179,10 @@ def library(settings, config, filters=None, *, show_ignored=False):
         ids = ignored.get(key, set())
         ignored_count = sum(item["id"] in ids for item in items)
         visible = [item for item in items if (item["id"] in ids) == show_ignored]
+        term = (searches or {}).get(key, "").strip().casefold()
+        if term:
+            visible = [item for item in visible if any(term in str(item.get(field) or "").casefold()
+                       for field in ("title", "name", "path", "code"))]
         return {**group(key, visible, config=config, filters=(filters or {}).get(key)),
                 "ignored_count": ignored_count}
     groups["duration"] = grouped("duration", [assets[row[0]] for row in rows if not row[2] or row[2] <= 0])
@@ -232,7 +237,7 @@ def _profile_success(settings):
     """从女优资料的来源证据读取最近解析成功时间。"""
     success = {"minnano-av": None, "javdb": None}
     try:
-        with closing(sqlite3.connect(settings.db_path.resolve().as_uri() + "?mode=ro", uri=True, timeout=1)) as connection:
+        with closing(sqlite3.connect(readonly_uri(settings.db_path.resolve()), uri=True, timeout=1)) as connection:
             connection.execute("PRAGMA query_only=ON")
             for url, stamp in connection.execute("SELECT source_url,fetched_at FROM performer_profile "
                                                 "WHERE source LIKE 'auto:performer-profile@%' ORDER BY fetched_at DESC"):

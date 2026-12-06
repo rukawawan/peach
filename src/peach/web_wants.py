@@ -45,7 +45,7 @@ def backlog(connection, cover_root, *, exclude=(), now: datetime | None = None,
         if int(want_id) in skip:
             continue
         needs_fields = scraped_at is None or scrape_error is not None
-        if needs_fields or not feed_followup.has_local_cover(cover_root, code):
+        if needs_fields or not feed_followup.cover_search_finished(cover_root, code):
             found.append(int(want_id))
     return found
 
@@ -59,7 +59,7 @@ def _scrape_one(contract, provider_factory, want_id: int) -> tuple[bool, bool]:
     fetched = False
     if row["scraped_at"] is None or row["scrape_error"] is not None:
         try:
-            fields, cover_url = feed_followup.collect(provider_factory(), row["code"])
+            fields, cover_url = feed_followup.collect(provider_factory(), row["code"], cover_root=contract.cover_root)
         except Exception as error:  # noqa: BLE001 - 原因写到行上给人看
             with contract.database.write_transaction() as connection:
                 connection.execute("UPDATE want_item SET scrape_error=?,scraped_at=?,updated_at=?"

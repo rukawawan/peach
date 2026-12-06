@@ -111,6 +111,10 @@ describe('播放器字幕', () => {
           return { fill: getComputedStyle(svg).fill, stroke: getComputedStyle(svg).stroke,
             inset: label.getBoundingClientRect().left - button.getBoundingClientRect().left };
         });
+        const file = (await page.locator('[data-subtitle-file]').boundingBox())!;
+        const track = (await selected.boundingBox())!;
+        const search = (await page.locator('[data-subtitle-search]').boundingBox())!;
+        assert.ok(file.y > track.y + track.height && search.y > file.y + file.height, '字幕文件拖放框上下应与菜单项分开');
         assert.equal(appearance.fill, 'none');
         assert.equal(appearance.stroke, 'rgb(255, 255, 255)');
         assert.ok(appearance.inset >= 48, JSON.stringify(appearance));
@@ -156,6 +160,7 @@ describe('播放器字幕', () => {
         await page.locator('[data-subtitle-style="color"]').click();
         await page.locator('[data-subtitle-value="yellow"]').click();
         assert.equal(await page.locator('.vjs-peach-captions').evaluate(node => getComputedStyle(node).color), 'rgb(255, 255, 0)');
+        assert.equal(await page.locator('.vjs-peach-caption-sample').last().evaluate(node => getComputedStyle(node).color), 'rgb(255, 255, 0)');
         const bounds = await page.locator('#stage .video-js').evaluate(root => {
           const frame = root.getBoundingClientRect(), menu = root.querySelector('.vjs-peach-settings-menu')!.getBoundingClientRect();
           return { menuTop: menu.top, frameTop: frame.top, menuRight: menu.right, frameRight: frame.right };

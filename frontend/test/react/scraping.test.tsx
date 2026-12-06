@@ -2,6 +2,7 @@
  *
  * 外观（页脚三键的主次、来源外链的 `rel`）是设计决定，由 `frontend/e2e/design-*.test.ts`
  * 读 `getComputedStyle` 断言；这里只看结构、文字与请求。 */
+import './upload-fixture';
 import { act } from 'react';
 import { notifyManager, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -135,6 +136,7 @@ it('首屏用 prefetch 缓存画出来源与任务，挂载时不重复请求', 
 it('JavDB 的网站外链和浏览器连接并排保留', async () => {
   const { host, calls } = await open({
     ...quiet({ source: 'javdb', label: 'JavDB', login: 'https://javdb.com/' }),
+    'GET /api/scraping': () => ({ body: { sources: [source({ source: 'javdb', label: 'JavDB', login: 'https://javdb.com/' })], browser_available: true } }),
     'GET /api/scraping/javdb-browser-login': () => ({ body: { available: true, state: 'idle' } }),
   });
   expect(calls.some(call => call.path === '/api/scraping/javdb-browser-login')).toBe(false);
@@ -144,6 +146,10 @@ it('JavDB 的网站外链和浏览器连接并排保留', async () => {
   expect(link?.textContent?.trim()).toBe('在 JavDB 登录');
   expect(link?.target).toBe('_blank');
   expect(buttonNamed('在浏览器登录并连接', host)).not.toBeNull();
+  const manual = buttonNamed('手动提供登录凭据', host);
+  expect(manual).not.toBeNull();
+  await click(manual);
+  expect(password(host)).not.toBeNull();
 });
 
 it('走本机浏览器的来源只说明验证怎么过，不画 Cookie 输入', async () => {
@@ -253,7 +259,7 @@ it('Cookie 二选一：切过去的那一种才交，另一种连输入都不留
   await click(radio('file'));
   expect(password(host), '粘贴框还在页面上就会跟着提交').toBeNull();
   expect(host.querySelector('input[type=file]')).not.toBeNull();
-  expect(host.textContent).toContain('未选择文件');
+  expect(host.textContent).toContain('将 .txt 文件拖到这里');
 
   await submit(section(host, 'JavBus'));
   await settle();
@@ -273,7 +279,7 @@ it('Cookie 文件超过上限时当场拦住，不拿它去占一次请求', asy
   await settle();
 
   expect(host.querySelector('[role=alert]')?.textContent).toBe('Cookie 文本超过 256 KiB');
-  expect(host.textContent).toContain('未选择文件');
+  expect(host.textContent).toContain('将 .txt 文件拖到这里');
   expect(calls).toHaveLength(FIRST_SCREEN.length);
 });
 
@@ -320,7 +326,7 @@ it('抓封面跟到终态：跑的时候两秒一次，跑完发一次回执就�
 
   startingAgain = true;
   await click(buttonNamed('抓取封面', host));
-  expect(buttonNamed('抓取封面', host)?.querySelector('.ui-geist-spinner')).not.toBeNull();
+  expect(buttonNamed('抓取封面', host)?.querySelector('[data-action-spinner]')).not.toBeNull();
   expect(host.textContent).not.toContain('已取得 1600 × 1077 封面');
   await restart.release({ ok: false, status: 400, body: { detail: '本次抓取未能启动' } });
   expect(host.textContent).toContain('本次抓取未能启动');
@@ -439,7 +445,7 @@ it('amane 桥：检查上游只填「上游最新版本」那一行，重建跟�
 
   startingAgain = true;
   await click(buttonNamed('重新安装', bridge));
-  expect(buttonNamed('重新安装', bridge)?.querySelector('.ui-geist-spinner')).not.toBeNull();
+  expect(buttonNamed('重新安装', bridge)?.querySelector('[data-action-spinner]')).not.toBeNull();
   expect(bridge.textContent).not.toContain('amane 桥已按 79ecfa763cc7 重建');
   await restart.release({ ok: false, status: 400, body: { detail: '本次重建未能启动' } });
   expect(bridge.textContent).toContain('本次重建未能启动');

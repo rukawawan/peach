@@ -31,8 +31,8 @@ describe('所有数据表共用列设置', () => {
     const opened = await openFollowManage(browser, VIEWPORTS[0]!);
     const { page } = opened;
     try {
-      const tableView = page.getByRole('button', { name: '表格视图', exact: true });
-      const cardView = page.getByRole('button', { name: '默认视图', exact: true });
+      const tableView = page.getByRole('radio', { name: '表格视图', exact: true });
+      const cardView = page.getByRole('radio', { name: '默认视图', exact: true });
       await tableView.click();
       const table = page.getByRole('grid', { name: '关注来源', exact: true });
       await table.getByRole('button', { name: '筛选站点', exact: true }).click();
@@ -60,11 +60,11 @@ describe('所有数据表共用列设置', () => {
       const opened = await openFollowManage(browser, viewport);
       const { page } = opened;
       try {
-        await page.getByRole('button', { name: '表格视图', exact: true }).click();
+        await page.getByRole('radio', { name: '表格视图', exact: true }).click();
         const table = page.getByRole('grid', { name: '关注来源', exact: true });
         await visibleSelectAll(table);
         await verifyTablePreferences(page, table, '关注来源', 'source', { id: 'provider', label: '站点' },
-          () => page.getByRole('button', { name: '表格视图', exact: true }).click());
+          () => page.getByRole('radio', { name: '表格视图', exact: true }).click());
         const row = table.locator('tbody tr').first(), cell = row.locator('td').nth(2), link = cell.locator('a');
         await link.scrollIntoViewIfNeeded();
         const hit = await cell.evaluate(node => {

@@ -61,7 +61,7 @@ describe('Board 页面骨架', () => {
   it('统计预留四张指标卡，未知页面交给自身骨架', () => {
     const root = document.createElement('div');
     root.innerHTML = boardPageSkeleton('/stats');
-    expect(root.querySelectorAll('[data-stats-metrics] > div')).toHaveLength(4);
+    expect(root.querySelectorAll('[data-stats-metrics] > section')).toHaveLength(4);
     expect(boardPageSkeleton('/assets/5')).toBe('');
   });
   it.each([
@@ -120,19 +120,19 @@ describe('Board 页面骨架', () => {
     expect(follow({ followTab: 'wants' }).querySelector('[data-section-items] [aria-selected=true]')?.textContent).toBe('关注列表');
     expect(follow({ followTab: 'nope' }).querySelector('[data-section-items] [aria-selected=true]')?.textContent).toBe('关注列表');
   });
-  it('关注骨架的工具行按 Board UI 最终变体画：检查全部是主按钮，视图切换是按版式选中的按钮组', () => {
+  it('关注骨架的工具行按 Board UI 最终变体画：检查全部是主按钮，视图切换是按版式选中的单选按钮组', () => {
     const toolbar = follow().querySelector('.ui-follow-skeleton-toolbar')!;
     const check = toolbar.querySelector('[data-follow-toolbar-actions] > button')!;
     expect(check.textContent).toBe('检查全部');
     expect(check.classList.contains('bg-button-primary')).toBe(true);
-    const group = [...toolbar.querySelectorAll('[data-button-group][role="group"] > button')];
+    const group = [...toolbar.querySelectorAll('[data-button-group][role="radiogroup"] > button')];
     expect(group.map((button) => button.querySelector('use')?.getAttribute('href'))).toEqual(['#i-layout-grid', '#i-table']);
-    expect(group.map((button) => button.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
+    expect(group.map((button) => button.getAttribute('aria-checked'))).toEqual(['true', 'false']);
     expect(group.every((button) => button.classList.contains('bg-button-ghost-background'))).toBe(true);
     expect(toolbar.querySelector('button[aria-haspopup="listbox"]')?.textContent).toBe('排序检查时间');
     expect([...toolbar.querySelectorAll('button')].at(-1)?.textContent).toBe('全部收起');
     const tableGroup = follow({ followLayout: 'table' }).querySelectorAll('[data-button-group] > button');
-    expect([...tableGroup].map((button) => button.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+    expect([...tableGroup].map((button) => button.getAttribute('aria-checked'))).toEqual(['false', 'true']);
   });
   it('排序框与方向键跟着地址栏上的排序', () => {
     const toolbar = (options: Parameters<typeof boardPageSkeleton>[1]) =>
@@ -154,8 +154,9 @@ describe('Board 页面骨架', () => {
       for (const button of actions) expect(button.className).toContain('size-8 rounded-lg p-0');
     }
     const head = root.querySelector('.follow-skeleton-author [data-follow-author-header]')!;
-    expect([...head.querySelectorAll('button')].map((button) => button.textContent)).toEqual(['', '全选', '收起']);
-    expect(root.querySelector('.ui-follow-skeleton-surface > .group')?.textContent).toBe('全选本页');
+    expect([...head.querySelectorAll('button')].map((button) => button.textContent)).toEqual(['', '收起']);
+    expect(head.firstElementChild?.matches('.group')).toBe(true);
+    expect(root.querySelector('.ui-follow-skeleton-surface > [data-follow-groups-head]')?.textContent).toBe('全选本页');
     expect(root.querySelector('[data-selection-dock]')).toBeNull();
   });
   it('口味骨架画在 React 岛里，按浏览器记录那一页排', () => {
@@ -166,7 +167,7 @@ describe('Board 页面骨架', () => {
     expect([...evidence!.children].map((segment) => segment.textContent)).toEqual(['Peach 观看与评价', '浏览器记录']);
     expect(evidence!.querySelector('[data-selected]')?.textContent).toBe('浏览器记录');
     expect([...dimensions!.children].map((segment) => segment.textContent)).toEqual(['标签', '创作者', '女优', '常访问网站', '浏览线索']);
-    expect([...root.querySelectorAll('[data-taste-metrics] > div > span')].map((span) => span.textContent))
+    expect([...root.querySelectorAll('[data-taste-metrics] > section > div:nth-child(2) > p:first-child')].map((label) => label.textContent))
       .toEqual(['浏览记录', '口味维度', '浏览线索', '浏览器书签']);
     expect(root.querySelector('[data-taste-portrait]')?.textContent).toContain('浏览器画像');
     expect([...root.querySelectorAll('h3')].map((h3) => h3.textContent))

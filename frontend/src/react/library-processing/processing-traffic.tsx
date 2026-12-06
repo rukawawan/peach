@@ -79,7 +79,7 @@ export function TrafficProgress({ traffic, initial = false, compact = false, det
       }}>{open ? t('manage:processingTraffic.hideBreakdown') : t('manage:processingTraffic.showBreakdown')}</Button>
     <div id={detailsId} hidden={!open}>
       <div className="relative min-w-0">
-      <ul ref={initial ? undefined : list} className={`flex flex-col pr-2${initial ? '' : ' max-h-48 overflow-y-auto overscroll-contain'}`}>
+      <ul ref={initial ? undefined : list} className={cx('flex flex-col pr-2', !initial && 'max-h-48 overflow-y-auto overscroll-contain')}>
         {traffic.sources.map(source => <li key={source.key} className="flex min-w-0 flex-col gap-1 border-b border-separator-border py-2 last:border-b-0">
           <div className="flex min-w-0 items-start justify-between gap-2">
             {source.root ? <SourceLabel source={source.location} label={source.label} />

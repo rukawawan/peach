@@ -844,7 +844,8 @@ class ResourceJunkQueueTests(unittest.TestCase):
         self.add(62, '115', r'B:\资源\manko.fun.mp4', 'video', 11057812, 157.28)
         items = {item['id']: item for item in q_ads(self.contract, limit=200)['items']}
         self.assertEqual(set(items), {60, 61, 62})
-        self.assertTrue(all(item['score'] >= web_batch.AUTO_TRASH_SCORE for item in items.values()))
+        self.assertLess(items[61]['score'], web_batch.AUTO_TRASH_SCORE)
+        self.assertTrue(all(items[aid]['score'] >= web_batch.AUTO_TRASH_SCORE for aid in (60, 62)))
 
 
 if __name__ == "__main__":

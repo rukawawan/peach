@@ -270,7 +270,7 @@ describe('首页筛选条', () => {
         '计数和标签同字号、同色，或者靠空格文本节点隔开');
       await tag(page, key).click();
       await tagTrigger(page).click();
-      assert.equal(await tag(page, key).getAttribute('aria-pressed'), 'true');
+      assert.equal(await tag(page, key).getAttribute('aria-checked'), 'true');
       await page.keyboard.press('Escape');
       await chips(page).filter({ hasText: key }).waitFor();
       await page.locator(READOUT, { hasText: '3 个符合' }).waitFor();
@@ -287,7 +287,7 @@ describe('首页筛选条', () => {
       await chips(page).filter({ hasText: key }).getByRole('button').click();
       await page.locator(READOUT, { hasText: `${CATALOG.length} 个符合` }).waitFor();
       await tagTrigger(page).click();
-      assert.equal(await tag(page, key).getAttribute('aria-pressed'), 'false');
+      assert.equal(await tag(page, key).getAttribute('aria-checked'), 'false');
       await page.keyboard.press('Escape');
       assert.equal(await chips(page).count(), 0);
       assert.deepEqual(withoutPlayer(opened.problems), []);

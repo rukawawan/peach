@@ -8,6 +8,7 @@
 import { useEffect, useState, type MouseEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/base/buttons/button';
+import { DisabledReason } from './disabled-reason';
 
 import { apiSend } from '../../api';
 import { patchCatalogItems } from '../catalog-grid/catalog-grid';
@@ -148,6 +149,8 @@ function PreviewsButton({ id, metered, onDone, onProblem }: {
     if (metered && !await confirmMeteredPreviews(1)) return;
     void start();
   };
-  return <Button size="small" variant="secondary" className="mt-1" disabled={!!blocked} title={blocked || undefined}
-    {...busyProps(busy)} onClick={() => { void click() }}>{busy ? t('shell:artworkGap.fillingIn') : t('shell:artworkGap.fillInPreviews')}</Button>;
+  return <DisabledReason reason={blocked || undefined}>
+    <Button size="small" variant="secondary" className="mt-1" aria-disabled={blocked ? true : undefined}
+      {...busyProps(busy)} onClick={() => { if (!blocked) void click() }}>{busy ? t('shell:artworkGap.fillingIn') : t('shell:artworkGap.fillInPreviews')}</Button>
+  </DisabledReason>;
 }

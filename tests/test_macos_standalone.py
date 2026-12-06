@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import importlib.util
+import hashlib
 import plistlib
 import shutil
 import subprocess
@@ -293,6 +294,7 @@ class SparkleUpdateTests(TestCase):
             self.assertEqual(sparkle_update.info_plist_keys("arm64"), {})
         with mock.patch.object(sparkle_update, "PUBLIC_ED_KEY", "cHVibGlj"):
             keys = sparkle_update.info_plist_keys("x86_64")
+        self.assertTrue(keys["SURequireSignedFeed"])
         self.assertEqual(keys["SUFeedURL"], "https://downloads.peach.video/sparkle/macos-x86_64.xml")
         self.assertEqual(keys["SUPublicEDKey"], "cHVibGlj")
         self.assertIs(keys["SUVerifyUpdateBeforeExtraction"], True)
@@ -391,18 +393,130 @@ class SparkleUpdateTests(TestCase):
         with mock.patch("peach.runtime_prepare.configured_ledger_writer", return_value=(True, "")):
             self.assertIsNone(sparkle_update.install_blocker(["51"], config))
 
-    def test_install_saves_task_progress_before_releasing_the_ports(self):
-        from peach import sparkle_update
+    def test_install_requires_saved_tasks_and_releases_only_its_own_reservation(self):
+        from peach import sparkle_update, update_tasks
 
         database = self.database("0050")
-        order = []
-        with mock.patch("peach.update_tasks.reserve", side_effect=lambda db: order.append(("reserve", db))), \
-                mock.patch("peach.update_tasks.wait_quiescent", side_effect=lambda db: order.append(("wait", db))):
-            sparkle_update.prepare_install(database, lambda: order.append(("stop",)))
-        self.assertEqual(order, [("reserve", database), ("wait", database), ("stop",)])
-        order.clear()
-        sparkle_update.prepare_install(self.root / "missing.db", lambda: order.append(("stop",)))
-        self.assertEqual(order, [("stop",)])
+        with mock.patch.object(update_tasks, "wait_quiescent", return_value=False), self.assertRaises(TimeoutError):
+            sparkle_update.reserve_install(database)
+        self.assertFalse(update_tasks.is_pausing(database))
+        with mock.patch.object(update_tasks, "wait_quiescent", return_value=True):
+            with sparkle_update.reserve_install(database):
+                self.assertTrue(update_tasks.is_pausing(database))
+                with self.assertRaises(update_tasks.UpdateBusy):
+                    sparkle_update.reserve_install(database)
+                self.assertTrue(update_tasks.is_pausing(database))
+        self.assertFalse(update_tasks.is_pausing(database))
+        with mock.patch("peach.job_recovery.request_pause", side_effect=OSError), self.assertRaises(OSError):
+            sparkle_update.reserve_install(database)
+        self.assertFalse(update_tasks.is_pausing(database))
+
+    def test_download_preference_is_available_for_sparkle_only_on_supported_builds(self):
+        from peach import automatic_updates
+
+        prefs = automatic_updates.AutomaticUpdates(self.root, available=True)
+        with mock.patch("peach.distribution.in_app_update", return_value=False), mock.patch(
+                "peach.sparkle_update.available", return_value=True):
+            self.assertTrue(prefs.snapshot()["download_available"])
+            self.assertEqual(prefs.save({"mode": "download", "interval_hours": 6})["mode"], "download")
+
+    def test_cached_update_choices_and_save_timeout(self):
+        from contextlib import ExitStack
+        from queue import Queue
+        from peach import sparkle_update as sparkle
+        from peach.sparkle_download import Archive
+        from peach.automatic_updates import AutomaticUpdates
+
+        database = self.database("0050")
+        config = SimpleNamespace(directory=lambda name: self.root / name)
+        AutomaticUpdates(config.directory("state"), available=True).write({"mode": "download", "interval_hours": 6})
+        owner = SimpleNamespace(cycle=object(), _config=lambda: config, _notify=mock.Mock(), _stop=mock.Mock(),
+                                approved=False, full_items={}, resources=ExitStack())
+        self.addCleanup(owner.resources.close)
+        item = mock.Mock()
+        item.fileURL.return_value.absoluteString.return_value = "https://example.test/Peach.dmg"
+        item.isInformationOnlyUpdate.return_value = item.isMajorUpgrade.return_value = False
+        item.propertiesDictionary.return_value = {"enclosure": {"sparkle:edSignature": "YWJj"}, "peach:migrationHead": "50"}
+        item.signingValidationStatus.return_value = 1
+        item.contentLength.return_value = 7
+        state = mock.Mock()
+        path = Archive.from_item(item).path(self.root)
+        def download(*args):
+            path.write_bytes(b"archive")
+            return path
+        pending = Queue()
+        for choice in (None, sparkle.Choice.LATER, sparkle.Choice.SKIP, sparkle.Choice.INSTALL):
+            with self.subTest(choice=choice), mock.patch.object(Archive, "fetch", side_effect=download), mock.patch(
+                    "peach.update_tasks.wait_quiescent", return_value=False), mock.patch.object(
+                        sparkle, "install_blocker", return_value=None):
+                show, reply = mock.Mock(), mock.Mock()
+                prompt = sparkle.UpdatePrompt(owner, item, state, show, reply, self.root, pending.put)
+                prompt.start()
+                show.assert_not_called()
+                pending.get(timeout=5)()
+                show.assert_called_once()
+                reply.assert_not_called()
+                if choice is None:
+                    owner.cycle = object()  # App quit with the prompt open.
+                else:
+                    show.call_args.args[-1](choice)
+                    if choice == sparkle.Choice.INSTALL:
+                        pending.get(timeout=5)()
+                        reply.assert_called_once_with(sparkle.Choice.LATER)
+                    else:
+                        reply.assert_called_once_with(choice)
+                self.assertEqual(path.exists(), choice != sparkle.Choice.SKIP)
+                self.assertFalse(owner.approved)
+                owner._stop.assert_not_called()
+                from peach import update_tasks
+                self.assertFalse(update_tasks.is_pausing(database))
+
+    def test_invalid_feed_cannot_prompt_or_download_even_on_manual_check(self):
+        from peach.sparkle_update import UpdatePrompt, Choice
+        coordinator = mock.Mock()
+        item = mock.Mock()
+        for status in (0, 2):
+            item.signingValidationStatus.return_value = status
+            show, reply = mock.Mock(), mock.Mock()
+            prompt = UpdatePrompt(coordinator, item, mock.Mock(), show, reply, self.root, mock.Mock())
+            prompt.start()
+            reply.assert_called_once_with(Choice.LATER)
+            show.assert_not_called()
+            item.fileURL.assert_not_called()
+
+    def test_missing_delta_prefetches_the_full_signed_archive(self):
+        from peach.sparkle_update import UpdatePrompt
+        owner = mock.Mock()
+        delta, full = mock.Mock(), mock.Mock()
+        delta.fetch.side_effect = OSError()
+        full.fetch.return_value = self.root / "update.dmg"
+        prompt = UpdatePrompt(owner, None, None, None, None, self.root, None)
+        self.assertEqual(prompt.fetch(delta, full), (full.fetch.return_value, full.url, delta.url))
+
+    def test_verified_cache_reuses_download_and_serves_only_the_selected_archive(self):
+        import base64
+        import httpx
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        from cryptography.exceptions import InvalidSignature
+        from peach.sparkle_download import Archive, serve_archive
+
+        payload = b"signed test archive"
+        key = Ed25519PrivateKey.generate()
+        public = base64.b64encode(key.public_key().public_bytes_raw()).decode()
+        archive = Archive("https://example.test/Peach.delta", len(payload), key.sign(payload))
+        def client(content):
+            return httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(200, content=content)))
+        with mock.patch("peach.sparkle_download.http_client", return_value=client(payload)) as network:
+            path = archive.fetch(self.root, public)
+            self.assertEqual(archive.fetch(self.root, public), path)
+            network.assert_called_once()
+        with serve_archive(path) as url, httpx.Client(trust_env=False) as local:
+            self.assertEqual(local.get(url).content, payload)
+            self.assertEqual(local.get(url + "/other").status_code, 404)
+        path.write_bytes(b"x" * len(payload))
+        with mock.patch("peach.sparkle_download.http_client", return_value=client(path.read_bytes())), self.assertRaises(InvalidSignature):
+            archive.fetch(self.root, public)
+        self.assertFalse(path.exists())
 
     def test_settings_page_preferences_drive_sparkle_scheduled_checks(self):
         from peach import sparkle_update
@@ -412,9 +526,7 @@ class SparkleUpdateTests(TestCase):
         updater = mock.Mock()
         updater.automaticallyChecksForUpdates.return_value = True
         updater.updateCheckInterval.return_value = 86400.0
-        controller = mock.Mock()
-        controller.updater.return_value = updater
-        wrapper = sparkle_update.Updater(controller, object())
+        wrapper = sparkle_update.Updater(updater, object())
         wrapper.apply({"mode": "check", "interval_hours": 24})
         updater.setAutomaticallyChecksForUpdates_.assert_not_called()
         updater.setUpdateCheckInterval_.assert_not_called()
@@ -422,7 +534,7 @@ class SparkleUpdateTests(TestCase):
         updater.setAutomaticallyChecksForUpdates_.assert_called_once_with(False)
         updater.setUpdateCheckInterval_.assert_called_once_with(604800.0)
         wrapper.check()
-        controller.checkForUpdates_.assert_called_once_with(None)
+        updater.checkForUpdates.assert_called_once_with()
 
     def test_menu_bar_check_hands_over_to_sparkle_when_enabled(self):
         from peach import tray
@@ -455,6 +567,63 @@ class SparkleUpdateTests(TestCase):
         self.assertEqual(result["signature"], "c2lnbmF0dXJl")
         with self.assertRaisesRegex(ValueError, "迁移号"):
             tool.verify(feed, version="0.53.0", dmg=dmg, url_prefix="https://example.test/v0.53.0/", head=51)
+
+    def test_unsigned_appcast_history_is_discarded_and_wrong_release_key_is_rejected(self):
+        import base64
+        import secrets
+
+        tool = load_script("sparkle_appcast")
+        feed, _ = self.appcast()
+        key = base64.b64encode(secrets.token_bytes(32)).decode("ascii")
+        signer = self.root / "unused"
+        with self.assertRaises(ValueError):
+            tool.authenticate_feed(feed, signer, key, history=False)
+        self.assertTrue(feed.exists())
+        with mock.patch.object(tool, "PUBLIC_ED_KEY", tool.public_key(key)):
+            self.assertFalse(tool.authenticate_feed(feed, signer, key, history=True))
+        self.assertFalse(feed.exists())
+
+    def test_official_signer_covers_migration_notes_and_delta_metadata(self):
+        import base64
+        import secrets
+
+        tool = load_script("sparkle_appcast")
+        signer = tool.ROOT / "build/sparkle/bin/sign_update"
+        if not signer.is_file():
+            self.skipTest("需要发布作业下载的官方 sign_update")
+        feed, _ = self.appcast()
+        tool.annotate(feed, "0.53.0", 50, document=APPCAST_CHANGELOG)
+        delta = self.root / "update.delta"
+        delta.write_bytes(b"delta")
+        tool.add_delta(feed, "0.53.0", "0.52.0", delta, "https://example.test/", "c2ln")
+        key = base64.b64encode(secrets.token_bytes(32)).decode("ascii")
+        with mock.patch.object(tool, "PUBLIC_ED_KEY", tool.public_key(key)):
+            self.assertTrue(tool.authenticate_feed(feed, signer, key, history=False))
+            signed = feed.read_bytes()
+            self.assertEqual([item.findtext(tool.VERSION_TAG) for item in ET.parse(feed).findall("./channel/item")],
+                             ["0.53.0", "0.52.0"])
+            self.assertTrue(tool.authenticate_feed(feed, signer, key, history=True))
+            for old, new in [(b">50<", b">51<"), (b"Show the update menu", b"Hide the update menu"),
+                             (b"update.delta", b"edited.delta")]:
+                with self.subTest(old=old):
+                    self.assertIn(old, signed)
+                    feed.write_bytes(signed.replace(old, new))
+                    with self.assertRaises(subprocess.CalledProcessError):
+                        tool.authenticate_feed(feed, signer, key, history=True)
+
+    def test_publish_command_stops_before_upload_when_one_feed_fails_verification(self):
+        from io import StringIO
+
+        tool = load_script("sparkle_appcast")
+        feeds = [self.root / f"macos-{arch}.xml" for arch in ("arm64", "x86_64")]
+        with mock.patch.object(tool, "authenticate_feed", side_effect=[True, ValueError("invalid")]) as check, \
+                mock.patch.object(tool, "publish") as upload, mock.patch.object(sys, "stdin", StringIO("key")), \
+                mock.patch.object(sys, "stderr", StringIO()):
+            result = tool.main(["publish", "--github-repo", "example/peach", "--github-tag", "v1", *map(str, feeds)])
+        self.assertEqual(result, 1)
+        self.assertEqual(check.call_args_list, [mock.call(feed, tool.SIGN_UPDATE, "key", history=False)
+                                               for feed in feeds])
+        upload.assert_not_called()
 
     def test_appcast_gate_rejects_a_stale_item_or_a_mismatched_download(self):
         tool = load_script("sparkle_appcast")
@@ -501,7 +670,7 @@ class SparkleUpdateTests(TestCase):
         feed, dmg = self.appcast()
         delta = self.root / "Peach-0.53.0-macos-arm64-from-0.52.0.delta"
         delta.write_bytes(b"delta")
-        prefix = "https://downloads.example.test/sparkle/deltas/"
+        prefix = "https://github.com/example/peach/releases/download/v0.53.0/"
         tool.annotate(feed, "0.53.0", 50, document=APPCAST_CHANGELOG)
         tool.add_delta(feed, "0.53.0", "0.52.0", delta, prefix, "cGF0Y2g=")
         tool.add_delta(feed, "0.53.0", "0.52.0", delta, prefix, "cGF0Y2g=")
@@ -514,22 +683,47 @@ class SparkleUpdateTests(TestCase):
         self.assertEqual(entries[0].get(f"{ns}edSignature"), "cGF0Y2g=")
         self.assertEqual(entries[0].get("url"), prefix + delta.name)
 
-    def test_publish_checks_the_uploaded_feed_past_the_public_cache(self):
-        """公开入口缓存一分钟：核对要取回刚上传的那份，不能读到裸地址上缓存的旧文件或首发前的 404。"""
+    def test_publish_verifies_github_and_r2_deltas_before_the_feeds(self):
         tool = load_script("sparkle_appcast")
         feeds = []
         for arch in ("arm64", "x86_64"):
             feed = self.root / f"macos-{arch}.xml"
             feed.write_text(f"<rss>{arch}</rss>", encoding="utf-8")
             feeds.append(feed)
-        release_r2 = SimpleNamespace(verify_download=mock.Mock(), rclone_environment=lambda: {
-            "PEACH_RCLONE": "rclone", "PEACH_R2_BUCKET": "bucket", "PEACH_R2_PUBLIC_BASE": "https://downloads.example.test/"})
-        with mock.patch.dict(sys.modules, {"release_r2": release_r2}), mock.patch.object(tool.subprocess, "run"):
-            published = tool.publish(feeds)
-        self.assertEqual([item["name"] for item in published], ["macos-arm64.xml", "macos-x86_64.xml"])
-        urls = [call.args[0] for call in release_r2.verify_download.call_args_list]
-        self.assertEqual(urls, [f"https://downloads.example.test/sparkle/{item['name']}?sha256={item['sha256']}"
-                                for item in published])
+        first = self.root / "Peach-0.53.0-macos-arm64-from-0.52.0.delta"
+        second = self.root / "Peach-0.53.0-macos-x86_64-from-0.52.0.delta"
+        first.write_bytes(b"arm64 delta")
+        second.write_bytes(b"x86_64 delta")
+        from scripts import release_r2
+
+        environment = {"PEACH_RCLONE": "rclone", "PEACH_R2_BUCKET": "bucket",
+                       "PEACH_R2_PUBLIC_BASE": "https://downloads.example.test/"}
+        events = mock.Mock()
+        events.run.return_value = SimpleNamespace(stdout=f'{{"assets":[{{"name":"{first.name}"}}]}}')
+        with mock.patch.dict(sys.modules, {"release_r2": release_r2}), \
+                mock.patch.object(release_r2, "rclone_environment", return_value=environment), \
+                mock.patch.object(release_r2, "verify_download", events.verify), \
+                mock.patch.object(tool.subprocess, "run", events.run):
+            published = tool.publish(feeds, [first, second], github_repo="example/peach", github_tag="v0.53.0")
+            calls = events.mock_calls[:]
+            events.reset_mock()
+            events.verify.side_effect = ValueError("published asset mismatch")
+            with self.assertRaisesRegex(ValueError, "published asset mismatch"):
+                tool.publish(feeds, [first, second], github_repo="example/peach", github_tag="v0.53.0")
+            self.assertEqual([call[0] for call in events.mock_calls], ["run", "verify"])
+
+        self.assertEqual(calls[0].args[0], ["gh", "release", "view", "v0.53.0", "--repo", "example/peach", "--json", "assets"])
+        self.assertEqual(calls[2].args[0], ["gh", "release", "upload", "v0.53.0", "--repo", "example/peach", str(second)])
+        self.assertEqual([call[0] for call in calls], ["run", "verify", "run", "verify"] + ["run", "verify"] * 4)
+        github = "https://github.com/example/peach/releases/download/v0.53.0/"
+        self.assertEqual([calls[index].args[0] for index in (1, 3)], [github + first.name, github + second.name])
+        paths = [first, second, *feeds]
+        backup_paths = [f"deltas/{first.name}", f"deltas/{second.name}", *(feed.name for feed in feeds)]
+        self.assertEqual([item["name"] for item in published], [path.name for path in paths])
+        for upload, verify, relative, path in zip(calls[4::2], calls[5::2], backup_paths, paths, strict=True):
+            self.assertEqual(upload.args[0][:4], ["rclone", "copyto", str(path), f"peach:bucket/sparkle/{relative}"])
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            self.assertEqual(verify.args[0], f"https://downloads.example.test/sparkle/{relative}?sha256={digest}")
 
     @skipUnless(sys.platform == "darwin", "pyobjc 是 macOS 专属")
     def test_delegate_declares_bool_returns_and_lets_sparkle_choose_when_nothing_blocks(self):

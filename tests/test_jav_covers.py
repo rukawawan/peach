@@ -28,6 +28,12 @@ def jpeg(width, height):
     return buffer.getvalue()
 
 
+def dvd_jpeg(width, height):
+    output = io.BytesIO()
+    Image.effect_noise((width, height), 80).save(output, 'JPEG')
+    return output.getvalue()
+
+
 class _Response:
     def __init__(self, status, body):
         self.status = status
@@ -43,19 +49,18 @@ class FetchRetryTests(unittest.TestCase):
         self.assertEqual((winner, size), (large, (2184, 1468)))
 
     def test_a_dvd_sleeve_beats_the_streaming_artwork_unless_much_blurrier(self):
-        """SOD 的配信版横图是另画的双栏宣传图；统一用 DVD 封套，封套面积不到一半才用配信图。"""
+        from PIL import ImageFilter
         digital = covers.candidate_for('https://awsimgsrc.dmm.com/dig/digital/video/1start00435/1start00435pl.jpg')
         package = covers.candidate_for('https://awsimgsrc.dmm.com/dig/mono/movie/1start435/1start435pl.jpg')
-        winner, size, _ = covers.best_cover(transport_for({digital.url: (200, jpeg(2184, 1542)),
-            package.url: (200, jpeg(2184, 1466))}), 'START-435', 0, prior_candidates=(digital, package))
-        self.assertEqual((winner, size), (package, (2184, 1466)))
-        winner, size, _ = covers.best_cover(transport_for({digital.url: (200, jpeg(2184, 1542)),
-            package.url: (200, jpeg(1600, 1075))}), 'START-435', 0, prior_candidates=(digital, package))
-        self.assertEqual((winner, size), (package, (1600, 1075)))
-        small = covers.candidate_for('https://awsimgsrc.dmm.com/dig/mono/movie/1stars776/1stars776pl.jpg')
-        winner, _, _ = covers.best_cover(transport_for({digital.url: (200, jpeg(2184, 1542)),
-            small.url: (200, jpeg(800, 535))}), 'START-435', 0, prior_candidates=(digital, small))
-        self.assertEqual(winner, digital)
+        art = Image.effect_noise((800, 535), 80)
+        for sleeve, expected in ((art, package), (art.filter(ImageFilter.GaussianBlur(10)), digital),
+                                  (art.resize((320, 214)), digital)):
+            output = io.BytesIO()
+            sleeve.save(output, 'JPEG')
+            with self.subTest(size=sleeve.size, expected=expected):
+                winner, _, _ = covers.best_cover(transport_for({digital.url: (200, jpeg(2184, 1542)),
+                    package.url: (200, output.getvalue())}), 'START-435', 0, prior_candidates=(digital, package))
+                self.assertEqual(winner, expected)
 
     def test_a_streaming_content_id_also_names_its_dvd_sleeve(self):
         self.assertEqual(covers.package_cid('1start00435'), '1start435')
@@ -979,7 +984,7 @@ class BestCoverTests(unittest.TestCase):
             if request.url == known:
                 raise AssertionError("成功日志已证明同尺寸，不应重复请求")
             if request.url == larger:
-                return _Response(200, jpeg(1200, 808))
+                return _Response(200, dvd_jpeg(1200, 808))
             return _Response(404, b"")
 
         winner, size, _ = covers.best_cover(
@@ -1040,7 +1045,7 @@ class BestCoverTests(unittest.TestCase):
             "https://r18.dev/videos/vod/movies/detail/-/dvd_id=ABW-232/json":
                 (200, ('{"content_id":"118abw232","images":{"jacket_image":'
                        '{"large":" ","large2":"' + official + '"}}}').encode()),
-            official: (200, jpeg(800, 539)),
+            official: (200, dvd_jpeg(800, 539)),
         })
 
         winner, size, _ = covers.best_cover(transport, "ABW-232", 0)
@@ -1362,13 +1367,12 @@ class UpgradeExistingTests(unittest.TestCase):
             args = covers.build_parser().parse_args([
                 '--db', str(database), '--out', str(output), '--log', str(log), '--delay', '0', '--min-free', '0'])
 
-            def unavailable_or_missing(_transport, code, *_args, **_options):
-                if code == 'AAA-001':
-                    raise covers.Unavailable('errors.javCoverFetch.catalogUnfinished')
-                raise covers.NotFound('errors.javCoverFetch.noCandidates')
+            def unanswered_or_missing(_, code, **kwargs):
+                from peach.cover_source_sweep import SweepResult
+                done = code == 'BBB-002'
+                return SweepResult((), {'avbase': {'status': 'absent' if done else 'unavailable'}}, done)
 
-            with patch.object(covers, 'HttpxTransport'), \
-                    patch.object(covers, 'best_cover', side_effect=unavailable_or_missing), \
+            with patch('peach.cover_source_sweep.collect_sources', side_effect=unanswered_or_missing), \
                     patch.object(covers, 'system_volume', return_value=root), \
                     patch.object(covers.DiskGuard, 'check', return_value=100.0):
                 self.assertEqual(covers.run(args), 0)
@@ -1404,12 +1408,15 @@ class UpgradeExistingTests(unittest.TestCase):
                 writer.writerow({"code": "BBB-002", "result": "取得",
                                  "source": "old-b", "width": 800, "height": 539})
 
-            def fetched(_transport, code, _delay, **_kwargs):
-                if code == "AAA-001":
-                    return (covers.Candidate("new-a", "https://new/a.jpg"),
-                            (1000, 674), jpeg(1000, 674))
-                return (covers.Candidate("new-b", "https://new/b.jpg"),
-                        (700, 470), jpeg(700, 470))
+            def sources(_, code, **kwargs):
+                from peach.cover_source_sweep import SweepResult
+                key = 'a' if code == "AAA-001" else 'b'
+                return SweepResult((covers.Candidate("new-" + key, f"https://new/{key}.jpg"),), {}, True)
+
+            def download(_, candidate, code, deadline):
+                size = (1000, 674) if code == "AAA-001" else (700, 470)
+                data = jpeg(*size)
+                return data, Image.open(io.BytesIO(data)).convert('RGB')
 
             args = covers.build_parser().parse_args([
                 "--db", str(database), "--out", str(output), "--log", str(log),
@@ -1417,7 +1424,8 @@ class UpgradeExistingTests(unittest.TestCase):
             ])
             transport = unittest.mock.Mock()
             with patch.object(covers, "HttpxTransport", return_value=transport), \
-                    patch.object(covers, "best_cover", side_effect=fetched), \
+                    patch('peach.cover_source_sweep.collect_sources', side_effect=sources), \
+                    patch('peach.cover_review.download', side_effect=download), \
                     patch.object(covers, "system_volume", return_value=root), \
                     patch.object(covers.DiskGuard, "check", return_value=100.0):
                 self.assertEqual(covers.run(args), 0)

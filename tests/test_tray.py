@@ -1362,16 +1362,25 @@ class MacMenuBarActionTests(unittest.TestCase):
         fake = types.ModuleType("peach.menubar")
         fake.MenuBarApp, fake.Submenu = MenuBarApp, Submenu
         with patch.dict(sys.modules, {"peach.menubar": fake}),                 patch.object(tray_module, "VersionManager", return_value=versions),                 patch.object(tray_module, "standalone", return_value=True):
-            gate = Mock(waiting=False)
-            tray_module.run_macos_menu_bar(Mock(), gate)
+            manager = Mock()
+            manager.status_details.return_value = ()
+            browser = Mock()
+            gate = tray_module.SetupGate(manager, Mock(), waiting=False, open_browser=browser)
+            tray_module.run_macos_menu_bar(manager, gate)
         with tempfile.TemporaryDirectory() as directory,                 patch("peach.support_bundle.save_bundle", return_value=Path(directory) / "peach-support.zip"),                 patch.object(tray_module.subprocess, "run") as opened:
             run_handler("导出诊断报告")
             run_handler("检查更新", submenu="版本与更新")
         self.assertEqual(opened.call_args.args[0][:2], ["open", "-R"])
         versions.check.assert_called_once()
-        # 已在运行时再点开应用（reopen）与菜单第一项是同一个动作：打开网页。
-        built["reopen"]()
-        gate.open.assert_called_once_with()
+        address = "http://127.0.0.1:9123/"
+        webview = types.ModuleType("peach.macos_webview")
+        webview.MacWindow = Mock()
+        with patch.dict(sys.modules, {"peach.macos_webview": webview}), \
+                patch.object(tray_module, "normal_url", return_value=address):
+            built["items"][0][1]()
+            built["items"][1][1].items()[0][1]()
+            built["reopen"]()
+        self.assertEqual([call.args for call in browser.call_args_list], [(address,)] * 3)
         self.assertIn(("Peach 诊断报告", "诊断报告已保存：peach-support.zip"), built["notices"])
         self.assertIn(("Peach 版本与更新", versions.check.return_value.message), built["notices"])
 
@@ -1819,6 +1828,81 @@ class ServiceLaunchEvidenceTests(unittest.TestCase):
                 self.assertLogs("peach.tray", "INFO") as logs:
             self.manager.restart(reason="manual service restart")
         self.assertTrue(any("reason: manual service restart" in line for line in logs.output), logs.output)
+
+
+class CrashedChildBackoffTests(unittest.TestCase):
+    """子进程没通过健康检查就退出时，补拉逐次推迟。
+
+    端口被占、没有权限这类故障让 `peach serve` 一启动就退出；健康监测每 2–10 s 补拉一次，
+    每个新进程都会上报一遍启动诊断。
+    """
+
+    SPEC = ServiceSpec("http", "http://local/healthz", ("peach", "serve"), True)
+
+    def setUp(self):
+        self.now = 1000.0
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.processes = []
+
+        def popen(*_args, **_kwargs):
+            process = Mock(pid=100 + len(self.processes))
+            process.poll.return_value = 1
+            self.processes.append(process)
+            return process
+
+        self.get = Mock(side_effect=httpx.ConnectError("refused"))
+        self.manager = ServiceManager((self.SPEC,), popen=popen, log_dir=Path(directory.name),
+                                      health_get=self.get)
+        for patcher in (patch("peach.tray.time.monotonic", side_effect=lambda: self.now),
+                        patch("peach.tray.assign_to_job"),
+                        patch("peach.tray.create_kill_on_close_job")):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def tick(self, seconds):
+        self.now += seconds
+        self.manager.start_missing(reason="health monitor found the service unresponsive")
+        return len(self.processes)
+
+    def test_the_first_crash_relaunches_at_once_then_delays_double_up_to_the_cap(self):
+        self.manager.start_missing(reason="tray startup")
+        self.assertEqual(self.tick(1), 2)
+        with self.assertLogs("peach.tray", "INFO") as logs:
+            self.assertEqual(self.tick(1), 2)
+        self.assertIn("http service exited with code 1 before passing a health check, 2 times in a row; "
+                      "next launch in 5 s", logs.output[0])
+        self.assertEqual(self.tick(4.9), 2)
+        self.assertEqual(self.tick(0.1), 3)
+        self.assertEqual(self.tick(1), 3)
+        self.assertEqual(self.tick(9.9), 3)
+        self.assertEqual(self.tick(0.1), 4)
+        delays = []
+        for _ in range(8):
+            self.tick(1)
+            waited = 0.0
+            while len(self.processes) == len(delays) + 4:
+                waited += 5.0
+                self.tick(5.0)
+            delays.append(waited)
+        self.assertEqual(delays, [20.0, 40.0, 80.0, 160.0, 300.0, 300.0, 300.0, 300.0])
+
+    def test_passing_a_health_check_or_a_manual_stop_clears_the_streak(self):
+        self.manager.start_missing(reason="tray startup")
+        self.tick(1)
+        self.assertEqual(self.tick(1), 2)
+        self.manager.stop_owned()
+        self.assertEqual(self.tick(1), 3)
+        self.assertEqual(self.tick(1), 4)
+        self.assertEqual(self.tick(1), 4)
+        self.get.side_effect = None
+        self.get.return_value = Response()
+        self.processes[-1].poll.return_value = None
+        self.assertTrue(self.manager.healthy(self.SPEC))
+        self.processes[-1].poll.return_value = 1
+        self.get.side_effect = httpx.ConnectError("refused")
+        self.assertEqual(self.tick(1), 5)
+        self.assertEqual(self.tick(1), 6)
 
 
 class TrayLogFileTests(unittest.TestCase):

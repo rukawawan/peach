@@ -3,6 +3,7 @@
  * 一张候选卡上下两段读的是两件事：上段是这个来源给的那个值，也就是选中它就会写进数据库
  * 的东西；下段是同一来源顺带交回来的其它字段，只作判断依据。两段各自铺底色并由一条线
  * 隔开，选哪一段能改数据库就不用猜。 */
+import { cx } from '@/utils/cx';
 import { useId, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { RadioGroup } from '@/components/base/radio/radio';
@@ -18,6 +19,7 @@ import { pendingGenres, recordGenre, reloadReview } from './review';
 import { ComparisonText } from './comparison-text';
 import { composingKey } from '../components/ime';
 import { t } from '../../i18n';
+import { Note } from '../components/note';
 
 /** 候选顺带交回来的那些字段在界面上叫什么。表里没有的按原名显示。 */
 const EVIDENCE_LABELS: Record<string, string> = {
@@ -183,7 +185,7 @@ function GenreRow(
       <Button variant="secondary" size="small" disabled={locked || record.isPending}
         onClick={() => { setProblem(''); record.mutate('') }}>{t('manage:reviewCandidate.notContent')}</Button>
       {problem
-        ? <p role="status" className="w-full text-body-2-regular text-text-error-primary">{problem}</p>
+        ? <Note tone="error" className="w-full">{problem}</Note>
         : null}
     </div>
   );
@@ -205,7 +207,7 @@ export function PendingGenres(
       <div role="list" className="flex flex-col">
         {genres.map((genre, index) => (
           <div key={genre} role="listitem"
-            className={`py-3 first:pt-0 last:pb-0 ${index ? 'border-t border-separator-border' : ''}`}>
+            className={cx('py-3 first:pt-0 last:pb-0', index && 'border-t border-separator-border')}>
             <GenreRow genre={genre} tags={tags} locked={locked} toast={toast} />
           </div>
         ))}

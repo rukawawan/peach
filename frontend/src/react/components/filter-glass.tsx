@@ -8,7 +8,7 @@ import { cloneElement, useEffect, useRef, useState, type ComponentProps, type Re
 import { cx } from '@/utils/cx';
 import { IconButton, type IconButtonProps } from '@/components/base/buttons/icon-button';
 import { Button } from '@/components/base/buttons/button';
-import { spinnerHtml } from '@peach/legacy/ui';
+import { SearchField } from '@/components/base/search-field/search-field';
 
 import { spriteGlyph } from './sprite-glyph';
 import { useSearchText } from './use-search-text';
@@ -21,67 +21,68 @@ import { useViewGlide } from './use-view-glide';
 import { t } from '../../i18n';
 import { filterTagSkeletonCells } from '../../filter-controls-skeleton';
 import './filter-glass.css';
+import { ActionSpinner } from './action-spinner';
+import { CountBadge } from './status-label';
 
 export const FILTER_TOOLBAR_POPOVER_OFFSET = 12;
-
-const BusyIcon = ({ className }: { className?: string }) => <span aria-hidden className={className}
-  dangerouslySetInnerHTML={{ __html: spinnerHtml(t('shell:shared.processing')) }} />;
 
 /** 筛选栏动作使用紧凑档（`size="small"`，32px）和蓝色动作表面。 */
 export function FilterIconButton({ label, icon, busy = false, busyStyle = 'spinner', onPress, ...props }:
   Omit<IconButtonProps, 'aria-label' | 'size' | 'onClick'> & { label: string; busy?: boolean; busyStyle?: 'spinner' | 'strand'; onPress(): void }) {
   return <IconButton {...props} className={cx('shrink-0', props.className)} data-filter-action="" size="small"
-    icon={busy && busyStyle === 'spinner' ? BusyIcon : icon}
+    icon={busy && busyStyle === 'spinner' ? ActionSpinner : icon}
     aria-label={label} title={props.title || label} aria-busy={busy || undefined} aria-disabled={busy || undefined}
     onClick={() => { if (!busy) onPress() }} />;
 }
 
+/** 放大镜取雪碧图那枚描边字形，同下排图标键与首屏骨架；SearchField 默认的 Remix 填色字形重一档。 */
 const SearchGlyph = spriteGlyph('search');
-const ClearGlyph = spriteGlyph('x');
 type SearchSuggest = { key: string; load(term: string, signal: AbortSignal): Promise<SuggestOption[]> };
 
-/** 候选单独一棵：只有给了 `suggest` 的那几处才用得到查询客户端，其余页面的查找不依赖它。 */
-function SearchHints({ suggest, text, input }: { suggest: SearchSuggest; text: string; input: RefObject<HTMLInputElement | null> }) {
+/** 候选单独一棵：只有给了 `suggest` 的那几处才用得到查询客户端，其余页面的查找不依赖它。
+ *  SearchField 不交出输入框的 ref，挂上之后从外壳里找。 */
+function SearchHints({ suggest, text, host }: { suggest: SearchSuggest; text: string; host: RefObject<HTMLElement | null> }) {
   const hints = useDatalistSuggest(suggest.key, text, suggest.load);
   const { bind } = hints;
-  useEffect(() => { bind(input.current) }, [bind, input]);
+  useEffect(() => { bind(host.current?.querySelector('input') ?? null) }, [bind, host]);
   return hints.list;
 }
 
-/** 浮层下排的查找：32px 高、8px 圆角，平时一层淡玻璃面，聚焦或有词时升到选中态那块高亮玻璃，
- *  有词时尾端多一枚清除。停手就查，节律同 `IndexSearch`。
+/** 浮层下排的查找：Board 的 SearchField（32px 档），外壳在玻璃上换成一层淡玻璃面，聚焦或有词时升到
+ *  选中态那块高亮玻璃；清除键、Escape 清空都是 SearchField 自带的。停手就查，节律同 `IndexSearch`。
  *  放在读数后面、工具与排序之前；筛到一条不剩时调用方要保证这一枚还在，词才改得回去。
  *  `suggest` 给了就在敲字时挂浏览器原生候选（`<datalist>`），`key` 分开各处的缓存。
  *  `compact` 用在下排本来就摆满的浮层（首页那一排排序键）：没词也没聚焦时收成一枚 32px 的图标键，
- *  点一下或聚焦再展开。 */
+ *  点一下或聚焦再展开。首屏骨架照同一副结构画（`filterSearchSkeletonHtml`）。 */
 export function FilterSearch({ label, value, onQuery, placeholder = t('shell:shared.find'), suggest, compact = false }: {
   label: string; value: string; onQuery(q: string): void; placeholder?: string; compact?: boolean;
   suggest?: SearchSuggest;
 }) {
   const search = useSearchText(value, onQuery);
-  const input = useRef<HTMLInputElement>(null);
+  const host = useRef<HTMLDivElement>(null);
   // 展开的那一档比失焦晚一点收（样式里说了为什么）。
   const [open, setOpen] = useState(false);
   const closing = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(closing.current), []);
   return (
-    <label data-filter-search="" data-compact={compact ? '' : undefined} data-filled={search.text ? '' : undefined}
+    <div ref={host} data-filter-search="" data-compact={compact ? '' : undefined} data-filled={search.text ? '' : undefined}
       data-open={open ? '' : undefined} title={compact ? label : undefined} {...search.composition}
       onFocus={() => { clearTimeout(closing.current); setOpen(true) }}
-      onBlur={() => { clearTimeout(closing.current); closing.current = setTimeout(() => setOpen(false), 200) }}>
-      <SearchGlyph aria-hidden className="size-4 shrink-0" />
-      <input ref={input} type="search" aria-label={label} value={search.text} placeholder={placeholder} spellCheck={false}
-        autoComplete="off" enterKeyHint="search" onChange={(event) => search.change(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape' && search.text) { event.preventDefault(); search.commit('') }
-          else search.onKeyDown(event);
-        }} />
-      {search.text ? (
-        <button type="button" data-filter-search-clear="" aria-label={t('shell:shared.clearFind')}
-          onClick={() => search.commit('')}><ClearGlyph aria-hidden className="size-3.5" /></button>
-      ) : null}
-      {suggest ? <SearchHints suggest={suggest} text={search.text} input={input} /> : null}
-    </label>
+      onBlur={() => { clearTimeout(closing.current); closing.current = setTimeout(() => setOpen(false), 200) }}
+      // 收起的那一档只剩放大镜：点在框上任何地方都交给输入框。框里的图标会取消 pointerdown，
+      // 浏览器就不再补发 mousedown，所以按下时只拦住焦点落空，聚焦放到 click 上。
+      onPointerDown={(event) => {
+        if (event.pointerType === 'mouse' && !(event.target as Element).closest('input,button')) event.preventDefault();
+      }}
+      onClick={(event) => {
+        const input = host.current?.querySelector('input');
+        if (input && !(event.target as Element).closest('input,button')) input.focus();
+      }}>
+      <SearchField size="small" icon={SearchGlyph} aria-label={label} placeholder={placeholder} clearLabel={t('shell:shared.clearFind')}
+        value={search.text} onChange={search.change} onClear={() => search.commit('')} onKeyDown={search.onKeyDown}
+        spellCheck="false" autoComplete="off" enterKeyHint="search" />
+      {suggest ? <SearchHints suggest={suggest} text={search.text} host={host} /> : null}
+    </div>
   );
 }
 
@@ -193,7 +194,7 @@ export function FilterToolbarControls({ tools, fields, fieldGroup, sorts }: {
 /* 浮层上的筛选药丸：8px 圆角、13px 字，未选中是一圈虚线 `--glass-low`，悬停转实线；选中的
  * 线与填充归调用方（标签类型药丸取自己的类型色，见 `../styles.css` 的 `[data-tag-pill]`）。 */
 const FILTER_PILL = 'flex h-8 flex-none cursor-pointer items-center gap-1.75 rounded-lg border border-dashed'
-  + ' border-(--glass-low) bg-transparent px-2.5 text-body-2-regular leading-5 whitespace-nowrap text-inherit'
+  + ' border-(--glass-low) bg-transparent px-2.5 text-body-2-regular whitespace-nowrap text-inherit'
   + ' outline-none hover:border-solid focus-visible:ring-2 focus-visible:ring-border-focus-ring';
 
 export function FilterPill(
@@ -221,7 +222,7 @@ export function FilterTagStrip({ choices, onSelect, pending = false }: {
   return <div ref={scroll} data-filter-tag-strip="">
     {shown.map(choice => <FilterPill key={choice.id} data-filter-tag={choice.id} pressed={!!choice.selected}
       onPress={() => onSelect(choice.id)}>
-      {choice.label}{choice.count != null ? <span data-count-badge="" className="text-caption-1-regular tabular-nums">{choice.count.toLocaleString()}</span> : null}
+      {choice.label}{choice.count != null ? <CountBadge variant="inline" badge="" value={choice.count} className="text-caption-1-regular" /> : null}
     </FilterPill>)}
   </div>;
 }

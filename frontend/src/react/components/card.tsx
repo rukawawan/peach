@@ -21,11 +21,13 @@
  * 长出二十种描边空心壳，页面整体掉了一层底色——卡面收在这里就是为了不再发生这件事。 */
 
 /** 圆角：读数卡、面板、分区都是 16px；图表卡大一档 20px，和旧 `.board-radial-card` 一致；
- *  描边卡是 Board 那档不浮起的表面 `--surface-radius`（14px），`outlined` 默认取它。 */
-export type CardRadius = 'default' | 'chart' | 'surface' | 'plain';
+ *  描边卡是 Board 那档不浮起的表面 `--surface-radius`（14px），`outlined` 默认取它；
+ *  `tile` 是卡里的一格（12px），摆在卡面、弹窗或浮层里，不压接触阴影。 */
+export type CardRadius = 'default' | 'chart' | 'surface' | 'plain' | 'tile';
 
-/** 内边距：`none` 交给卡内自己的头、体、脚各自排；`default` 是旧图表卡与面板体的 20px。 */
-export type CardPadding = 'none' | 'default';
+/** 内边距：`none` 交给卡内自己的头、体、脚各自排；`default` 是旧图表卡与面板体的 20px；
+ *  `tile` 是卡里一格的 12px。 */
+export type CardPadding = 'none' | 'default' | 'tile';
 
 /** 卡面本身。哪一档由那一页的基线 CSS 说了算，不由「看起来更好」说了算。
  *
@@ -66,6 +68,8 @@ const RADIUS: Record<CardRadius, string> = {
   surface: 'rounded-surface',
   /* 数据管理那一排净面读数卡（旧 `.board-plain-stat`）：同样 16px，但不压接触阴影。 */
   plain: 'rounded-2xl',
+  /* 卡里的一格（口味页的线索格、来源格，展开的说明块）：比卡面亮一级的 `raised` 配 12px。 */
+  tile: 'rounded-xl',
 };
 
 const BORDER = {
@@ -77,6 +81,7 @@ const BORDER = {
 const PADDING: Record<CardPadding, string> = {
   none: '',
   default: 'p-5',
+  tile: 'p-3',
 };
 
 /* 悬停只抬填充，选中时不抬：旧规则里选中态那条排在悬停后面，压着它。工具类的先后由

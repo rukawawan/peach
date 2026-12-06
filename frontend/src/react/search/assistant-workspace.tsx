@@ -120,6 +120,7 @@ export function SearchComposer({ query, setQuery, busy, stop, submit, conditions
   const prompt = assistantCopy(fixedTask ? 'fixedTaskInput' : 'prompt');
   const preview = attachment?.preview;
   return <div className="relative flex min-w-0 flex-col gap-1.5" {...attachment?.dropTarget}
+    data-file-drop={attachment ? '' : undefined} data-drop-target={attachment?.dragging || undefined}
     data-ai-attachment-target={attachment ? '' : undefined} data-dragging={attachment?.dragging || undefined}>
     <div data-ai-search-composer-motion={loading ? 'active' : 'idle'}>
       <ComposerLoader active={loading} radius={preview ? 24 : undefined}>
@@ -159,8 +160,9 @@ export function SearchWelcome({ demoCases, profile }: {
 }) {
   return <div className="flex min-w-0 flex-col items-center gap-4 text-center">
     <AssistantMascot label={assistantCopy('playMascot')} look={profile} />
-    <div className="flex min-w-0 flex-col gap-1.5">
-      <h2 className="text-title-1-medium text-text-primary" data-copy-key="catalog.libraryAssistant.welcome">{assistantCopy('welcome')}</h2>
+    {/* 标题组照 BoardUI Chat Starter 公开源码：标题 title-2、说明 body，两行之间 4px。 */}
+    <div className="flex min-w-0 flex-col gap-1">
+      <h2 className="text-title-2-medium text-text-primary" data-copy-key="catalog.libraryAssistant.welcome">{assistantCopy('welcome')}</h2>
       {profile.name.trim() || profile.tag.trim() ? <p className="text-body-medium text-text-primary wrap-anywhere">
         {[profile.name.trim(), profile.tag.trim()].filter(Boolean).join(' · ')}
       </p> : null}

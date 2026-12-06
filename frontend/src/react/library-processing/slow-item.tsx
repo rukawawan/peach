@@ -33,7 +33,7 @@ function SlowItemActions({ state }: { state: LibraryProcessingData }) {
         }}>{state.skip_requested ? t('manage:slowItem.skipping') : t('manage:slowItem.skip')}</Button>
     </div>
     {state.skip_requested ? <p role="status" className="text-caption-1-regular">{t('manage:slowItem.skipPending')}</p> : null}
-    {action.error ? <p role="alert" className="text-caption-1-regular text-text-error-primary">{action.error}</p> : null}
+    {action.error ? <Note tone="error">{action.error}</Note> : null}
   </div>;
 }
 

@@ -23,11 +23,13 @@ import { bodyFieldErrors, codedText, serverLabel, serverText } from '../../core/
 import type { StorageCategory, StorageRelocation, StorageState } from '../bundle';
 import { AnimatedNumber } from '../components/animated-number';
 import { cardClass } from '../components/card';
+import { SETTINGS_ROW } from '../components/settings-row';
+import { cx } from '@/utils/cx';
 import { ActivityStatus } from '../components/activity-motion';
 import { PathLine } from '../components/path-line';
 import { pickServerFolder, type FolderReply } from '../components/server-path-dialog';
 import { Progress } from '../components/progress';
-import { CommandSteps, ErrorText, Fact, FactList, Footer, Help, Stack, Section, translateWithNodes } from './section';
+import { CommandSteps, Disclosure, ErrorText, Fact, FactList, Footer, Help, Stack, Section, translateWithNodes } from './section';
 import { CATEGORY_SWATCH, REST_SWATCH, StorageOverview } from './storage-charts';
 import { busyProps, useAction } from './use-action';
 import { StorageBudgetSettings } from './storage-budget-settings';
@@ -100,15 +102,14 @@ function CategoryRow(
     ? category.reclaimable > 0 ? t('settings:storageSpace.afterCleanup', { effect: category.note }) : t('settings:storageSpace.nothingToClean')
     : managedElsewhere ? category.note : t('settings:storageSpace.cannotClean', { reason: category.note });
   return (
-    <div data-category={category.key}
-      className="flex min-h-13 w-full items-start gap-3 border-b border-separator-border py-2.5 pr-3 last:border-b-0">
+    <div data-category={category.key} tabIndex={-1} className={cx(SETTINGS_ROW, 'items-start justify-start gap-3 scroll-mt-20 outline-none')}>
       {category.cleanable
         ? <Checkbox aria-label={t('settings:storageSpace.cleanCategory', { category: category.label })} isSelected={selected} isDisabled={!able || disabled}
             onChange={onToggle} className="mt-0.5" />
         : <span aria-hidden className="w-4 shrink-0" />}
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <p className="flex items-center gap-2 text-body-regular text-text-primary">
-          <i aria-hidden className={`size-2.5 shrink-0 rounded-xs ${CATEGORY_SWATCH[category.key] || REST_SWATCH}`} />
+          <i aria-hidden className={cx('size-2.5 shrink-0 rounded-xs', CATEGORY_SWATCH[category.key] || REST_SWATCH)} />
           <span data-copy-key={`storage.category.${category.key}.label`}>{category.label}</span>
         </p>
         <p data-copy-key={`storage.category.${category.key}.description`} className="text-body-2-regular text-text-secondary">{category.description}</p>
@@ -135,6 +136,7 @@ export function StorageSettings({ initial, receipt, active = true }: { initial: 
   const running = storage.job.state !== 'idle';
   const reported = useRef(running);
   const opened = useRef(false);
+  const rows = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!active || opened.current) return;
@@ -216,6 +218,14 @@ export function StorageSettings({ initial, receipt, active = true }: { initial: 
         : chosen.length ? t('settings:storageSpace.selectedSummary', { count: chosen.length, size: fmtSize(chosen.reduce((sum, item) => sum + item.reclaimable, 0)) })
           : usage ? t('settings:storageSpace.measuredAt', { time: new Date(usage.measured_at * 1000).toLocaleString(interfaceLanguage) }) : '');
   const locked = running || Boolean(accepted);
+  /** 图例点了：滚到同一类那一行，焦点跟过去；减少动效时直接跳。 */
+  const showCategory = (key: string) => {
+    const row = rows.current?.querySelector<HTMLElement>(`[data-category="${key}"]`);
+    if (!row) return;
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    row.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
+    row.focus({ preventScroll: true });
+  };
   const toggle = (key: string) => (next: boolean) => setPicked((current) => {
     const copy = new Set(current);
     if (next) copy.add(key); else copy.delete(key);
@@ -235,8 +245,10 @@ export function StorageSettings({ initial, receipt, active = true }: { initial: 
         {usage?.allocated_bytes != null ? <Help>{t('settings:storageSpace.allocatedOnDisk')} {fmtSize(usage.allocated_bytes)}</Help> : null}
         {usage
           ? <div data-storage-result="" className={cardClass({ variant: 'outlined', padding: 'none', className: 'flex flex-col' })}>
-              <div className="border-b border-separator-border p-4"><StorageOverview storage={usage ? { ...storage, usage } : storage} /></div>
-              <div className="flex flex-col pl-4">
+              <div className="border-b border-separator-border p-4">
+                <StorageOverview storage={usage ? { ...storage, usage } : storage} onPick={showCategory} />
+              </div>
+              <div ref={rows} className="flex flex-col pl-4">
                 {usage.categories.filter((category) => category.files > 0 || !OPTIONAL_CATEGORIES.has(category.key)).map((category) => (
                   <CategoryRow key={category.key} category={category} selected={picked.has(category.key)}
                     disabled={locked} onToggle={toggle(category.key)} />
@@ -248,7 +260,10 @@ export function StorageSettings({ initial, receipt, active = true }: { initial: 
         {!storage.relocation.available ? <Help>{codedText(storage.relocation, 'message')}</Help> : null}
         {/* 设置页迁移不了的部署（容器）：宿主机上该做的几步，每步一句说明加一条可照抄的命令。 */}
         {!storage.relocation.available && storage.relocation.steps?.length
-          ? <CommandSteps label={t('settings:storageSpace.moveOnHost')} steps={storage.relocation.steps.map(localizeStep)} />
+          ? <Disclosure summary={<span data-copy-key="settings.storageSpace.moveOnHost">{t('settings:storageSpace.moveOnHost')}</span>}>
+              <Help>{t('settings:storageSpace.containerPanel')}</Help>
+              <CommandSteps label={t('settings:storageSpace.moveOnHost')} steps={storage.relocation.steps.map(localizeStep)} />
+            </Disclosure>
           : null}
         {storage.job.error ? <ErrorText>{codedText(storage.job, 'message')}</ErrorText> : null}
         {action.error ? <ErrorText>{action.error}</ErrorText> : null}
@@ -264,8 +279,8 @@ export function StorageSettings({ initial, receipt, active = true }: { initial: 
           <Button variant="secondary" disabled={locked || !available.length}
             onClick={() => clean(available, t('settings:storageSpace.cleanAllTitle'))}>{t('settings:storageSpace.cleanAll')}</Button>
         </> : null}
-        <Button variant="secondary" disabled={locked || !storage.relocation.available || !usage}
-          onClick={relocate} {...busyProps(action.busy === 'relocate')}>{t('settings:diskUsage.changeLocation')}</Button>
+        {storage.relocation.available ? <Button variant="secondary" disabled={locked || !usage}
+          onClick={relocate} {...busyProps(action.busy === 'relocate')}>{t('settings:diskUsage.changeLocation')}</Button> : null}
         <Button disabled={Boolean(accepted) || storage.job.state === 'cleaning'} onClick={measure}
           {...busyProps(action.busy === 'measure' || storage.job.state === 'measuring')}>
           {usage ? t('settings:diskUsage.measureAgain') : t('settings:diskUsage.measure')}

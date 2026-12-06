@@ -16,7 +16,8 @@
     "minimumLabel": "Min (min)",
     "minutes_one": "{{count, number}} min",
     "minutes_other": "{{count, number}} min",
-    "noLimit": "No limit"
+    "noLimit": "No limit",
+    "range": "Duration range (minutes)"
   },
   "favoritesTabs": {
     "agencies": "Agencies",

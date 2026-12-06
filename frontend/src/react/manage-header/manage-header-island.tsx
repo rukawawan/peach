@@ -17,8 +17,10 @@ import { MANAGE_MENU_SECTIONS, normalizeManageOrder } from '../../application/na
 import { useSidebarReorder } from '../sidebar/use-sidebar-reorder';
 import { useCommitNavigationOrder } from '../sidebar/sidebar-order';
 import { Icon } from '../settings-panel/icon';
+import { Breadcrumb, BreadcrumbItem } from '@/components/base/breadcrumb/breadcrumb';
 import { PillTabList } from '../components/pill-tabs';
 import { NavigationOrderMenu } from '../components/navigation-order';
+import { revealInRow, sortableTabProps } from '../components/board-tabs';
 import type { ManageHeaderApi, ManageHeaderHost } from './manage-header-api';
 import { t } from '../../i18n';
 import './manage-header.css';
@@ -62,7 +64,7 @@ function ManageHeader({ host: at, props: current }: { host: ManageHeaderHost; pr
     <>
       <ManageBar host={at} pressed={view.pressed} menu={current.menu} />
       {view.crumb ? <Crumb host={at} label={view.crumb} parent={view.parent} /> : null}
-      <h2 data-manage-title="">{view.title}</h2>
+      {!view.pageOwnsTitle && <h2 data-manage-title="">{view.title}</h2>}
     </>
   );
 }
@@ -77,12 +79,7 @@ function ManageBar({ host: at, pressed: key, menu }: Pick<ManageHeaderProps, 'me
   const items = order.flatMap(entry => menu.filter(([value]) => value === entry));
 
   useLayoutEffect(() => {
-    const group = row.current;
-    const pressed = group?.querySelector<HTMLElement>('[data-manage][aria-current="page"]');
-    if (!group || !pressed) return;
-    const left = pressed.offsetLeft, right = left + pressed.offsetWidth;
-    if (left < group.scrollLeft) group.scrollLeft = left;
-    else if (right > group.scrollLeft + group.clientWidth) group.scrollLeft = right - group.clientWidth;
+    revealInRow(row.current, row.current?.querySelector<HTMLElement>('[data-manage][aria-current="page"]'));
   }, [key, menu, order.join(",")]);
 
   return (
@@ -91,19 +88,12 @@ function ManageBar({ host: at, pressed: key, menu }: Pick<ManageHeaderProps, 'me
         onClickCapture={reorder.clickCapture}>
         {items.map(([entry, label, glyph]) => {
           const on = entry === key;
-          const nudge = reorder.nudge(entry);
           const href = at.manageHref?.(entry);
           const Item = href ? 'a' : 'button';
           return (
             <Item key={entry} {...(href ? { href } : { type: 'button' as const, 'aria-pressed': on })}
               data-manage={entry} aria-label={label}
-              data-dragging={reorder.picked?.key === entry ? '' : undefined}
-              style={{ '--manage-picked-left': `${reorder.picked?.bounds.left || 0}px`,
-                '--manage-picked-top': `${reorder.picked?.bounds.top || 0}px`,
-                '--manage-picked-width': `${reorder.picked?.bounds.width || 0}px`,
-                '--sidebar-nudge': `${nudge.distance}px`, '--sidebar-delay': `${nudge.delay}ms` } as CSSProperties}
-              aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight"
-              {...reorder.bindings(entry)} aria-current={on ? 'page' : undefined}
+              {...sortableTabProps(reorder, entry, 'x', 'manage')} aria-current={on ? 'page' : undefined}
               data-pill-selected={on ? '' : undefined} data-pill-variant="gray"
               onClick={event => {
                 if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button) return;
@@ -123,21 +113,22 @@ function ManageBar({ host: at, pressed: key, menu }: Pick<ManageHeaderProps, 'me
 }
 
 /* ── 面包屑 ──
-   Geist Breadcrumbs：上一级是链接、当前页是纯文本并带 `aria-current="true"`。href 留给新标签页与右键
-   菜单；普通左键走路由，整页重载会丢掉返回表面与已读位置。 */
+   BoardUI Breadcrumb：上一级是链接、当前页是纯文本并带 `aria-current="page"`。宿主在 `.peach-react` 外，
+   这一块自己包一层 `.peach-react` 取 BoardUI 的 token 与 Preflight。当前项的主文字色在 manage-header.css 里给。href 留给新标签页与右键菜单；
+   普通左键走路由，整页重载会丢掉返回表面与已读位置。 */
 function Crumb({ host: at, label, parent }: { host: ManageHeaderHost; label: string; parent: ManageHeaderView['parent'] }) {
-  const follow = (event: MouseEvent<HTMLAnchorElement>) => {
+  const follow = (event: MouseEvent<HTMLDivElement>) => {
+    if (!(event.target as Element).closest('a')) return;
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button) return;
     event.preventDefault();
     at.openPath(parent.href);
   };
   return (
-    <nav data-manage-crumb="" aria-label={t('manage:manageHeader.breadcrumbLabel')}>
-      <ol>
-        <li><a href={parent.href} onClick={follow}>{parent.label}</a><Icon name="chevron-right" /></li>
-        <li aria-current="true"><span>{label}</span></li>
-      </ol>
-    </nav>
+    <div data-manage-crumb="" className="peach-react" onClick={follow}>
+      <Breadcrumb aria-label={t('manage:manageHeader.breadcrumbLabel')}>
+        <BreadcrumbItem href={parent.href}>{parent.label}</BreadcrumbItem>
+        <BreadcrumbItem current>{label}</BreadcrumbItem>
+      </Breadcrumb>
+    </div>
   );
 }
-

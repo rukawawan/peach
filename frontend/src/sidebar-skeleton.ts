@@ -31,3 +31,19 @@ export function sidebarSkeletonHtml(
     : `<button type="button" disabled data-navigation-menu="" aria-label="${escape(t('shell:navigationOrder.menuLabel', { group: t('navigation:navigationGroups.sidebar') }))}" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ellipsis"/></svg></button>`;
   return `<div data-sidebar-head=""></div><div data-sidebar-nav="">${buttons.join('')}${reset}</div>`;
 }
+
+/** 底栏的骨架：壳启动时同步写进 `#drawer` 末尾的 `.board-sidebar-foot`，同组件（`react/sidebar/sidebar-chrome.tsx`
+ *  的 `SidebarFoot`）画的是同一份结构：明暗两档一组，配色钮一组（壳随后把设置钮放进这一组）。组件画上之后
+ *  撤掉带 `data-sidebar-foot-skeleton` 的这两块，底栏尺寸不变。 */
+export function sidebarFootSkeletonHtml(dark: boolean): string {
+  const glyph = (name: string) => `<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+  const theme = (mode: 'light' | 'dark', label: string) =>
+    `<button type="button" data-board-theme="${mode}" aria-label="${escape(label)}" aria-pressed="${(mode === 'dark') === dark}">`
+    + `${glyph(mode === 'dark' ? 'moon' : 'sun')}</button>`;
+  return `<div data-theme-toggle="${dark ? 'dark' : 'light'}" role="group" aria-label="${escape(t('shell:themeToggle.group'))}" data-sidebar-foot-skeleton="">`
+    + `<span data-theme-thumb="" aria-hidden="true"></span>${theme('light', t('shell:themeToggle.light'))}${theme('dark', t('shell:themeToggle.dark'))}</div>`
+    + '<div data-sidebar-foot-actions="" data-sidebar-foot-skeleton="">'
+    + `<button type="button" data-glow-toggle="" aria-label="${escape(t('settings:sidebarGlow.palette'))}" aria-haspopup="dialog" aria-expanded="false">`
+    + '<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ri-palette-line"/></svg>'
+    + '<span data-glow-mark="" aria-hidden="true"><span data-glow-dot="glow"></span><span data-glow-dot="accent"></span></span></button></div>';
+}

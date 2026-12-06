@@ -488,11 +488,14 @@ def ingest_path(
         from .library_new_assets import enqueue
         enqueue(connection, inserted_ids)
         connection.commit()
+        if location == 'local' and new:
+            from .loudness_background import LoudnessQueue
+            LoudnessQueue(db_path).enqueue_assets(connection, inserted_ids)
         if identities is not None:
             identities.save()
     finally:
         connection.close()
-    junk.isolate(db_path, asset_ids=[asset_id])
+    junk.isolate(db_path, asset_ids=[asset_id], content_path=lambda _: directory / name)
     return IngestResult(location, str(ledger_path), True, stat.st_size, tracks,
                         asset_id=asset_id, new=new, reattached=reattached, acquired=acquired,
                         relocated=relocated)
@@ -805,9 +808,10 @@ def _commit_reopening(connection, db_path, batch, registered, conflicts, identit
     for delay in (*REOPEN_DELAYS, None):
         pending = connection.in_transaction
         registered_added = []
+        local = bool(batch and batch[0][0] == 'local')
         try:
-            return connection, _commit_scan_records(connection, batch, registered, conflicts,
-                                                    identities, observations, registered_added)
+            inserted = _commit_scan_records(connection, batch, registered, conflicts,
+                                            identities, observations, registered_added)
         except sqlite3.OperationalError as error:
             if delay is None or pending or not _cannot_open(error):
                 # 重开过的连接调用方拿不到，在这里关掉；原连接关两次无妨。
@@ -821,6 +825,11 @@ def _commit_reopening(connection, db_path, batch, registered, conflicts, identit
             time.sleep(delay)
             connection = _open_ledger(db_path)
             relocator.connection = connection
+        else:
+            if local and inserted:
+                from .loudness_background import LoudnessQueue
+                LoudnessQueue(db_path).enqueue_assets(connection, inserted)
+            return connection, inserted
 
 
 def _scan_location(
@@ -970,7 +979,8 @@ def _scan_location(
     finally:
         connection.close()
     checked = timings.call('junk_check', junk.isolate, db_path, roots=[(location, root)],
-                           asset_ids=list(new_ids) if new_only else None)
+                           asset_ids=list(new_ids) if new_only else None,
+                           content_path=lambda path: walk_root.joinpath(*PureWindowsPath(path).relative_to(ledger_root).parts))
     result = ScanResult(location, root, files, total, time.time() - started, gone,
                         tracks, orphans, skipped, new_ids, reattached, acquired,
                         checked['isolated'], checked['review'], len(conflicts), tuple(sorted(relocator.moved)),

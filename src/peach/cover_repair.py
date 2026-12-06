@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import logging
 import os
@@ -23,16 +24,21 @@ import re
 import shutil
 import threading
 import time
-from collections import Counter
+from collections import Counter, defaultdict
 from contextlib import nullcontext
+from functools import lru_cache
 from pathlib import Path
 
+from PIL import Image
+
 from . import jav_poster_crop as crop
+from .catalog_rules import code_letter_stem
 from .coded_text import Said
-from .cover_artwork import cover_group, install_cover, is_user_cover
+from .cover_review import prior_url
+from .cover_artwork import NO_SPINE, PROMOTIONAL_ASPECTS, cover_group, install_cover, is_user_cover, metadata_snapshots
 from .face_detect import read_image
 from .images import measure_image_file, measure_image_size
-from .jav_cover_fetch import (AWS_MODERN, PACKAGE_PREFERENCE, HostLimitedTransport, Unavailable, candidate_for,
+from .jav_cover_fetch import (AWS_MODERN, dvd_canvas, legible_dvd, SOD_STREAMING_PREFIXES, HostLimitedTransport, NotFound, candidate_for,
                               dmm_evidence, dmm_portrait, dmm_portrait_url, official_image, package_cid, probe_size)
 from .scraping_access import SourceTransport
 
@@ -51,23 +57,34 @@ def read(path: Path) -> dict:
 
 # ---------------------------------------------------------------- 1. 补判版式（联网）
 
-def doubtful(record: dict, face: dict, size: tuple[int, int], title: str) -> bool:
-    """原有判据可能判错的封面：比例不标准、没找到折痕、判成整幅画面，或标题带 VR。
+@lru_cache(maxsize=1024)
+def _promo_without_spine(path, size, title, file_size, mtime_ns):
+    """只缓存判定；梯度不可用时没有足够的像素证据。"""
+    profile = crop.file_gradient(path)()
+    return profile is not None and crop.front_panel_box(*size, profile, path.stem, title)['method'] in NO_SPINE
 
-    标准比例上找到折痕的封套抽查几百张都切对了，默认不为它们取图。
-    """
+
+def layout_review_reasons(path, evidence, record, size):
+    """宣传横图可能另有 DVD 封套或独立正封；只涉及取景的线索由 recrop 在本机处理。"""
     ratio = size[0] / size[1]
-    method = (record.get('box') or {}).get('method')
-    return (not crop.RATIO_FALLBACK_MIN <= ratio <= crop.RATIO_FALLBACK_MAX
-            or method != crop.FOLD
-            or 'still' in (record.get('layout'), face.get('layout'))
-            or crop.is_vr_title(title))
+    if min(abs(ratio - aspect) for aspect in PROMOTIONAL_ASPECTS) >= .015:
+        return ()
+    if code_letter_stem(path.stem) in SOD_STREAMING_PREFIXES:
+        return ('sod-promo-format',)
+    try:
+        stat = path.stat()
+    except FileNotFoundError:
+        return ()
+    title = str(evidence.get('title') or record.get('title') or '')
+    if _promo_without_spine(path, size, title, stat.st_size, stat.st_mtime_ns):
+        return ('promo-without-spine',)
+    return ()
 
 
 def eligible(path: Path, *, every: bool, named: bool) -> dict | None:
     """这张封面要不要补判；要的话给出补判要用的来源证据（没有来源记录是 `{}`）。"""
     evidence = read(path.with_suffix('.scraping.json'))
-    url = str(evidence.get('source_url') or '')
+    url = prior_url(path, evidence)
     size = measure_image_file(path)
     record = crop.read_sidecar(path) or {}
     # 有来源地址却不是 DMM 横图：是别家的图，不碰。没有来源地址的留到补判时按番号查。
@@ -80,17 +97,15 @@ def eligible(path: Path, *, every: bool, named: bool) -> dict | None:
     if size[0] / size[1] < crop.SLEEVE_RATIO_MIN:
         return None  # 本机装的已经是竖版正封，没有横图要判
     if 'portrait' in record and crop.is_current(record, *size):
-        return None
-    face = read(path.with_suffix('.face.json'))
-    return evidence if every or doubtful(record, face, size, str(evidence.get('title') or record.get('title') or '')) else None
+        prior = crop.portrait_of(record)
+        if (not prior or prior.verdict != crop.POSTER or record.get('dvd_checked')
+                or '/mono/movie/' in url):
+            return None
+    return evidence if every or layout_review_reasons(path, evidence, record, size) else None
 
 
-def package_sleeve(evidence: dict, size: tuple[int, int], transport):
-    """配信版来源的封面，DVD 封套不明显更糊（面积不到一半）时取回封套：(图片字节, 尺寸, 新来源证据)；否则 None。
-
-    SOD 系的配信版横图是另画的双栏宣传图，装封面的择优现在偏向封套（`PACKAGE_PREFERENCE`），
-    装在这之前的按同一判据补换。
-    """
+def package_sleeve(evidence: dict, transport):
+    """按配信商品号取同作 DVD 封套，确认尺寸和封套自身的可读性。"""
     found = re.search(r'/digital/video/([^/]+)/', str(evidence.get('source_url') or ''))
     cid = package_cid(found.group(1)) if found else ''
     if not cid:
@@ -98,12 +113,18 @@ def package_sleeve(evidence: dict, size: tuple[int, int], transport):
     candidate = candidate_for(AWS_MODERN.format(kind='mono/movie', cid=cid))
     try:
         width, height = probe_size(transport, candidate)
-    except (Unavailable, OSError, ValueError):
+    except (NotFound, OSError, ValueError):
         return None
-    if width * height * PACKAGE_PREFERENCE < size[0] * size[1]:
+    if not dvd_canvas((width, height)):
         return None
-    data = official_image(transport, candidate.url)
-    if data is None or measure_image_size(data) != (width, height):
+    data = official_image(transport, candidate.url, retry_unanswered=True)
+    if not data:
+        return None
+    try:
+        with Image.open(io.BytesIO(data)) as jacket:
+            if jacket.size != (width, height) or not legible_dvd(jacket):
+                return None
+    except (OSError, ValueError, Image.DecompressionBombError):
         return None
     digest = hashlib.sha256(data).hexdigest()
     return data, (width, height), {**evidence, 'source': candidate.source, 'source_url': candidate.url,
@@ -130,21 +151,31 @@ def back_up(path: Path, backup: Path) -> None:
 
 def judge(path: Path, evidence: dict, transport, backup: Path) -> dict:
     """补判一张：取 DMM 竖版图（与尺寸相近的 DVD 封套）重装这一组。原有整组先备份到 `backup`。"""
+    stat = path.stat()
+    expected = [stat.st_size, stat.st_mtime_ns]
     size = measure_image_file(path)
     payload = path.read_bytes()
-    source = str(evidence.get('source_url') or '') or dmm_listing_url(transport, path.stem)
+    source = prior_url(path, evidence) or dmm_listing_url(transport, path.stem)
     if not source:
         return {'code': path.stem, 'status': 'no_portrait'}
-    upgraded = package_sleeve({**evidence, 'source_url': source}, size, transport)
+    upgraded = package_sleeve({**evidence, 'source_url': source}, transport)
+    front_path = crop.front_path(path)
+    front = front_path.read_bytes() if front_path.is_file() else None
     if upgraded is not None:
         payload, size, evidence = upgraded
+        # 配信版同作正封可能比 DVD 的正面清楚；独立保存，不放大低清封套。
+        digital_front = dmm_portrait(transport, source)
+        fw, fh = (measure_image_size(digital_front) if digital_front else None) or (0, 0)
+        kept_height = ((measure_image_size(front) if front else None) or (0, 0))[1]
+        if 0 < fw < fh and fh > max(kept_height, size[1]):
+            front = digital_front
         source = str(evidence['source_url'])
     portrait = dmm_portrait(transport, source)
     if portrait is None and upgraded is None:
         return {'code': path.stem, 'status': 'no_portrait'}
-    back_up(path, backup)
     # 没有来源记录、也没换图的不写来源记录：空的 `{}` 会让人以为来源查过了。
-    install_cover(path, path.stem, payload, size, evidence=evidence or None, portrait=portrait)
+    install_cover(path, path.stem, payload, size, evidence=evidence or None, portrait=portrait,
+                  separate_front=front, dvd_checked=True, expected_image=expected, backup=backup)
     record = crop.read_sidecar(path) or {}
     found = crop.portrait_of(record)
     return {'code': path.stem, 'status': 'judged', 'verdict': found.verdict if found else None,
@@ -161,7 +192,13 @@ def crop_stale(path: Path, size: tuple[int, int] | None) -> bool:
         return False
     if size is None or not crop.is_current(record, *size):
         return True
-    rules = (record or {}).get('rules')
+    # 旧框可能仍是当前版本，但本机已经有了整幅取景证据。
+    if (record.get('box') or {}).get('method') in (crop.FOLD, crop.RATIO, crop.CENTER, crop.MATCH) and not crop.portrait_of(record):
+        title = record.get('title') or read(path.with_suffix('.scraping.json')).get('title') or ''
+        face = read(path.with_suffix('.face.json'))
+        if crop.is_vr_title(title) or (face.get('px') == list(size) and face.get('layout') == 'still'):
+            return True
+    rules = record.get('rules')
     if (crop.CROP_RULES, rules) == (4, 3):
         # 第 4 版修正 Windows 非 ASCII 文件名读图。其余路径的第 3 版记录仍能使用。
         return os.name == 'nt' and not str(path.absolute()).isascii()
@@ -180,7 +217,7 @@ def crop_inputs(path: Path, width: int, height: int) -> dict:
     face = read(path.with_suffix('.face.json'))
     portrait = crop.portrait_of(saved) if same_image else None
     front = crop.front_size(saved) if same_image and crop.front_path(path).is_file() else None
-    title = saved.get('title', '')
+    title = saved.get('title') or read(path.with_suffix('.scraping.json')).get('title') or ''
     spine = across = None
     if crop.crops_to_portrait(path.stem, title) or portrait is not None:
         spine = cover_artwork.spine_box(read_image(path), path.stem, title, portrait)
@@ -216,6 +253,8 @@ def recrop(directory: Path, todo: list[tuple[Path, tuple[int, int]]], *, write: 
     for index, (path, _size) in enumerate(todo, 1):
         old = crop.read_sidecar(path)
         record = crop.crop_record(**inputs[path], templates=templates)
+        if old and old.get('px') == record['px'] and old.get('dvd_checked'):
+            record['dvd_checked'] = True
         if write:
             if backup is not None and (old or {}).get('box') != record['box']:
                 back_up(path, backup)
@@ -288,6 +327,7 @@ class CoverRepair:
         self.worker: threading.Thread | None = None
         self._stopping = threading.Event()
         self._service: threading.Thread | None = None
+        self._review_pending = False
 
     def start(self, delay: float | None = None) -> None:
         """后台服务的启动：等一会儿，估算，有待处理的就开工。服务装配时随其他后台服务一起调。"""
@@ -306,12 +346,17 @@ class CoverRepair:
     def _automatic(self, wait: float) -> None:
         if self._stopping.wait(wait) or not self.available():
             return
-        self.status()
-        worker = self.worker
-        if worker is not None:
-            worker.join()
-        if not self._stopping.is_set() and self.status().get('covers'):
-            self.begin()
+        from .feed_followup import RETRY_AFTER
+        while self.available() and not self._stopping.is_set():
+            self.status()
+            worker = self.worker
+            if worker is not None:
+                worker.join()
+            if self._stopping.is_set() or not self.status().get('covers') or not self.begin():
+                return
+            self.worker.join()
+            if not self._review_pending or self._stopping.wait(RETRY_AFTER.total_seconds()):
+                return
 
     @property
     def checked_path(self) -> Path:
@@ -320,22 +365,52 @@ class CoverRepair:
     def _checked(self) -> dict:
         return read(self.checked_path)
 
+    def _stock_lookup(self, path, size, status, snapshot_paths=None):
+        """估算和执行分别核对本地图、手工标记和快照，避免排队期间换图后仍按旧名单查。"""
+        from . import cover_review
+        from .cover_source_sweep import stock_snapshot_candidates
+        if not size or status.get('complete') or crop.is_manual(crop.read_sidecar(path)):
+            return None
+        evidence = read(path.with_suffix('.scraping.json'))
+        if is_user_cover(path) or not cover_review.managed(path, evidence):
+            return None
+        snapshots = metadata_snapshots(self.secrets_root.parent / 'sources' / 'library-metadata',
+                                       path.stem, paths=snapshot_paths)
+        if cover_review.stock_search_needed(path, evidence, size, status):
+            return {'snapshots': snapshots}
+        exact = stock_snapshot_candidates(path.stem, snapshots, cover_review.prior_url(path, evidence),
+                                          status.get('checked', ()))
+        if exact or cover_review.pending_snapshot_comparison(status):
+            return {'route': (), 'prior_candidates': exact}
+        return None
+
     def plan(self) -> dict[str, list]:
-        """待处理的三份名单：补判、重算切点、补人脸。"""
+        """本地估算补判、重算切点、补人脸和有升级线索的旧封面。"""
         checked = self._checked()
-        judge_list, crop_list, face_list = [], [], []
+        from . import cover_review
+        snapshot_root = self.secrets_root.parent / 'sources' / 'library-metadata'
+        snapshot_paths = defaultdict(list)
+        for file in snapshot_root.glob('*.json'):
+            code, _, site = file.stem.rpartition('-')
+            if code and site:
+                snapshot_paths[code].append(file)
+        judge_list, crop_list, face_list, review_list = [], [], [], []
         for path in sorted(self.cover_root.glob('*.jpg')):
             if is_user_cover(path):
                 continue
             size = measure_image_file(path)
             evidence = eligible(path, every=False, named=False)
+            stamp = cover_review.review_status(path)
+            if self._stock_lookup(path, size, stamp, snapshot_paths.get(path.stem, ())) is not None:
+                review_list.append((path, stamp.get('reviewed_at', 0)))
             if evidence is not None and checked.get(path.stem) != list(size or ()):
                 judge_list.append((path, evidence))
             if crop_stale(path, size):
                 crop_list.append((path, size))
             if face_stale(path, parts=True):
                 face_list.append(path)
-        return {'judge': judge_list, 'crop': crop_list, 'face': face_list}
+        return {'judge': judge_list, 'crop': crop_list, 'face': face_list,
+                'review': [path for path, _ in sorted(review_list, key=lambda item: item[1])]}
 
     def status(self) -> dict:
         """当前读数；还没估算过就在后台开始估算。`phase`：idle / estimating / ready / running / failed。"""
@@ -350,7 +425,7 @@ class CoverRepair:
         try:
             plan = self.plan()
             covers = {path.stem for path, _ in plan['judge']} | {path.stem for path, _ in plan['crop']} | {
-                path.stem for path in plan['face']}
+                path.stem for path in (*plan['face'], *plan['review'])}
             state = {'phase': 'ready', 'covers': len(covers)}
         except Exception as error:  # noqa: BLE001 — 估算失败只影响这一项的读数
             LOGGER.exception('Cover repair estimate failed')
@@ -381,6 +456,7 @@ class CoverRepair:
     def _run(self) -> None:
         from .task_control import Cancelled, bind, checkpoint
 
+        self._review_pending = False
         counts: Counter = Counter()
         status, error = 'succeeded', None
         backup = self.state_root / f'cover-artwork-{time.strftime("%Y%m%d-%H%M%S")}'
@@ -391,6 +467,7 @@ class CoverRepair:
             with bind(self.runs, run_id) if self.runs is not None else nullcontext():
                 counts = self._repair(backup, run_id, checkpoint)
         except Cancelled:
+            self._review_pending = False
             status, error = 'cancelled', Said('labels.coverRepair.serviceStopped' if self._stopping.is_set()
                                               else 'labels.coverRepair.stoppedByUser')
         except Exception as exc:  # noqa: BLE001 — 改了多少照实记进历史
@@ -433,7 +510,7 @@ class CoverRepair:
             """进度里补脸那一步的张数；没有人脸检测器时这一轮不补脸，不计进总数。"""
             return len(listed) if detector is not None else 0
 
-        total = len(plan['judge']) + 2 * len(plan['crop']) + faces(plan['face'])
+        total = len(plan['judge']) + 2 * len(plan['crop']) + faces(plan['face']) + len(plan['review'])
         counts: Counter = Counter()
         done = 0
 
@@ -452,10 +529,13 @@ class CoverRepair:
         transport = HostLimitedTransport(SourceTransport(self.secrets_root), 1.0)
 
         def judge_all(items) -> None:
-            for path, evidence in items:
+            for path, _ in items:
                 step()
                 attempted.add(path.stem)
                 try:
+                    evidence = eligible(path, every=False, named=False)
+                    if evidence is None:
+                        continue
                     result = judge(path, evidence, transport, backup)
                 except Exception:  # noqa: BLE001 — 一部取不到不影响其余几部，下次再点重试
                     LOGGER.warning('Cover repair could not judge %s', path.stem, exc_info=True)
@@ -481,7 +561,7 @@ class CoverRepair:
 
             for path, record, old in recrop(self.cover_root, todo, pace=pace, backup=backup):
                 counts['recropped'] += (old or {}).get('box') != record['box']
-            # 重算后改判整幅的封面这时才够补判、要在整张图里重找脸：重新出一次名单，同一轮做完。
+            # 重算后的封面重新核对候选；改判整幅时还要在整张图里重找脸。
             again = self.plan()
             more = [(path, evidence) for path, evidence in again['judge'] if path.stem not in attempted]
             total += len(more) + max(0, faces(again['face']) - faces(plan['face']))
@@ -498,4 +578,42 @@ class CoverRepair:
             back_up(path, backup)
             atomic_write_text(path.with_suffix('.face.json'), json.dumps(found, ensure_ascii=False))
             counts['faces'] += 1
+        self._review_stock(plan['review'], backup, counts, step)
         return counts
+
+    def _review_stock(self, paths, backup, counts, step):
+        """按本地筛出的线索联网核实；只有快照候选时直接比较图址。"""
+        if not paths:
+            return
+        from . import cover_review
+        from .cover_source_sweep import background_provider
+        from .library_processing import ACTION_BUDGETS, source_budget
+        from .processing_control import deadline_after
+        from .task_control import Cancelled
+        db = getattr(self.database, 'database', None)
+        provider = background_provider(self.secrets_root, budget=source_budget(db))
+        try:
+            for path in paths:
+                if provider.budget_spent():
+                    self._review_pending = True
+                    break
+                step()
+                try:
+                    lookup = self._stock_lookup(path, measure_image_file(path), cover_review.review_status(path))
+                    if lookup is None:
+                        continue
+                    changed = cover_review.sweep(
+                        provider, path, **lookup,
+                        deadline=deadline_after(ACTION_BUDGETS['fetching_cover']), backup=backup)
+                except Cancelled:
+                    raise
+                except Exception:
+                    LOGGER.warning('Cover source review failed for %s', path.stem, exc_info=True)
+                    counts['failed'] += 1
+                    self._review_pending = True
+                    continue
+                counts['upgraded'] += changed
+                if cover_review.review_result(path) is False:
+                    self._review_pending = True
+        finally:
+            provider.close()

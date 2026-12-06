@@ -41,10 +41,10 @@ def _default_detector() -> FaceDetector:
     return FaceDetector(allow_download=False)
 
 
-def metadata_snapshots(root: Path, code: str) -> list[tuple[str, dict]]:
+def metadata_snapshots(root: Path, code: str, *, paths=None) -> list[tuple[str, dict]]:
     """当前番号已保存的来源快照；字段仍由各自的来源契约解释。"""
     found = []
-    for path in sorted(Path(root).glob(code + '-*.json')):
+    for path in sorted(Path(root).glob(code + '-*.json') if paths is None else paths):
         try:
             if amane_cache_repair.invalidated(path):
                 continue
@@ -333,8 +333,27 @@ def is_user_cover(target: Path) -> bool:
     return isinstance(evidence, dict) and evidence.get('source') == USER_COVER_SOURCE
 
 
+def _prepare_poster(target, prepared, separate_front, dvd_checked):
+    if not separate_front and not dvd_checked:
+        return
+    record = json.loads(prepared[jav_poster_crop.SIDECAR_SUFFIX])
+    if dvd_checked:
+        record['dvd_checked'] = True
+    if separate_front and not jav_poster_crop.is_manual(jav_poster_crop.read_sidecar(target)):
+        from io import BytesIO
+        from PIL import Image
+        with Image.open(BytesIO(separate_front)) as image:
+            image.load()
+            if image.height > (jav_poster_crop.front_size(record) or (0, 0))[1]:
+                record['front'] = list(image.size)
+                prepared[FRONT] = separate_front
+    prepared[jav_poster_crop.SIDECAR_SUFFIX] = json.dumps(record).encode('utf-8')
+
+
 def install_cover(target: Path, code: str, payload: bytes, size: tuple[int, int], *,
-                  evidence: dict | None = None, detector=None, portrait: bytes | None = None) -> None:
+                  evidence: dict | None = None, detector=None, portrait: bytes | None = None,
+                  separate_front: bytes | None = None, expected_image=None, backup: Path | None = None,
+                  dvd_checked: bool = False) -> None:
     """准备完成后安装整组文件；失败时还原旧组，避免图片与取景跨版本。
 
     `portrait` 是同一部作品的 DMM 竖版图（`jav_cover_fetch.dmm_portrait`）：用来判定横图是不是
@@ -358,6 +377,7 @@ def install_cover(target: Path, code: str, payload: bytes, size: tuple[int, int]
             prepared[jav_poster_crop.SIDECAR_SUFFIX] = json.dumps(crop).encode('utf-8')
     if evidence is not None:
         prepared[".scraping.json"] = json.dumps(evidence, ensure_ascii=False).encode("utf-8")
+    _prepare_poster(target, prepared, separate_front, dvd_checked)
     token = uuid.uuid4().hex
     managed = cover_group(target)
     staged: dict[Path, Path] = {}
@@ -374,6 +394,16 @@ def install_cover(target: Path, code: str, payload: bytes, size: tuple[int, int]
             staged[member] = temporary
         with _INSTALL_LOCK, FileLock(
                 str(target.parent / ".cover-install.lock"), thread_local=False):
+            if is_user_cover(target) and (evidence or {}).get('source') != USER_COVER_SOURCE:
+                raise UserCoverKept('errors.coverArtwork.userCoverKept')
+            if expected_image is not None:
+                stat = target.stat() if target.exists() else None
+                if (expected_image != ([stat.st_size, stat.st_mtime_ns] if stat else [])
+                        or jav_poster_crop.is_manual(jav_poster_crop.read_sidecar(target))):
+                    raise UserCoverKept('errors.coverArtwork.userCoverKept')
+            if backup is not None:
+                from .cover_repair import back_up
+                back_up(target, backup)
             try:
                 for current in managed:
                     if current.exists():

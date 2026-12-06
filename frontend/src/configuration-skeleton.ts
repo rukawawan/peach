@@ -24,25 +24,28 @@ export const CLOUD_PROXY_HELP = t('settings:cloudProxy.help');
 
 export interface MediaShape { folders: number[]; cloud: boolean }
 export interface DiscoveryShape { enabled: boolean; watchLocal: boolean; cloud: boolean; webhook: boolean; prefixes: number }
-export interface CredentialsShape { done: string[] }
+export interface CredentialsShape { done: string[]; browserLogin?: string[] }
 /** 每个索引器一项：是否默认展开（还没有地址的那条展开）。 */
 export interface IndexersShape { open: boolean[] }
-export interface JavBrowserShape { enabled: boolean; ready: boolean }
+export interface JavBrowserShape { enabled: boolean; ready: boolean; display: 'checking' | 'missing' | 'required' | 'available' | 'unsupported' | 'enabled' | 'disabled' | 'unpaired'; hasCloud: boolean }
+/** 运行 Peach 的设备上有没有可供采集的浏览器；没有时来源与订阅里不画采集浏览器分区。 */
+export interface ScrapingBrowserShape { available: boolean }
 /** 每个网盘账号一项：[数据代理走代理, API 代理走代理]，走代理时多出地址、端口与认证三行。 */
 export interface CloudProxyShape { configured: boolean; accounts: [boolean, boolean][]; unlinked: number }
-export interface DownloadsShape { cloud: boolean; has115: boolean; pikpak: boolean; pikpakRoots: boolean; pikpakLoggedIn: boolean; browserLogin: boolean; localDownload: boolean }
+export interface DownloadsShape { cloud: boolean; has115: boolean; pikpak: boolean; pikpakRoots: boolean; pikpakLoggedIn: boolean; browserLogin: boolean; localDownload: boolean; localFolderPicker?: boolean }
 export interface NetworkShape { port: boolean; addresses?: number; networkEditable?: boolean; lan?: boolean; proxyAddress: boolean; access: string; apiToken?: boolean; tunnelNamed: boolean; tunnelNamedMode: boolean; tunnelNote: boolean }
 /** 已登录的设备：行数，以及底栏有没有「撤销其他设备」。 */
 export interface DevicesShape { rows: number; manageable: boolean }
 export interface MaintenanceShape {
-  releaseFacts: number; releaseNotes: number; autoUpdateHelp: boolean; startupNote: boolean; desktopNote: boolean;
+  automatic: boolean; autoDownload: boolean; startup: boolean; desktopShortcut: boolean; relocate: boolean;
+  releaseFacts: number; releaseNotes: number; startupNote: boolean; desktopNote: boolean;
   storage: boolean; storageRows: number; storageNotes: number; reporting: boolean; reportingIdle: boolean;
   sharingIdle: boolean; facts: string[]; uninstall: boolean; uninstallHelp: boolean;
 }
 export interface ConfigurationShape {
   media: MediaShape; discovery: DiscoveryShape; credentials: CredentialsShape; indexers: IndexersShape;
   javBrowser: JavBrowserShape; cloudProxy: CloudProxyShape; downloads: DownloadsShape; network: NetworkShape;
-  devices: DevicesShape; maintenance: MaintenanceShape;
+  devices: DevicesShape; maintenance: MaintenanceShape; scrapingBrowser: ScrapingBrowserShape;
 }
 type Shapes = { [K in keyof ConfigurationShape]?: Partial<ConfigurationShape[K]> };
 
@@ -107,7 +110,7 @@ const selectField = (label: string, description = '') => `<div class="flex flex-
 const check = (label: string) => `<span class="flex items-center gap-2 text-body-regular text-text-primary">${block('16px', '16px')}${label}</span>`;
 const marked = (label: string) => `<span class="inline-flex items-center gap-1">${icon()}${label}</span>`;
 /** 折叠行（`Disclosure` 的 summary）：箭头与名字；展开时箭头转下。 */
-const summary = (label: string, open = false) => `<span class="flex w-fit items-center gap-1 text-body-2-medium text-text-secondary">${islandGlyph('chevron-right', `size-(--icon-inline) shrink-0${open ? ' rotate-90' : ''}`)}${label}</span>`;
+const summary = (label: string, open = false) => `<span class="flex w-full items-center justify-between gap-3 py-4 text-headline-medium text-text-primary">${label}${islandGlyph('chevron-right', `size-5 shrink-0 text-foreground-icon-tertiary ${open ? '-rotate-90' : 'rotate-90'}`)}</span>`;
 /* 读数一行一条；缺工具的 FFmpeg、untrunc 两行是一段说明加一条下载链接，画成三行字。 */
 const DEPENDENCY_FACTS = new Set(['FFmpeg', 'untrunc']);
 const facts = (terms: string[]) => `<dl class="ui-settings-facts flex flex-col">${terms.map(term => `<div class="flex min-h-11 items-center justify-between gap-4 border-b border-separator-border py-2.5 pr-3 last:border-b-0"><dt class="flex max-w-1/2 min-w-0 shrink-0 items-center gap-2 text-body-regular text-text-secondary">${term}</dt><dd class="flex min-w-0 flex-wrap items-center justify-end gap-2 text-body-regular text-text-primary">${DEPENDENCY_FACTS.has(term) ? text('100%') + text('80%') + text('6em') : text('6em')}</dd></div>`).join('')}</dl>`;
@@ -118,7 +121,7 @@ interface CredentialProvider { provider: string; label: string; requirement: str
 /** 与 `/api/follow/credentials` 的静态部分一致，由 `tests/test_follow_web.py` 对照接口核对。 */
 export const CREDENTIAL_PROVIDERS: readonly CredentialProvider[] = CREDENTIAL_REGISTRY;
 
-export interface CredentialSkeletonRow extends CredentialProvider { done: boolean; open: boolean }
+export interface CredentialSkeletonRow extends CredentialProvider { done: boolean; open: boolean; browserLogin: boolean }
 
 /** 凭据说明的当前语言：按 provider 取 `labels.followSecrets.<why|howto>.<provider>`，没有译文用登记里的原文。 */
 const guide = (row: CredentialProvider, part: 'why' | 'howto'): string =>
@@ -128,9 +131,10 @@ const guide = (row: CredentialProvider, part: 'why' | 'howto'): string =>
  *  展开规则与终态同一条：必填且没配好的展开。 */
 export function credentialSkeletonRows(shape = rememberedShape('credentials')): CredentialSkeletonRow[] {
   const done = new Set(list(shape?.done, 64, String));
+  const available = new Set(list(shape?.browserLogin, 64, String));
   return CREDENTIAL_PROVIDERS.map(entry => {
     const configured = done.has(entry.provider);
-    return { ...entry, done: configured, open: entry.requirement === 'required' && !configured };
+    return { ...entry, browserLogin: Boolean(entry.browser_login && available.has(entry.provider)), done: configured, open: entry.requirement === 'required' && !configured };
   });
 }
 
@@ -143,12 +147,14 @@ function credentialRow(row: CredentialSkeletonRow): string {
   if (!configurable) {
     return `<div class="flex flex-wrap items-center gap-3 border-b border-separator-border px-6 py-5 last:border-b-0 max-sm:px-4">${head}${row.requirement === 'blocked' && row.why ? help(esc(guide(row, 'why'))) : ''}</div>`;
   }
-  const form = row.open ? '<div class="flex flex-col gap-2 pt-3"><div class="flex flex-col gap-3">'
+  const manual = row.browserLogin ? summary(t('manage:sourceSettings.manualCredentials'))
+    : (row.howto ? help(esc(guide(row, 'howto'))) : '')
+      + `<div class="flex w-full flex-col gap-3">${fields.map(name => inputField(esc(name))).join('')}</div>`
+      + `<div class="flex flex-wrap items-center gap-2">${button(t('settings:shared.saveSettings'))}</div>`;
+  const form = row.open ? '<div class="flex flex-col gap-2 pb-4"><div class="flex flex-col gap-3">'
     + help(`${esc(guide(row, 'why'))}${row.where ? ` ${t('follow:sourceCredentials.getCredentials')}` : ''}`)
-    + (row.browser_login ? `<div class="self-start">${button(t('manage:sourceSettings.browserSignIn'), 'secondary')}</div>` : '')
-    + (row.howto ? help(esc(guide(row, 'howto'))) : '')
-    + `<div class="flex w-full flex-col gap-3">${fields.map(name => inputField(esc(name))).join('')}</div>`
-    + `<div class="flex flex-wrap items-center gap-2">${button(t('settings:shared.saveSettings'))}</div>${summary(t('follow:sourceCredentials.credentialsFile'))}</div></div>` : '';
+    + (row.browserLogin ? `<div class="self-start">${button(t('manage:sourceSettings.browserSignIn'))}</div>` : '')
+    + manual + summary(t('follow:sourceCredentials.credentialsFile')) + '</div></div>' : '';
   return `<div class="flex flex-col gap-2 border-b border-separator-border px-6 py-5 last:border-b-0 max-sm:px-4">${head}<div>${summary(row.done ? t('follow:sourceCredentials.editCredentials') : t('follow:sourceCredentials.enterCredentials'), row.open)}${form}</div></div>`;
 }
 
@@ -172,8 +178,8 @@ export function indexersSkeleton(): string {
     + `<div class="flex items-center gap-2 text-body-medium text-text-primary">${block('42px', '24px')}${t('settings:shared.enable')}</div>`
     + islandButton({ label: t('settings:shared.remove'), variant: 'secondary', size: 'small', glyph: 'trash', attrs: wait })
     + '</div>';
-  const rows = open.map(expanded => `<div class="min-w-0 border-t border-separator-border pt-2"><span class="flex w-full min-w-0 items-center gap-1 text-body-2-medium">${islandGlyph('chevron-right', `size-(--icon-inline) shrink-0 text-text-secondary${expanded ? ' rotate-90' : ''}`)}${text('6em')}${text('12em')}</span>`
-    + (expanded ? `<div class="flex flex-col gap-2 pt-3"><div class="flex min-w-0 flex-col gap-4">${inputField(t('settings:shared.name'))}${inputField(t('settings:indexers.torznabUrl'))}${inputField('API key')}${actions}</div></div>` : '')
+  const rows = open.map(expanded => `<div class="min-w-0 border-t border-separator-border pt-2">${summary(text('6em') + text('12em'), expanded)}`
+    + (expanded ? `<div class="flex flex-col gap-2 pb-4"><div class="flex min-w-0 flex-col gap-4">${inputField(t('settings:shared.name'))}${inputField(t('settings:indexers.torznabUrl'))}${inputField('API key')}${actions}</div></div>` : '')
     + '</div>').join('');
   return section(t('settings:indexers.title'), stack(`<div class="flex min-w-0 flex-col gap-4">${summary(t('settings:indexers.connectHelp'))}${rows}</div>`), button(t('settings:indexers.add'), 'secondary') + button(t('settings:shared.saveSettings')));
 }
@@ -183,15 +189,22 @@ export function indexersSkeleton(): string {
 export function javBrowserSkeleton(): string {
   const shape = rememberedShape('javBrowser');
   const enabled = on(shape?.enabled);
+  const display = shape?.display;
+  const action = display === 'missing' ? button(t('settings:userscriptStatus.install'))
+    : display === 'required' || display === 'available' ? button(t('settings:userscriptStatus.update'))
+    : display === 'enabled' ? button(t('settings:browserAdd.reconnect'), 'secondary')
+    : display === 'unpaired' || display === 'disabled' ? button(t('settings:browserAdd.connect')) : '';
   const status = '<div class="min-w-0 bg-background-primary-default rounded-2xl shadow-card p-5 border border-border-button-default flex flex-col gap-3">'
     + `<div class="flex flex-wrap items-center justify-between gap-3"><span class="text-body-medium text-text-primary">${t('settings:userscriptStatus.title')}</span>${text('4em')}</div>`
+    + (display && display !== 'missing' && display !== 'checking' ? `<p class="text-body-regular text-text-secondary">${text('8em')}</p>` : '')
     + `<div class="flex flex-wrap items-center justify-between gap-3"><span class="text-body-regular text-text-secondary">${t('settings:userscriptStatus.addFromBrowser')}</span>${chip()}</div>`
     + `<p class="text-caption-1-regular text-text-secondary">${text('70%')}</p>`
-    + `<div class="flex flex-wrap items-center gap-2">${button(t('settings:userscriptStatus.checkAgain'), 'secondary')}</div></div>`;
-  return section(t('settings:javBrowser.title'), stack(`<div class="flex min-w-0 flex-col gap-4">${status}${selectField(t('settings:browserAdd.channel'))}`
-    + `${on(shape?.ready) ? '' : help(t('settings:browserAdd.needsCloudDrive'))}`
-    + `<div>${row(t('settings:browserAdd.wantOnNoMatch'), t('settings:browserAdd.wantOnNoMatchHelp'))}</div>${inputField(t('settings:browserAdd.peachUrl'))}</div>`),
-  (enabled ? button(t('settings:javBrowser.disable'), 'secondary') : '') + button(enabled ? t('settings:javBrowser.updateChannelToken') : t('settings:javBrowser.enable')));
+    + `<div class="flex flex-wrap items-center gap-2">${action}${button(t('settings:userscriptStatus.checkAgain'), 'secondary')}</div></div>`;
+  return section(t('settings:javBrowser.title'), stack(`<div class="flex min-w-0 flex-col gap-4">${status}${help(t('settings:browserAdd.lookupHelp'))}`
+    + (on(shape?.ready) ? selectField(t('settings:browserAdd.channel')) : `<div class="flex flex-col gap-2">${help(t('settings:browserAdd.needsCloudDrive'))}<div class="flex flex-wrap items-center gap-2">`
+      + (on(shape?.hasCloud) ? button(t('settings:cloudDownload.title'), 'secondary', 'small') : '') + button(t('settings:localDownload.title'), 'secondary', 'small') + '</div></div>')
+    + `<div>${row(t('settings:browserAdd.wantOnNoMatch'), t('settings:browserAdd.wantOnNoMatchHelp'))}</div></div>`),
+  enabled ? button(t('settings:javBrowser.disable'), 'secondary') : '');
 }
 
 /* ---------- CloudDrive 代理：账号数随配置 ---------- */
@@ -269,7 +282,7 @@ const media = () => {
   const previews = section(t('settings:videoPreviews.title'), row(t('settings:videoPreviews.generate'), t('settings:videoPreviews.generateHelp'))
     + row(t('settings:videoPreviews.timeline'), t('settings:videoPreviews.timelineHelp'), 'ui-configuration-skeleton-select')
     + row(t('settings:videoPreviews.decoder'), t('settings:videoPreviews.decoderHelp'), 'ui-configuration-skeleton-select'));
-  const transcode = section(t('settings:transcoding.title'), row(t('settings:transcoding.mode'), t('settings:transcoding.modeHelp'), 'ui-configuration-skeleton-select')
+  const transcode = section(t('settings:transcoding.title'), row(t('settings:transcoding.mode'), '', 'ui-configuration-skeleton-select')
     + row(t('settings:transcoding.quality'), t('settings:transcoding.qualityHelp'), 'ui-configuration-skeleton-select'));
   const groups: [string, string][] = [[t('settings:libraryFolders.title'), folders]];
   if (shape.cloud) groups.push([t('settings:cloudProxy.title'), cloudProxySkeleton()]);
@@ -280,12 +293,17 @@ const media = () => {
 
 /* ---------- 来源与订阅 ---------- */
 
+const scheduleRow = (label: string, description: string) => controlRow(label, description,
+  '<span class="flex shrink-0 items-center gap-2"><span class="skeleton ui-configuration-skeleton-toggle"></span><span class="skeleton ui-configuration-skeleton-input" style="width:96px"></span></span>');
+
 const subscriptions = () => configurationGroupsSkeleton([
   [t('follow:sourceCredentials.sectionTitle'), `<div class="flex min-w-0 flex-col gap-6"><div>${button(t('settings:sourceSettings.sourcesLink'), 'secondary')}</div>${credentialsSkeleton()}</div>`],
-  [t('settings:followFetch.title'), section(t('settings:followFetch.title'), controlRow(t('settings:followFetch.autoCheck'), '', `<span class="flex items-center gap-2"><span class="skeleton ui-configuration-skeleton-toggle"></span><span class="skeleton ui-configuration-skeleton-input" style="width:96px"></span></span>`)
-    + valueRow(t('settings:followFetch.feedSchedule')) + row(t('settings:followFetch.initialRange'), t('settings:followFetch.initialRangeHelp'), 'ui-configuration-skeleton-select')
+  [t('settings:followFetch.title'), section(t('settings:followFetch.title'), scheduleRow(t('settings:followFetch.autoCheck'), t('settings:followSchedule.autoCheckHelp'))
+    + scheduleRow(t('settings:followFetch.feedSchedule'), t('settings:followSchedule.feedScheduleHelp'))
+    + row(t('settings:followFetch.initialRange'), t('settings:followFetch.initialRangeHelp'), 'ui-configuration-skeleton-select')
     + valueRow(t('settings:followFetch.avatarRefresh'), t('settings:followFetch.avatarRefreshHelp')) + valueRow(t('settings:followFetch.faviconRefresh'), t('settings:followFetch.faviconRefreshHelp')))],
-  [t('settings:scrapingBrowser.title'), section(t('settings:scrapingBrowser.title'), row(t('settings:scrapingBrowser.mode'), t('settings:scrapingBrowser.modeHelp'), 'ui-configuration-skeleton-select'))],
+  ...(rememberedShape('scrapingBrowser')?.available === false ? [] : [[t('settings:scrapingBrowser.title'),
+    section(t('settings:scrapingBrowser.title'), row(t('settings:scrapingBrowser.mode'), t('settings:scrapingBrowser.modeHelp'), 'ui-configuration-skeleton-select'))] as [string, string]]),
   [t('settings:coverFallback.title'), section(t('settings:coverFallback.title'), row(t('settings:coverFallback.javdb'), t('settings:coverFallback.javdbHelp')))],
   [t('settings:entryLinks.title'), section(t('settings:entryLinks.title'), stack(`<p class="text-body-2-regular text-text-secondary">${ENTRY_LINKS_HELP}</p>${inputField(marked(t('settings:entryLinks.siteAddress', { site: 'JavDB' })), ENTRY_LINKS_HINT)}${inputField(marked(t('settings:entryLinks.siteAddress', { site: 'MISSAV' })), ENTRY_LINKS_HINT)}`), button(t('settings:shared.saveSettings')))],
   [t('settings:indexers.title'), indexersSkeleton()],
@@ -308,13 +326,15 @@ const downloads = () => {
   const account = pikpak ? section(t('settings:pikpakAccount.title'), loggedIn ? facts([t('settings:shared.account'), text('4em')]) : stack(inputField(t('settings:shared.account')) + inputField(t('settings:shared.password')) + check(t('settings:pikpakAccount.rememberPassword'))),
     loggedIn ? button(t('settings:shared.signOut'), 'secondary') : (on(shape?.browserLogin) ? button(t('settings:pikpakAccount.browserSignIn'), 'secondary') : '') + button(t('settings:shared.signIn')), { aside: chip(), mark: true }) : '';
   const local = on(shape?.localDownload) ? section(t('settings:localDownload.title'), stack(
-    help(t('settings:localDownload.help'))
-    + inputField(t('settings:localDownload.address')) + inputField(t('settings:localDownload.username')) + inputField(t('settings:localDownload.password'))
-    + inputField(t('settings:localDownload.savePath')) + selectField(marked(t('settings:localDownload.mediaRoot')))),
+    selectField(t('settings:localDownload.client')) + help(t('settings:localDownload.help'))
+    + inputField(t('settings:localDownload.address', { name: 'qBittorrent' })) + inputField(t('settings:localDownload.username', { name: 'qBittorrent' })) + inputField(t('settings:localDownload.password', { name: 'qBittorrent' }))
+    + (shape?.localFolderPicker
+      ? `<div class="flex flex-col gap-1">${fieldLabel(t('settings:localDownload.savePath'))}<div class="flex items-center gap-2"><span class="min-w-0 flex-1">${input()}</span>${islandButton({ glyph: 'folder-search', variant: 'secondary', attrs: wait })}</div>${help(t('settings:localDownload.savePathHint', { name: 'qBittorrent' }))}</div>`
+      : inputField(t('settings:localDownload.savePath'), t('settings:localDownload.savePathHint', { name: 'qBittorrent' }))) + selectField(marked(t('settings:localDownload.mediaRoot')))),
   button(t('settings:cloudDownload.testConnection'), 'secondary') + button(t('settings:shared.saveSettings'))) : '';
   const groups: [string, string][] = [];
-  if (cloud) groups.push([t('settings:cloudDownload.title'), cloud]);
   if (account) groups.push([t('settings:pikpakAccount.title'), account]);
+  if (cloud) groups.push([t('settings:cloudDownload.title'), cloud]);
   groups.push([t('settings:localDownload.title'), local], [t('settings:javBrowser.title'), javBrowserSkeleton()]);
   return configurationGroupsSkeleton(groups);
 };
@@ -410,13 +430,24 @@ const maintenance = () => {
     + footer(button(t('settings:communitySharing.preview'), 'secondary'), chip('5em'));
   const updates = section(t('settings:releaseUpdates.check'), facts(releaseFacts) + (releaseNotes ? stack(help(text('50%')).repeat(releaseNotes), true) : ''),
     button(t('settings:releaseUpdates.check')), { aside: chip('4em'), status: text('5em') })
-    + section(t('settings:autoUpdate.title'), row(t('settings:autoUpdate.autoCheck'), t('settings:autoUpdate.autoCheckHelp')) + row(t('settings:autoUpdate.autoDownload'), t('settings:autoUpdate.autoDownloadHelp')) +row(t('settings:autoUpdate.frequency'), on(shape?.autoUpdateHelp) ? text('12em') : '', 'ui-configuration-skeleton-select'), button(t('settings:shared.saveSettings')));
-  const runtimeCards = section(t('settings:startup.title'), row(t('settings:startup.launchAtStartup'), t('settings:startup.launchAtStartupHelp')) + row(t('settings:startup.trayOnly'), t('settings:startup.trayOnlyHelp')) +row(t('settings:startup.desktopShortcut'), on(shape?.desktopNote) ? text('12em') : '')
-      + (on(shape?.startupNote) ? stack(help(text('60%')), true) : ''), button(t('settings:shared.saveSettings')))
-    + (storage ? section(t('settings:diskUsage.title'), facts([t('settings:shared.dataDirectory'), t('settings:diskUsage.disk')])
+    + (on(shape?.automatic) ? section(t('settings:autoUpdate.title'),
+      row(t('settings:autoUpdate.autoCheck'), t('settings:autoUpdate.autoCheckHelp'))
+      + row(t('settings:autoUpdate.frequency'), '', 'ui-configuration-skeleton-select')
+      + (on(shape?.autoDownload) ? row(t('settings:autoUpdate.autoDownload'), t('settings:autoUpdate.autoDownloadHelp')) : ''),
+    button(t('settings:shared.saveSettings'))) : '');
+  const backgroundTasks = section(t('settings:backgroundWork.title'),
+    controlRow(t('settings:backgroundWork.windowLabel'), t('settings:backgroundWork.windowHelp'), block('8em', '36px'))
+    + ['loudness', 'playbackCache', 'previews', 'timeline', 'images', 'idlePages', 'precompute'].map(key =>
+      row(t(`settings:backgroundWork.${key}`), t(`settings:backgroundWork.${key}Help`))).join(''));
+  const runtimeCards = (given(shape?.startup) ? section(t('settings:startup.title'),
+      row(t('settings:startup.launchAtStartup'), t('settings:startup.launchAtStartupHelp'))
+      + row(t('settings:startup.trayOnly'), t('settings:startup.trayOnlyHelp'))
+      + (on(shape?.desktopShortcut) ? row(t('settings:startup.desktopShortcut'), on(shape?.desktopNote) ? text('12em') : '') : '')
+      + (on(shape?.startupNote) ? stack(help(text('60%')), true) : ''), button(t('settings:shared.saveSettings'))) : '')
+    + (storage ? backgroundTasks + section(t('settings:diskUsage.title'), facts([t('settings:shared.dataDirectory'), t('settings:diskUsage.disk')])
       + (storageRows ? Array.from({ length: storageRows }, () => controlRow(text('6em'), '', text('4em'))).join('') : stack(help(t('settings:diskUsage.emptyHelp')), true))
       + (storageNotes ? stack(help(text('80%')).repeat(storageNotes), true) : ''),
-    button(t('settings:diskUsage.changeLocation'), 'secondary') + button(storageRows ? t('settings:diskUsage.measureAgain') : t('settings:diskUsage.measure'))) : '')
+    (on(shape?.relocate) ? button(t('settings:diskUsage.changeLocation'), 'secondary') : '') + button(storageRows ? t('settings:diskUsage.measureAgain') : t('settings:diskUsage.measure'))) : '')
     + section(t('settings:runtimeInfo.title'), facts(runtime.length ? runtime : RUNTIME_FACTS))
     + `<section aria-label="${t('settings:tour.guidedTour')}" class="w-full"><div class="flex w-full flex-col rounded-2xl bg-background-secondary-default pl-3">${controlRow(t('settings:tour.guidedTour'), t('settings:tour.reopenDescription'), button(t('settings:tour.reopen'), 'secondary'))}</div></section>`;
   const backupCards = ledgerBackupsSkeleton() + section(t('settings:retention.title'),
@@ -430,8 +461,10 @@ const maintenance = () => {
       (reporting ? section(t('settings:dataSharing.diagnosticsTitle'), reporting) : '')
       + section(t('settings:dataSharing.communityTitle'), sharing)],
   ];
-  const uninstall = given(shape?.uninstall) ? section(t('settings:uninstall.title'), (on(shape?.uninstallHelp) ? stack(help(t('settings:uninstall.help'))) : '')
-      + row(t('settings:uninstall.full'), t('settings:uninstall.fullHelp')) + stack(summary(t('settings:shared.dataDirectory')), true), button(t('settings:uninstall.title')), { status: text('16em') }) : '';
+  const uninstall = on(shape?.uninstall) ? section(t('settings:uninstall.title'), on(shape?.uninstallHelp)
+    ? stack(help(t('settings:uninstall.help')))
+      + stack(summary(t('settings:shared.dataDirectory')), true) : stack(help(text('60%'))),
+    on(shape?.uninstallHelp) ? button(t('settings:uninstall.title')) : '') : '';
   const labels = groups.map(([label]) => label);
   if (uninstall) labels.push(t('settings:uninstall.title'));
   return `<div class="flex min-w-0 flex-col gap-5">${configurationContentsSkeleton(labels)}

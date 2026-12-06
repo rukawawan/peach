@@ -5,14 +5,18 @@ import { librarySuggest } from '../search/library-suggest';
 import { useQuery } from '@tanstack/react-query';
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from 'motion/react';
 import { FocusScope } from 'react-aria/FocusScope';
-import { cardArtwork } from '@peach/card-art';
-import { fmtDur, requestErrorMessage } from '@peach/legacy/core';
-import { setActionBusy, spinnerHtml } from '@peach/legacy/ui';
+import { cardArtwork, entityAvatar } from '@peach/card-art';
+import { entityPath, fmtDur, requestErrorMessage } from '@peach/legacy/core';
 import { isOverlayPath, peachHistory } from '@peach/history';
 import { Button } from '@/components/base/buttons/button';
+import { SearchField } from '@/components/base/search-field/search-field';
 import type { MediaCardActions, MediaCardHelpers, MediaItem } from '../catalog-grid/types';
 import { Note } from '../components/note';
+import { EmptyStateView, type EmptyStateContent } from '../components/empty-state';
+import { WALL_LOAD_MORE } from './wall-empty';
 import { ArtSlot } from '../components/art-slot';
+import { ColumnFilterAvatar } from '../components/column-filter-avatar';
+import { Glyph } from '../entity-hero/glyph';
 import { busyProps } from '../settings/busy-props';
 import { useWallCamera } from './use-wall-camera';
 import { useWallAtmosphere } from './use-wall-atmosphere';
@@ -30,6 +34,7 @@ import { removeWallBootSkeleton } from './wall-boot';
 import { t } from '../../i18n';
 import './video-wall.css';
 import { ModalClose } from '../components/modal-frame';
+import { ActionSpinner } from '../components/action-spinner';
 
 interface VideoWallProps {
   sessionKey: string;
@@ -40,14 +45,15 @@ interface VideoWallProps {
   loading?: boolean;
   error?: string;
   retry?(): void;
-  emptyHtml?: string;
+  /** 一张都没有时那一屏（`wallEmpty`）。 */
+  empty?: EmptyStateContent | null;
   loadMore(): Promise<void>;
   actions: MediaCardActions;
   helpers: MediaCardHelpers;
   javImage: string;
 }
 
-interface WallSession { camera: WallCamera; selectedId: number | null; selectedKey?: string; sourceId?: number | null; image: string; pool: string; exploration: WallExploration }
+interface WallSession { camera: WallCamera; sidePreferred: boolean; selectedId: number | null; selectedKey?: string; sourceId?: number | null; image: string; pool: string; exploration: WallExploration }
 // 页面刷新代次不属于集合身份。只保存界面位置，不保存 Query 中的作品副本。
 const wallSessions = new Map<string, WallSession>();
 
@@ -82,18 +88,18 @@ const WallArtwork = memo(function WallArtwork({ item, image, big = false, ratio 
 
 const WALL_SUGGEST = librarySuggest(['performer', 'creator', 'studio', 'series', 'tag', 'asset']);
 
-function WallFocusDialog({ children, itemId, playing, covered, direction }: {
-  children: ReactNode; itemId: number; playing: boolean; covered: boolean; direction: WallPageDirection | null;
+function WallFocusDialog({ children, itemId, playing, covered, modal, direction }: {
+  children: ReactNode; itemId: number; playing: boolean; covered: boolean; modal: boolean; direction: WallPageDirection | null;
 }) {
   const present = useIsPresent();
   const reduce = useReducedMotion();
   // 改字工具的来源选择器挂在页面顶层，需要接住焦点。
   const editing = document.body.hasAttribute('data-peach-copy-mode');
-  return <FocusScope contain={present && !covered && !editing}>
+  return <FocusScope contain={modal && present && !covered && !editing}>
     <motion.div data-wall-focus="" data-wall-active-id={itemId} data-playing={playing || undefined}
       data-wall-page-direction={direction ?? undefined}
       data-wall-closing={!present || undefined} inert={!present} role="dialog" tabIndex={-1}
-      aria-modal="true" aria-labelledby="wall-detail-title"
+      aria-modal={modal || undefined} aria-labelledby="wall-detail-title"
       exit={{ opacity:0 }} transition={{ duration:reduce ? 0 : .22 }}>
       {children}
     </motion.div>
@@ -101,7 +107,7 @@ function WallFocusDialog({ children, itemId, playing, covered, direction }: {
 }
 
 /** 单一播放宿主常驻在墙内，视口裁剪只影响海报磁贴。 */
-export function VideoWall({ items, finite, hasMore, busy, loading = false, error: queryError = '', retry, emptyHtml = '', loadMore, actions, helpers, javImage, sessionKey }: VideoWallProps) {
+export function VideoWall({ items, finite, hasMore, busy, loading = false, error: queryError = '', retry, empty = null, loadMore, actions, helpers, javImage, sessionKey }: VideoWallProps) {
   const pool = String(items[0]?.id);
   const [session] = useState(() => {
     const saved = wallSessions.get(sessionKey);
@@ -119,6 +125,7 @@ export function VideoWall({ items, finite, hasMore, busy, loading = false, error
   const releasePlayer = useRef<((continuePlaying?: boolean) => void) | null>(null);
   const controller = useRef<AbortController | null>(null);
   const [selected, setSelected] = useState<MediaItem | null>(() => items.find(item => item.id === session?.selectedId) || null);
+  const [sidePreferred, setSidePreferred] = useState(() => session?.sidePreferred ?? (new URLSearchParams(location.search).get('wallLayout') === 'side'));
   const [selectedKey, setSelectedKey] = useState(session?.selectedKey || '');
   const [sourceId, setSourceId] = useState<number | null>(session?.sourceId || null);
   const [pageDirection, setPageDirection] = useState<WallPageDirection | null>(null);
@@ -153,6 +160,10 @@ export function VideoWall({ items, finite, hasMore, busy, loading = false, error
   const [searchText, setSearchText] = useState('');
   const searchSuggestions = useDatalistSuggest('wall', searchText, WALL_SUGGEST, searchOpen);
   const searchButton = useRef<HTMLButtonElement>(null);
+  const searchForm = useRef<HTMLFormElement>(null);
+  // SearchField 不交出输入框的 ref：展开后从表单里找到它，挂上候选。
+  const bindSuggestions = searchSuggestions.bind;
+  useEffect(() => { if (searchOpen) bindSuggestions(searchForm.current?.querySelector('input[name="q"]') ?? null) }, [searchOpen, bindSuggestions]);
   const [portal] = useState(() => {
     const node = document.createElement('div'); node.className = 'peach-react'; return node;
   });
@@ -188,8 +199,8 @@ export function VideoWall({ items, finite, hasMore, busy, loading = false, error
   const previousPool = useRef(pool);
   const hasItems = useRef(!!items.length);
   hasItems.current = !!items.length;
-  const savedView = useRef({ selectedId: selected?.id || null, selectedKey, sourceId, image, pool });
-  savedView.current = { selectedId: selected?.id || null, selectedKey, sourceId, image, pool };
+  const savedView = useRef({ sidePreferred, selectedId: selected?.id || null, selectedKey, sourceId, image, pool });
+  savedView.current = { sidePreferred, selectedId: selected?.id || null, selectedKey, sourceId, image, pool };
   const saveView = () => {
     if (!hasItems.current) return;
     wallSessions.delete(sessionKey);
@@ -200,6 +211,9 @@ export function VideoWall({ items, finite, hasMore, busy, loading = false, error
   const visible = visibleWallTiles(loading ? 12 : finite ? items.length : items.length || hasMore ? 12 : 0,
     finite && !loading, camera.view.camera, camera.view.size, !loading);
   const view = camera.view;
+  const wide = view.size.width >= 900;
+  const sidebar = wide && sidePreferred && !starting && !playing;
+  const modalOpen = !!selected && !sidebar;
   const centerX = (view.size.width / 2 - view.camera.x) / view.camera.scale;
   const centerY = (view.size.height / 2 - view.camera.y) / view.camera.scale;
   const distance = (tile: WallTile) => (tile.x + tile.width / 2 - centerX) ** 2 + (tile.y + tile.height / 2 - centerY) ** 2;
@@ -214,7 +228,7 @@ export function VideoWall({ items, finite, hasMore, busy, loading = false, error
       return { ...tile, index: index < items.length ? index : -1 };
     });
   const slotRatios = new Map(slots.map(tile => [tile.key, tile.width / tile.height]));
-  const savedWall = selected ? detailWall.current : null;
+  const savedWall = modalOpen ? detailWall.current : null;
   const placements = loading ? slots : packWallTiles(slots, packedBlocks, tile => {
     const item = items[tile.index];
     return item && artAspects.current.get(wallArtworkKey(item.id, image, slotRatios.get(tile.key)!));
@@ -285,7 +299,7 @@ export function VideoWall({ items, finite, hasMore, busy, loading = false, error
     });
   };
   const choose = (item: MediaItem, tile?: WallTile, animate = true, direction: WallPageDirection | null = null) => {
-    if (!selected) detailWall.current = { tiles, ...view.size };
+    if (!selected || sidebar) detailWall.current = { tiles, ...view.size };
     if (selected?.id !== item.id) stopPlayer(false);
     tileFocus.current = tile ? { key: tile.key, id: item.id } : null;
     setError(''); setPendingPlayback(null); setSelected(item); setSelectedKey(tile?.key ?? ''); setSourceId(null);
@@ -367,9 +381,9 @@ export function VideoWall({ items, finite, hasMore, busy, loading = false, error
   };
   const pendingTiles = tiles.some(tile => tile.index < 0);
   useEffect(() => {
-    if (loading || finite || covered || selected || busy || moreError || freshFrom !== null || !hasMore) return;
+    if (loading || finite || covered || modalOpen || busy || moreError || freshFrom !== null || !hasMore) return;
     if (pendingTiles || items.length - exploration.size < 24) void more();
-  }, [loading, finite, covered, selected, busy, moreError, hasMore, pendingTiles, items.length, exploration.size, freshFrom]);
+  }, [loading, finite, covered, modalOpen, busy, moreError, hasMore, pendingTiles, items.length, exploration.size, freshFrom]);
   useEffect(() => {
     if (freshFrom === null || busy || moreError) return;
     if (items.length <= freshFrom && hasMore) { void more(); return }
@@ -424,12 +438,15 @@ export function VideoWall({ items, finite, hasMore, busy, loading = false, error
     ? title.slice(current.code.length).trim() || title
     : title;
   const version = current ? [editionLabel(current as QueueItem), partLabel(current as QueueItem)].filter(Boolean).join(' · ') : '';
+  const credits = current?.performers?.length
+    ? current.performers.map((name, index) => ({ name, ref: current.performer_entities?.[index], kind: 'performer' }))
+    : current?.creator ? [{ name: current.creator, ref: current.creator_entity, kind: 'creator' }] : [];
   const facts = current ? [
-    { key: 'released', label: t('catalog:javDetail.releaseDate'), value: current.release_date },
-    { key: 'duration', label: t('catalog:catalogList.duration'), value: current.duration ? fmtDur(current.duration) : '' },
+    { key: 'released', icon: 'calendar', label: t('catalog:javDetail.releaseDate'), value: current.release_date },
+    { key: 'duration', icon: 'clock', label: t('catalog:catalogList.duration'), value: current.duration ? fmtDur(current.duration) : '' },
     { key: 'edition', label: t('catalog:detailQueue.editions'), value: version },
   ].filter(fact => fact.value) : [];
-  const focusContent = current ? <WallFocusDialog key="detail" itemId={current.id} playing={!!playing || starting} covered={covered}
+  const focusContent = current ? <WallFocusDialog key="detail" itemId={current.id} playing={!!playing || starting} covered={covered} modal={!sidebar}
     direction={pageDirection}>
       <div data-wall-stage-media="">
         <WallDiscScene key={current.id} origin={openingCover.current} direction={pageDirection}
@@ -456,8 +473,16 @@ export function VideoWall({ items, finite, hasMore, busy, loading = false, error
             <div key={`wash:${current.id}`} data-wall-detail-wash="" aria-hidden="true"><WallArtwork item={current} image="cover" big /></div>
             <div key={`heading:${current.id}`} data-wall-detail-heading="">
               {playing ? <span data-wall-playing-label="" data-copy-key="videoWall.nowPlaying">{t('catalog:videoWall.nowPlaying')}</span> : null}
-              <h2 id="wall-detail-title">{detailTitle}</h2>
-              {current.performers?.length || current.creator ? <p>{current.performers?.join(' · ') || current.creator}</p> : null}
+              <h2 id="wall-detail-title"><a href={`/assets/${current.id}${current.edition_group ? '?editions=' + current.edition_group.seed_id : current.part_group ? '?parts=' + current.part_group.seed_id : ''}`}
+                onClick={event => {
+                  if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                  event.preventDefault(); details();
+                }}>{detailTitle}</a></h2>
+              {credits.length > 0 && <div data-wall-credits="">{credits.map(({ name, ref, kind }, index) =>
+                <a data-wall-credit="" key={`${name}:${index}`} href={entityPath(kind, name, ref?.id)}>
+                  <span data-media-avatar="" aria-hidden="true" dangerouslySetInnerHTML={{ __html: entityAvatar(name, ref, kind) }} />
+                  <span>{name}</span>
+                </a>)}</div>}
               {current.code ? <b ref={codeTitle} data-wall-code="">{current.code}</b> : null}
             </div>
             <div key={`cover:${current.id}`} data-wall-detail-cover="" aria-hidden="true"><WallArtwork item={current} image="cover" big /></div>
@@ -465,8 +490,15 @@ export function VideoWall({ items, finite, hasMore, busy, loading = false, error
           <div key={current.id} data-wall-detail-body="">
             {queueOpen ? <WallQueue items={tracks} activeId={current.id} kind={group?.kind || 'wall'} label={label} choose={switchTrack} close={() => setQueueOpen(false)} />
               : <>
-                {facts.length ? <dl data-wall-detail-facts="">{facts.map(fact => <div key={fact.key}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>)}</dl> : null}
-                {current.studio ? <dl data-wall-detail-spec=""><dt>{t('catalog:entityHero.studio')}</dt><dd>{current.studio}</dd></dl> : null}
+                {facts.length ? <dl data-wall-detail-facts="">{facts.map(fact => <div key={fact.key}>
+                  <dt>{fact.icon && <Glyph name={fact.icon} />}{fact.label}</dt><dd>{fact.value}</dd>
+                </div>)}</dl> : null}
+                {current.studio ? <dl data-wall-detail-spec=""><dt>{t('catalog:entityHero.studio')}</dt><dd>
+                  <a href={entityPath('studio', current.studio)}>
+                    <ColumnFilterAvatar person={{ name:current.studio }} kind="studio" logo={current.has_studio_logo === false ? '' : current.studio} />
+                    <span>{current.studio}</span>
+                  </a>
+                </dd></dl> : null}
               </>}
             {error ? <div data-wall-play-error=""><Note tone="error">{error}</Note></div> : null}
             {groupRef && groupQuery.error && !group ? <div data-wall-play-error="">
@@ -484,8 +516,8 @@ export function VideoWall({ items, finite, hasMore, busy, loading = false, error
           queue={() => setQueueOpen(!queueOpen)} watchLater={() => void addLater()} details={details} ended={onEnded} error={setError} />
       </aside>
   </WallFocusDialog> : null;
-  const cameraActive = !loading && !selected && freshFrom === null;
-  const wall = <div ref={root} data-video-wall="" data-fullscreen="" data-focused={!!selected || undefined}
+  const cameraActive = !loading && !modalOpen && freshFrom === null;
+  const wall = <div ref={root} data-video-wall="" data-fullscreen="" data-focused={modalOpen || undefined} data-wall-side={!!selected && sidebar || undefined}
     data-refreshing={freshFrom !== null || undefined}
     hidden={covered} onKeyDown={event => {
       if (event.defaultPrevented) return;
@@ -500,7 +532,7 @@ export function VideoWall({ items, finite, hasMore, busy, loading = false, error
         && event.target.closest('input,textarea,select,[contenteditable],[role="slider"],[data-wall-queue],[data-wall-player]'))) return;
       if (pageDetail(direction)) { event.preventDefault(); event.stopPropagation() }
     }}>
-    <div data-wall-bar="" inert={!!selected}>
+    <div data-wall-bar="" inert={modalOpen}>
       <button type="button" data-wall-back="" aria-label={t('catalog:videoWall.exit')} title={t('catalog:shared.back')} onClick={exitWall}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chevron-left" /></svg>
       </button>
@@ -509,7 +541,12 @@ export function VideoWall({ items, finite, hasMore, busy, loading = false, error
         aria-pressed={image === 'thumbnail'} onClick={() => setImage(image === 'thumbnail' ? 'cover' : 'thumbnail')}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-gallery-thumbnails" /></svg>
       </button>
-      <form data-wall-search="" data-open={searchOpen || undefined} role="search" onSubmit={event => {
+      {wide ? <Button variant="ghost" data-wall-round="" data-wall-layout="" aria-pressed={sidePreferred}
+        aria-label={t('catalog:videoWall.detailsSidebar')} title={t('catalog:videoWall.detailsSidebar')}
+        data-tooltip-copy-key="catalog.videoWall.detailsSidebar" onClick={() => setSidePreferred(value => !value)}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M15 4v16" /></svg>
+      </Button> : null}
+      <form ref={searchForm} data-wall-search="" data-open={searchOpen || undefined} role="search" onSubmit={event => {
         event.preventDefault();
         const params = new URLSearchParams(location.search);
         const text = String(new FormData(event.currentTarget).get('q') || '').trim();
@@ -524,17 +561,20 @@ export function VideoWall({ items, finite, hasMore, busy, loading = false, error
           <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search" /></svg>
         </button>
         {searchOpen ? searchSuggestions.list : null}
-        {searchOpen ? <input type="search" name="q" aria-label={t('catalog:videoWall.searchLabel')} placeholder={t('catalog:videoWall.searchPlaceholder')} autoFocus
-          ref={searchSuggestions.bind} autoComplete="off" onInput={event => setSearchText(event.currentTarget.value)}
+        {searchOpen ? <SearchField name="q" aria-label={t('catalog:videoWall.searchLabel')} placeholder={t('catalog:videoWall.searchPlaceholder')} autoFocus
+          autoComplete="off" clearLabel={t('catalog:shared.clearSearch')} onChange={setSearchText}
           defaultValue={new URLSearchParams(location.search).get('q') || ''}
-          onBlur={event => { if (!event.currentTarget.value.trim() && !event.currentTarget.form?.contains(event.relatedTarget as Node | null)) setSearchOpen(false) }} /> : null}
+          onBlur={event => {
+            const input = event.target as HTMLInputElement;
+            if (!input.value.trim() && !input.form?.contains(event.relatedTarget as Node | null)) setSearchOpen(false);
+          }} /> : null}
       </form>
-      {finite ? <aside data-wall-filter-notice="" className="ui-project-banner" role="status">
-        <div><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-info" /></svg><p>{t('catalog:videoWall.filteredOnly')}</p></div>
-        <Button size="small" variant="ghost" onClick={() => peachHistory.push(unfilteredWallAddress())}>{t('catalog:shared.clearFilters')}</Button>
-      </aside> : null}
+      {finite ? <div data-wall-filter-notice="">
+        <Note tone="neutral" action={<Button size="small" variant="secondary" onClick={() => peachHistory.push(unfilteredWallAddress())}>
+          {t('catalog:shared.clearFilters')}</Button>}>{t('catalog:videoWall.filteredOnly')}</Note>
+      </div> : null}
     </div>
-    <div ref={camera.viewport} data-wall-viewport="" tabIndex={selected ? -1 : 0} role="region" aria-label={t('catalog:videoWall.viewportLabel')}
+    <div ref={camera.viewport} data-wall-viewport="" tabIndex={modalOpen ? -1 : 0} role="region" aria-label={t('catalog:videoWall.viewportLabel')}
       data-wall-depth={curved || undefined}
       aria-busy={loading || freshFrom !== null || (busy && pendingTiles) || undefined} data-skeleton={loading ? 'wall' : undefined}
       {...(cameraActive ? camera.handlers : {})}
@@ -547,7 +587,7 @@ export function VideoWall({ items, finite, hasMore, busy, loading = false, error
         choose(item, tile);
         return true;
       }) : undefined} onClickCapture={camera.onClickCapture} onClick={event => {
-        if (selected && event.target instanceof Element && !event.target.closest('[data-wall-details-panel],[data-wall-player]')) {
+        if (selected && event.target instanceof Element && !(sidebar && event.target.closest('[data-wall-tile]')) && !event.target.closest('[data-wall-details-panel],[data-wall-player]')) {
           if (queueOpen) setQueueOpen(false); else close();
         }
       }} onKeyDown={event => {
@@ -562,12 +602,15 @@ export function VideoWall({ items, finite, hasMore, busy, loading = false, error
         if (!delta) return;
         event.preventDefault(); camera.pan(...delta);
       }}>
-      <div ref={camera.world} data-wall-world="" inert={!!selected}>
+      <div ref={camera.world} data-wall-world="" inert={modalOpen}>
         {tiles.map(tile => {
           const item = items[tile.index];
           if (!item) return <span key={tile.key} data-wall-skeleton="" aria-hidden="true"
             style={{ '--wall-left':`${tile.x}px`, '--wall-top':`${tile.y}px`, '--wall-width':`${tile.width}px`, '--wall-height':`${tile.height}px` } as CSSProperties} />;
           const ready = !tile.preparing;
+          const slotAspect = tile.width / tile.height;
+          const artworkRatio = slotRatios.get(tile.key) ?? slotAspect;
+          const jacketAspect = artAspects.current.get(wallArtworkKey(item.id, image, artworkRatio)) ?? slotAspect;
           return <motion.article key={tile.key} data-wall-slot={tile.key} data-wall-preparing={tile.preparing}
             data-wall-tile={ready ? tile.key : undefined} data-wall-id={ready ? item.id : undefined}
             data-wall-picked={!!selected && selectedKey === tile.key || undefined}
@@ -576,27 +619,28 @@ export function VideoWall({ items, finite, hasMore, busy, loading = false, error
             initial={reducedMotion || entranceDone ? false : { opacity:0 }}
             animate={{ opacity:1 }} transition={{ duration:.24 }}
             style={{ '--wall-left': `${tile.x}px`, '--wall-top': `${tile.y}px`, '--wall-width': `${tile.width}px`, '--wall-height': `${tile.height}px`,
-              '--wall-jacket-aspect': tile.width / tile.height } as CSSProperties}
+              '--wall-slot-aspect': slotAspect, '--wall-jacket-aspect': jacketAspect } as CSSProperties}
             onPointerEnter={event => {
               if (!selected && hoverable && event.pointerType === 'mouse') setHoveredKey(tile.key);
             }}
             onPointerLeave={() => setHoveredKey(key => key === tile.key ? '' : key)}
             onBlur={() => setFocusedKey(key => key === tile.key ? '' : key)}
             onFocus={event => {
-              if (selected || event.target !== event.currentTarget || !event.currentTarget.matches(':focus-visible')) return;
+              if (modalOpen || event.target !== event.currentTarget || !event.currentTarget.matches(':focus-visible')) return;
               setFocusedKey(tile.key);
               const rect = event.currentTarget.querySelector('[data-wall-hit]')?.getBoundingClientRect();
               const box = camera.viewport.current?.getBoundingClientRect();
-              if (rect && box && (rect.left < box.left || rect.right > box.right || rect.top < box.top || rect.bottom > box.bottom)) camera.reveal(tile);
+              const right = sidebar ? root.current?.querySelector('[data-wall-details-panel]')?.getBoundingClientRect().left : undefined;
+              if (rect && box && (rect.left < box.left || rect.right > (right ?? box.right) || rect.top < box.top || rect.bottom > box.bottom)) camera.reveal(tile);
             }} onClick={event => choose(item, tile, event.detail !== 0)}
             onKeyDown={event => {
-              if (selected || !['Enter',' '].includes(event.key)) return;
+              if (modalOpen || !['Enter',' '].includes(event.key)) return;
               event.preventDefault(); choose(item, tile, false);
             }}>
             <div data-wall-surface=""><div data-wall-hit="">
               <span data-wall-sleeve="">
                 <WallOpticalDisc edition={`${item.code || ''} ${item.name || ''}`} />
-                <WallArtwork item={item} image={image} ratio={slotRatios.get(tile.key) ?? tile.width / tile.height} onAspect={rememberAspect} />
+                <WallArtwork item={item} image={image} ratio={artworkRatio} onAspect={rememberAspect} />
               </span>
             </div></div>
           </motion.article>;
@@ -626,14 +670,12 @@ export function VideoWall({ items, finite, hasMore, busy, loading = false, error
         {queryError}
       </Note>
     </div> : null}
-    {!loading && !queryError && !items.length ? <div data-wall-empty="" onClick={async event => {
-      const control = (event.target as Element).closest('[data-wall-load-more]');
-      if (!control || busy || moreFlight.current) return;
-      setActionBusy(control);
-      try { await more() } finally { setActionBusy(control, false) }
-    }} dangerouslySetInnerHTML={{ __html:emptyHtml }} /> : null}
-    {hasMore && finite && items.length > 0 ? <div data-wall-footer=""><Button size="small" variant="secondary" {...busyProps(busy)} onClick={() => void more()}>
-      {busy ? <span dangerouslySetInnerHTML={{ __html:spinnerHtml() }} /> : null}{t('catalog:shared.loadMore')}</Button></div> : null}
+    {!loading && !queryError && !items.length ? <div data-wall-empty="">
+      {empty ? <EmptyStateView content={empty} busy={busy ? WALL_LOAD_MORE : undefined}
+        onAction={id => { if (id === WALL_LOAD_MORE) void more() }} /> : null}
+    </div> : null}
+    {hasMore && finite && items.length > 0 ? <div data-wall-footer=""><Button size="small" variant="secondary" {...busyProps(busy)}
+      leadingIcon={busy ? ActionSpinner : undefined} onClick={() => void more()}>{t('catalog:shared.loadMore')}</Button></div> : null}
     {moreError ? <div data-wall-error="">
       <Note tone="error" action={<Button size="small" variant="secondary" {...busyProps(busy)} onClick={() => void more()}>
         {t('catalog:shared.retryNow')}</Button>}>

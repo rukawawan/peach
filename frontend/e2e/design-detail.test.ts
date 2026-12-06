@@ -96,7 +96,7 @@ describe('设计决定：关注详情、作品详情、播放器与侧栏', () =
         return value;
       });
       assert.deepEqual({ ...shown.tags, odd: unknown }, {
-        ow: '#d675d6', tracer: '#68c76f', kou: '#e36c6c', solo: '#55a7ff', animated: '#f5a24a', odd: muted,
+        ow: '#d675d6', tracer: '#68c76f', kou: '#e36c6c', solo: '#6c9bd6', animated: '#f5a24a', odd: muted,
       });
       assert.deepEqual(opened.problems, []);
     } finally {
@@ -317,7 +317,7 @@ describe('设计决定：关注详情、作品详情、播放器与侧栏', () =
       assert.equal(await page.locator('#stage [data-detail-tags] [data-tag-plus]').count(), 0, '侧栏标签只读，不该有加号');
       // 增删收进了「编辑资料」：框里同样先露 20 个，收起时加号照样在。
       await page.locator('#stage [data-item-edit-open]').click();
-      const editor = page.locator('dialog[data-item-edit-dialog]');
+      const editor = page.locator('[data-item-edit-dialog]');
       await editor.waitFor();
       assert.equal(await editor.locator('[data-detail-tags] [data-detail-tag]').count(), 20);
       assert.equal(await editor.locator('[data-detail-tags] [data-tag-plus]').isVisible(), true, '收起时加号照样在');
@@ -390,11 +390,12 @@ describe('设计决定：关注详情、作品详情、播放器与侧栏', () =
       const field = page.locator('#stage [data-item-preference] textarea');
       await field.focus();
       const ring = await field.evaluate((node) => {
-        node.getAnimations().forEach((animation) => animation.finish());
-        return getComputedStyle(node).boxShadow;
+        const group = node.parentElement!;
+        group.getAnimations().forEach(animation => animation.finish());
+        return getComputedStyle(group).boxShadow.split(/,\s*(?![^()]*\))/).filter(layer => !layer.startsWith('rgba(0, 0, 0, 0)'));
       });
       const active = await tokenColor(page, '#stage [data-item-detail]', '--color-border-button-active');
-      assert.equal(ring, `${active} 0px 0px 0px 2px inset`);
+      assert.deepEqual(ring, [`${active} 0px 0px 0px 2px inset`], '外壳上只有那一圈可见的 2px 内环');
 
       const related = await page.evaluate(() => {
         const block = document.querySelector('#stage [data-item-related]')!;
@@ -417,24 +418,24 @@ describe('设计决定：关注详情、作品详情、播放器与侧栏', () =
     }
   });
 
-  it('作品详情队列与说明块：版次徽章和标题同一行、不斜体；脱盘说明块铺满播放器格', { timeout: 60_000 }, async () => {
+  it('作品详情队列与说明块：标题独占第一行，版次徽章排在下一行、不斜体不压缩；脱盘说明块铺满播放器格', { timeout: 60_000 }, async () => {
     const editions = await openItemPage(browser, `/assets/${ITEM.edition}?editions=${ITEM.edition}`, DESKTOP,
       { ready: '#stage [data-queue-edition]' });
     try {
       const shown = await editions.page.evaluate(() => {
         const badge = document.querySelector('#stage [data-queue-edition]')!;
-        const head = badge.parentElement!;
-        const name = head.querySelector('b')!.getBoundingClientRect();
+        const meta = badge.parentElement!;
+        const title = meta.parentElement!.querySelector('[data-queue-head] b')!.getBoundingClientRect();
         const box = badge.getBoundingClientRect();
         return {
-          head: [getComputedStyle(head).display, getComputedStyle(head).flexDirection],
-          badge: [getComputedStyle(badge).fontStyle, getComputedStyle(badge).flexShrink, getComputedStyle(badge).maxWidth],
-          sameRow: box.top < name.bottom && box.bottom > name.top,
+          meta: [meta.matches('[data-queue-meta]'), getComputedStyle(meta).display, getComputedStyle(meta).flexDirection],
+          badge: [getComputedStyle(badge).fontStyle, getComputedStyle(badge).flexShrink],
+          below: box.top >= title.bottom - 1,
           heading: getComputedStyle(document.querySelector('#stage [data-mix-queue-head] h2')!).fontWeight,
         };
       });
-      assert.deepEqual(shown, { head: ['flex', 'row'], badge: ['normal', '1', '50%'], sameRow: true, heading: '600' },
-        '`<i>` 默认斜体，徽章不是强调语气；长版次字样最多占一半宽，番号不被挤没');
+      assert.deepEqual(shown, { meta: [true, 'flex', 'row'], badge: ['normal', '0'], below: true, heading: '600' },
+        '`<i>` 默认斜体，徽章不是强调语气；徽章放在标题下一行，番号与标题独占一行不被挤没');
       /* 队列头的按钮是关闭一类的操作，走控件圆角，不是圆形标签。 */
       const head = await editions.page.evaluate(() => {
         const button = document.querySelector('#stage [data-mix-queue-head] button')!;
@@ -471,8 +472,8 @@ describe('设计决定：关注详情、作品详情、播放器与侧栏', () =
       const page = opened.page;
       // 标签增删收进了「编辑资料」：选择器长在编辑框里。
       await page.locator('#stage [data-item-edit-open]').click();
-      await page.locator('dialog[data-item-edit-dialog]').waitFor();
-      const picker = page.locator('dialog[data-item-edit-dialog] [data-tag-picker]');
+      await page.locator('[data-item-edit-dialog]').waitFor();
+      const picker = page.locator('[data-item-edit-dialog] [data-tag-picker]');
       /* 关闭动效只有 150ms，点完再读计算样式会在负载高时读到已收起；改记选择器上真正开播过的动效。 */
       await page.evaluate(() => {
         const played: string[] = [];
@@ -488,7 +489,7 @@ describe('设计决定：关注详情、作品详情、播放器与侧栏', () =
         if (await page.evaluate(() => !matchMedia('(prefers-reduced-motion: reduce)').matches)) {
           await page.waitForFunction(() => (window as unknown as { pickerMotion: string[] }).pickerMotion.includes('board-menu-in'));
         }
-        await page.locator('dialog[data-item-edit-dialog] [data-edit-section] h4').first().click();
+        await page.locator('[data-item-edit-dialog] [data-edit-section] h4').first().click();
         await picker.waitFor({ state: 'hidden' });
         return played();
       };
@@ -964,7 +965,7 @@ describe('设计决定：关注详情、作品详情、播放器与侧栏', () =
     }
   });
 
-  it('时长筛选保留 accent 渐变，两端数字框常显且不越出侧栏，活动滑块在上层', { timeout: 60_000 }, async () => {
+  it('时长筛选用 Board 双滑块，已选段是 accent 渐变，两端数字框常显且不越出侧栏', { timeout: 60_000 }, async () => {
     const opened = await openSidebar(DESKTOP);
     try {
       const { page } = opened;
@@ -974,7 +975,8 @@ describe('设计决定：关注详情、作品详情、播放器与侧栏', () =
         const range = document.querySelector('#durationRange')!;
         const bounds = document.querySelector('#drawer')!.getBoundingClientRect();
         return {
-          fill: getComputedStyle(range.querySelector('[data-sidebar-range-fill]')!).backgroundImage,
+          // Board RangeSlider 的已选段按两端百分比写在行内样式上；两端都是 0% 时浏览器把它并成 `inset-inline`。
+          fill: getComputedStyle(range.querySelector('[style*="inset-inline"]')!).backgroundImage,
           fields: [...document.querySelectorAll<HTMLInputElement>('[data-sidebar-duration-numbers] input')].map(input => {
             const box = input.getBoundingClientRect();
             return {
@@ -983,25 +985,21 @@ describe('设计决定：关注详情、作品详情、播放器与侧栏', () =
               inside: box.left >= bounds.left - 1 && box.right <= bounds.right + 1,
             };
           }),
-          layers: [...range.querySelectorAll('input')].map(input => getComputedStyle(input).zIndex),
         };
       });
       const resting = await read();
-      const accent = await tokenColor(page, '#drawer', '--color-accent-400');
-      assert.ok(resting.fill.startsWith('linear-gradient(90deg') && resting.fill.includes(accent),
-        `已选段不是从 accent-400 起的横向渐变：${resting.fill}`);
+      const accent = await tokenColor(page, '#durationRange', '--color-accent-500');
+      assert.ok(resting.fill.startsWith('linear-gradient(to right') && resting.fill.includes(accent),
+        `已选段不是从 accent-500 起的横向渐变：${resting.fill}`);
       assert.deepEqual(resting.fields, [
         { value: '0', placeholder: '不限', visible: true, inside: true },
         { value: '', placeholder: '不限', visible: true, inside: true },
       ], '两个数字框须完整可见，空上限显示不限');
-      assert.deepEqual(resting.layers, ['1', '2']);
 
-      await page.locator('#durMin').focus();
+      await page.locator('#durationRange input[type="range"]').first().focus();
       await page.keyboard.press('ArrowRight');
       await page.waitForFunction(() => (document.querySelector('#durMinNumber') as HTMLInputElement)?.value === '1',
         undefined, { timeout: 5_000 });
-      const moved = await read();
-      assert.deepEqual(moved.layers, ['2', '1'], '刚动过的滑块须在上层');
       assert.deepEqual(opened.problems, []);
     } finally {
       await opened.close();

@@ -122,6 +122,14 @@ def collect(root: Path, repo: str, *, public_github: bool = False,
             revisions[key] = references.resolve_git_revision(source)
         return revisions[key]
 
+    licenses = {}
+
+    def license_at(repo, revision):
+        if (repo, revision) not in licenses:
+            licenses[repo, revision] = references.fetch_license(repo, revision)
+        return licenses[repo, revision]
+
+    cache_dir = references.default_cache_dir()
     for pin in references.selected_sources(registry, None, key="pins"):
         check(pin["id"], lambda pin=pin: references.inspect_pin(root, pin))
         web = pin["repository"].removesuffix(".git")
@@ -134,12 +142,14 @@ def collect(root: Path, repo: str, *, public_github: bool = False,
         def inspect(source=source):
             supplied = evidence.get(source["id"])
             if supplied is None:
-                result = references.inspect_source(root, source, revision_resolver=resolve)
+                result = references.inspect_source(root, source, revision_resolver=resolve,
+                                                   license_resolver=license_at, cache_dir=cache_dir)
             else:
                 content = supplied.read_bytes()
                 if not content.strip():
                     raise ValueError(t("release_review.evidenceEmpty"))
                 result = references.inspect_source(root, source, revision_resolver=resolve,
+                                                   license_resolver=license_at, cache_dir=cache_dir,
                                                    fetcher=lambda _url: content)
                 result["provenance"] = {"channel": "用户手动提供", "url": source["url"],
                                         "direct_fetch": "未取得", "sha256": references.sha256_bytes(content)}

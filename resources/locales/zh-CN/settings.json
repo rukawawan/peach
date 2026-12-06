@@ -1,5 +1,34 @@
 {
   "aiLibrary": {
+    "oauthSharingOff": "已连接，局域网共享已关闭",
+    "oauthLanSharing": "允许同一局域网内免登录访问 Peach 的设备使用我的 ChatGPT 额度",
+    "oauthDeviceUse": "已连接。你可以在这台设备上使用此订阅。",
+    "nas": {
+      "manage": "管理 NAS 订阅",
+      "openHelp": "可使用本机回环地址，或输入桌面 Peach 的 HTTPS 地址。",
+      "webAddress": "NAS 的 Peach 网址",
+      "webAddressHelp": "输入你平常访问 NAS 的 HTTPS 网址。本机访问也可以使用 HTTP 回环地址。",
+      "openPair": "打开 NAS 浏览器配对页",
+      "openDesktop": "打开这台电脑的 Peach",
+      "pairHelp": "要在当前浏览器开关共享或断开订阅，请生成配对码，到桌面 Peach 的「管理 NAS 订阅」批准，然后回到这里刷新连接状态。授权持续 24 小时。",
+      "pairCode": "NAS 浏览器配对码",
+      "copyCode": "复制配对码",
+      "getCode": "生成配对码",
+      "newCode": "重新生成配对码",
+      "sshHelp": "填写电脑上已信任、可通过 SSH 密钥登录的 NAS 地址或别名，以及容器管理器里显示的 Peach 容器名。",
+      "host": "NAS 的 SSH 地址或别名",
+      "container": "Peach 容器名",
+      "read": "读取 NAS 连接状态",
+      "connect": "为 NAS 连接 ChatGPT",
+      "disconnect": "断开 NAS 订阅",
+      "removeBody": "断开 {{host}} 上 {{container}} 的 ChatGPT 订阅？",
+      "authorizeBrowser": "授权 NAS 浏览器",
+      "approveHelp": "仅粘贴你在目标 NAS 的 Peach 设置页亲自生成的配对码。授权将替换之前的管理浏览器。",
+      "approved": "已授权。回到 NAS 订阅页，刷新连接状态。",
+      "awaitAuth": "请在打开的浏览器中完成 ChatGPT 授权。",
+      "desktopAddress": "桌面 Peach 地址"
+    },
+    "oauthRefreshTransfer": "刷新连接状态",
     "oauthTitle": "ChatGPT 订阅",
     "oauthHelp": "在运行 Peach 的这台电脑上授权，用符合条件的 ChatGPT 订阅调用模型。授权会在浏览器中完成。",
     "oauthHostRequired": "请在运行 Peach 的电脑上打开这个实例的「AI 接入」，然后连接 ChatGPT 订阅。授权回调需要在那台电脑上完成。",
@@ -31,7 +60,7 @@
       "loading": "正在读取提示词…",
       "reset": "恢复默认提示词",
       "resetDone": "已恢复默认提示词",
-      "builtinReadOnly": "这里显示 Peach 的内置默认提示词。",
+      "builtinReadOnly": "内置提示词为只读。",
       "defaults": {
         "system": "你是 Peach 的个人媒体库助手，负责制定搜索条件、提供译文和标签候选，以及拟定待复核的馆藏操作。\n\n• 识别作品时优先使用明确给出的番号。同一作品可能有原始标题、馆藏显示标题、译文和不同文件版本。不要仅凭标题相似就合并条目。\n• 分清馆藏记录、库外目录、发行方宣传资料和实际画面。用当前任务提供的证据支持结论，保留来源能证明的范围。\n• 缺失、矛盾或含糊的信息留空，必要时交给用户复核。只返回当前任务要求的候选或计划，保存、改名和删除由 Peach 的操作流程处理。",
         "search": "把请求转成 Peach 能执行的搜索条件或作品任务。\n\n• 馆藏收藏使用库内字段。给出确切番号时优先用原样番号检索，否则选一个最有辨识度的短词。明确提到的艺人、厂牌和规范标签填进各自字段。\n• 区分最近入库与最新发行、未观看与稍后看、已标记与评分。「最近入库且未看」用入库排序和未观看状态。「找缺英语译文」用缺译文筛选，「把这部译成英语」才进入翻译任务。\n• 库外探索使用简短的番号、日文片名或人名。观看状态、入库日期和本地标记只用于馆藏。用户选「全部」时，为两个范围分别生成可用条件。\n• 用户说「换成」「只看」等追问时，仅调整相关字段。新的独立请求重新判断。必要条件无法表达时，按约定结构将查询字段留空，避免擅自放宽范围或猜测作品。",
@@ -106,8 +135,9 @@
       "accountUnsupported": "此服务没有可用的账户数据接口。",
       "accountCustom": "Peach 记录这条连接中由本应用发起的请求。账户总用量请到服务商处查看。",
       "accountLoading": "正在读取服务商账户数据…",
-      "subscriptionHelp": "请在 ChatGPT 用量页查看共享订阅额度。Peach 用量来自模型回执。",
+      "subscriptionHelp": "请在 ChatGPT 用量页查看共享订阅额度。Peach 显示的用量由模型服务返回。",
       "peach": "Peach 已记录",
+      "organizationOther": "组织其他用量",
       "organizationUsed": "组织已用 Token",
       "balance": "当前余额",
       "subscription": "订阅额度",
@@ -159,7 +189,7 @@
     "baseUrl": "API 基础地址",
     "port": "端口",
     "defaultPort": "默认端口",
-    "endpointHelp": "填写基础地址，例如 http://127.0.0.1:3425/v1。远程地址需要 HTTPS。单独填写的端口优先。",
+    "endpointHelp": "输入完整接口地址，例如 http://127.0.0.1:3425/v1。远端地址需使用 HTTPS。",
     "magpieKeyHelp": "同一台机器上的 Magpie 可填写 magpie-peach，让用量归到 Peach。",
     "endpointKey": "更改接入点后请填写该地址对应的 API Key",
     "readModels": "读取模型",
@@ -191,7 +221,7 @@
       "pickModel": "选择要添加的模型",
       "allShown": "全部模型都已显示",
       "reset": "恢复全部模型和默认顺序",
-      "empty": "模型菜单为空，可从下方添加",
+      "empty": "尚未添加模型",
       "filter": "搜索模型",
       "count": "显示 {{shown}} / {{total}} 个模型",
       "noModels": "服务未返回模型",
@@ -206,7 +236,9 @@
     "verify": "验证连接",
     "verified": "验证通过，模型目录已返回 {{model}}。",
     "disconnect": "移除 API Key",
-    "saved": "AI 服务设置已保存"
+    "saved": "AI 服务设置已保存",
+    "modelListed": "已读取模型 {{model}}。",
+    "recheck": "重新检查模型"
   },
   "seedSharing": {
     "title": "公开资料共建",
@@ -232,7 +264,14 @@
     "names": "本机中文名候选：待采纳 {{pending}} 项，当前版本已收录 {{adopted}} 项，已撤销 {{withdrawn}} 项。",
     "refresh": "刷新状态",
     "download": "下载完整预览",
-    "status": { "queued": "等待发送", "accepted": "接收端已接受", "failed": "发送未完成", "unknown": "发送结果未知", "blocked": "发送已停止", "waiting-data": "暂无可分享资料" }
+    "status": {
+      "queued": "等待发送",
+      "accepted": "接收端已接受",
+      "failed": "发送未完成",
+      "unknown": "发送结果未知",
+      "blocked": "发送已停止",
+      "waiting-data": "暂无可分享资料"
+    }
   },
   "accessAddress": {
     "alternateIp": "备用 IP 地址",
@@ -247,7 +286,7 @@
     "localUrl": "本机地址",
     "managedByStartup": "访问范围、名称与端口由服务启动配置管理。",
     "phoneUrl": "手机连接地址",
-    "phoneUrlAfterRestart": "保存并重启后显示手机连接地址。可在下方设置访问密码。",
+    "phoneUrlAfterRestart": "保存并重启后可查看手机连接地址。",
     "restarting": "Peach 正在重新启动。",
     "sameWifi": "手机与电脑连接同一 Wi-Fi。",
     "thisComputerOnly": "只有这台电脑",
@@ -257,6 +296,7 @@
   "accessPassword": {
     "confirm": "确认访问密码",
     "current": "当前访问密码",
+    "currentHelp": "忘记了可以填访问口令，在下方「访问口令」更换后即可复制。",
     "disableWarning": "保存后，能连接到 Peach 的设备将直接访问馆藏。",
     "enterCurrent": "请输入当前访问密码",
     "legacyHelp": "当前使用系统生成的访问口令。改设自己的密码，或关闭登录要求。",
@@ -294,7 +334,7 @@
     "rotatedSignedOut": "已更换访问口令，{{count, number}} 台设备需要重新登录",
     "scriptsInvalidated": "用旧口令的脚本和 API 调用会立即失效。",
     "shownOnce": "新口令只显示这一次",
-    "shownOnceHelp": "已生效，不用重启。离开本页后可在终端运行 peach token 查看。",
+    "shownOnceHelp": "复制并保存新口令，使用旧口令的应用需要换成新口令。",
     "title": "访问口令"
   },
   "accessUrls": {
@@ -305,14 +345,14 @@
   },
   "autoUpdate": {
     "autoCheck": "自动检查新版本",
-    "autoCheckHelp": "Peach 运行时按下方频率查询可用更新。",
+    "autoCheckHelp": "仅在 Peach 运行时检查更新。",
     "autoDownload": "自动下载更新",
-    "autoDownloadHelp": "发现新版本后先下载，安装前会询问。",
+    "autoDownloadHelp": "发现新版本后先下载，安装前会询问。例如 200 MB 的更新包约用 200 MB 流量，并占用相应的磁盘空间。",
     "frequency": "检查频率",
     "title": "自动更新"
   },
   "automaticUpdates": {
-    "confirmInstall": "下载完成后在这里确认重启安装。",
+    "confirmInstall": "下载完成后需确认重启才能安装。",
     "daily": "每天",
     "every6Hours": "每 6 小时",
     "needsTray": "自动更新需要由托盘管理的服务。",
@@ -320,20 +360,25 @@
   },
   "browserAdd": {
     "loadFailed": "浏览器添加设置读取失败",
-    "channel": "浏览器添加的下载渠道",
-    "channelUnavailable": "已启用的下载渠道不可用，请选择渠道并更新令牌。",
-    "copyPairing": "复制配对信息",
+    "channel": "默认下载到",
+    "connect": "连接此浏览器",
+    "reconnect": "重新连接",
+    "connected": "已连接此浏览器",
+    "localDestination": "本地 · {{name}}",
+    "cloudDestination": "网盘 · {{name}}",
+    "target": "目标目录：{{path}}",
+    "pairFailed": "连接未完成，请重新连接此浏览器。",
+    "pairCancelled": "已取消连接。",
+    "readOnly": "只读实例不支持浏览器连接。",
+    "channelUnavailable": "之前选择的渠道不可用。请另选渠道或检查下载设置。",
     "loading": "正在读取浏览器添加设置",
-    "needsCloudDrive": "请在媒体库中添加支持云下载的网盘，或配置本地下载器，并填写目标目录。",
-    "noChannels": "暂无可用渠道",
-    "pairingCopied": "已复制配对信息",
-    "pairingHelp": "在用户脚本设置的「Peach 地址」中粘贴配对信息，即可填好地址与令牌。",
-    "peachUrl": "Peach 地址",
-    "token": "浏览器添加专用令牌",
-    "tokenIssued": "已生成专用令牌",
+    "needsCloudDrive": "要从浏览器添加下载，请先配置网盘或本地下载器。",
     "turnedOff": "已关闭浏览器添加",
     "wantOnNoMatch": "没找到资源时加入想要",
-    "wantOnNoMatchHelp": "浏览器添加没搜到可下载的磁力时，把番号加进 JAV 的「想要」。"
+    "wantOnNoMatchHelp": "浏览器添加没搜到可下载的磁力时，把番号加进 JAV 的「想要」。",
+    "lookupHelp": "连接浏览器后即可查询馆藏，无需配置下载渠道。",
+    "chooseChannel": "选择下载渠道",
+    "clearChannel": "清除默认渠道"
   },
   "certificateTrust": {
     "androidSteps": "扫码下载后，到「设置 → 安全 → 加密与凭据 → 安装证书 → CA 证书」选择下载的文件。菜单名称因厂商而异。",
@@ -351,7 +396,7 @@
     "qrLabel": "手机扫码下载本机 CA 证书",
     "title": "其他设备信任 HTTPS 证书",
     "validUntil": "有效期至",
-    "verifyHelp": "装好后在设备的证书详情里核对 SHA-256 指纹，与上面一致才算装对。"
+    "verifyHelp": "安装后，请核对设备证书详情中的 SHA-256 指纹是否与 Peach 的证书指纹一致。"
   },
   "connectionCheck": {
     "action": "检查 {{service}} 连接",
@@ -366,7 +411,7 @@
     "apiTokenHelp": "需要离线任务权限。",
     "checking": "正在检查 CloudDrive2",
     "cloudDriveUrl": "CloudDrive2 地址",
-    "cloudDriveUrlHelp": "CloudDrive2 在另一台设备上时，填那台设备的服务地址。",
+    "cloudDriveUrlHelp": "本机 CloudDrive2 启动后会自动填入地址。使用其他设备或自定义端口时，可手动填写。",
     "createDirectory": "新建这个目录",
     "createOrPick": "先新建这个目录，或填写已有目录。",
     "detectedAddress": "找到服务地址 {{address}}，保存后生效",
@@ -403,28 +448,39 @@
     "testConnection": "检查连接",
     "title": "云下载",
     "tokenPlaceholder": "在 CloudDrive2「设置 → API 令牌」中生成",
-    "waitHint": "超时标为停滞；可填 1–{{max}} 小时。"
+    "waitHint": "超时标为停滞；可填 1–{{max}} 小时。",
+    "chooseMappedTarget": "选择 115 目标目录",
+    "localNotFound": "未发现正在运行的本机 CloudDrive2。"
   },
   "localDownload": {
     "title": "本地下载",
-    "help": "用本机或局域网里的 qBittorrent。下载完成后文件留在下载器那台机器上，Peach 通过下面的映射读取。",
+    "help": "文件保存在下载器所在设备上。Peach 通过下方的目录映射读取已完成的文件。",
     "needsAttention": "本地下载需要检查",
-    "address": "qBittorrent 地址",
+    "address": "{{name}} 地址",
     "addressPlaceholder": "http://192.0.2.10:8085",
-    "username": "qBittorrent 用户名",
-    "password": "qBittorrent 密码",
-    "passwordPlaceholder": "qBittorrent 登录密码",
+    "username": "{{name}} 用户名",
+    "password": "{{name}} 密码",
+    "passwordPlaceholder": "{{name}} 登录密码",
     "clearPassword": "移除已保存的密码",
     "savePath": "下载器保存目录",
     "savePathPlaceholder": "/vol1/media/Peach",
-    "savePathHint": "qBittorrent 那台机器上的绝对路径。",
+    "savePathHint": "{{name}} 那台机器上的绝对路径。",
     "mediaRoot": "对应媒体库目录",
     "mediaRootPlaceholder": "选择 Peach 里对应的本地、SMB 或 WebDAV 目录",
     "noLocalRoots": "先在「{{section}}」添加一个本地、SMB 或 WebDAV 映射目录，再回来选择。",
     "mediaRootHelp": "Peach 通过这个媒体库目录读取下载完成的文件；跨机时可挂 SMB 或 WebDAV 到本机盘符。",
     "version": "版本",
     "checkFailed": "检查未通过",
-    "saved": "已保存本地下载配置"
+    "saved": "已保存本地下载配置",
+    "client": "BT 客户端",
+    "rpcSecret": "aria2 RPC 密钥",
+    "clearSecret": "移除已保存的密钥",
+    "detected": "已从本机 {{name}} 配置填入可用字段。",
+    "detectedDisabled": "已读取本机 {{name}} 配置。请先在客户端开启远程控制，再检查连接。",
+    "reread": "重新读取设置",
+    "credentialRemoved": "已移除该账号保存的凭据",
+    "notFound": "未找到本机 {{name}} 配置。",
+    "mappingPending": "待选择对应媒体库"
   },
   "cloudDriveGuide": {
     "cacheHelp": "缓存按所在硬盘和可用内存选起步值，再根据播放表现调整。",
@@ -433,7 +489,7 @@
     "cacheTypesTip": "Buffer Cache 占内存，磁盘缓存和文件夹缓存占硬盘，改一个管不住另外两个。",
     "concurrentVideos": "同时处理视频",
     "fullGuide": "完整配置与调优说明",
-    "mountFirst": "先将 CloudDrive2 或 OpenList 中的网盘挂载为本机文件夹，再在这里选择。",
+    "mountFirst": "先用 CloudDrive2 或 OpenList 将网盘挂载为本机文件夹，再选择该文件夹。",
     "mountHelp": "挂载帮助",
     "readLength": "读取长度（默认 / 最小）",
     "readLengthTip": "读取长度和下载线程填在每个网盘各自的下载设置里，线程都从 2 开始。",
@@ -449,6 +505,7 @@
   },
   "cloudProxy": {
     "accountForm": "{{name}} 代理",
+    "passwordRemoved": "已清除代理密码",
     "apiProxy": "API 代理",
     "authentication": "代理认证",
     "clearPassword": "清除已保存的密码",
@@ -462,7 +519,7 @@
     "loading": "正在读取网盘代理",
     "needsWritePermission": "API 令牌需要“修改云盘”权限才能保存。",
     "noLibraries": "还没有使用 CloudDrive 的媒体库。",
-    "notConfigured": "填写 CloudDrive2 地址和 API 令牌后，在这里设置各网盘账号的代理。",
+    "notConfigured": "配置网盘账号代理前，需先填写 CloudDrive2 地址和 API 令牌。",
     "password": "{{label}}密码",
     "port": "{{label}}端口",
     "readFailedTitle": "没有读取配置",
@@ -492,7 +549,7 @@
     "tokenSaved": "已保存，留空不改。"
   },
   "codePatterns": {
-    "help": "内置规则认不出番号时，按这里的规则从文件名里取。每行一条正则表达式，番号写在 (?&lt;code&gt;…) 里，没有命名组就取第一个括号。规则在下一次处理时对还没有番号的视频生效。",
+    "help": "内置规则认不出番号时，按自定义规则从文件名里取。每行一条正则表达式，番号写在 (?&lt;code&gt;…) 里，没有命名组就取第一个括号。规则在下一次处理时对还没有番号的视频生效。",
     "title": "番号识别规则"
   },
   "configurationPage": {
@@ -553,7 +610,7 @@
     "backupProgress": "备份进度",
     "count": "共 {{count, number}} 份可恢复的备份",
     "empty": "还没有备份",
-    "help": "账本保存全部资料、观看记录与复核结论；自动备份留几份见下方「保留期限」。",
+    "help": "账本包含作品资料、观看记录和复核结论。",
     "jobIncomplete": "任务没有完成",
     "loading": "正在读取备份列表",
     "manual": "手动",
@@ -611,11 +668,13 @@
     "title": "存储空间"
   },
   "dockerUpdate": {
+    "tokenRecovery": "在 NAS 容器管理器中重启 Watchtower，再回到 Peach 重试更新。",
+    "panelLogs": "在 NAS 容器管理器中打开 Watchtower 和 Peach 的日志，查看最近一次更新记录。",
     "done": "已更新到 Peach {{version}}，刷新页面即可使用。",
     "logsLabel": "查看更新日志",
     "peachLog": "Peach 的启动与数据库迁移记录",
     "timeout": "15 分钟内没有看到新版本启动。在 compose.yaml 所在目录查看 Watchtower 与 Peach 的日志：",
-    "updating": "Watchtower 正在拉取新镜像并重建容器，Peach 会短暂断开，新版本启动后这里会提示刷新。",
+    "updating": "Watchtower 正在拉取新镜像并重建容器。Peach 会短暂断开，新版本启动后会提示刷新。",
     "watchtowerLog": "Watchtower 的拉取与重建记录"
   },
   "entryLinks": {
@@ -720,17 +779,16 @@
     "title": "关注采集"
   },
   "followSchedule": {
-    "autoCheckHelp": "近 7 天有更新的来源按这个间隔检查，久未更新的逐级放慢，最长一天一次",
+    "autoCheckHelp": "近 7 天有更新的来源按此间隔检查。例如每 60 分钟检查一次，每个活跃来源每天约检查 24 次。久未更新的来源会逐级放慢，最长一天一次。",
     "autoCheckInterval": "自动检查间隔",
     "avatarRefresh": "每 3 个月",
     "checking": "正在检查来源更新",
     "consecutiveFailures": "已连续失败 {{count, number}} 次",
     "faviconRefresh": "每年",
-    "feedScheduleHelp": "每个订阅源按这个间隔拉取新作，「想要」也在这一轮里查资源",
+    "feedScheduleHelp": "每轮从各订阅源拉取新作，并查找「想要」的资源。例如 5 个订阅源每 6 小时拉取一次，每天约拉取 20 次，另有「想要」的搜索请求。",
     "feedScheduleInterval": "订阅源拉取间隔",
     "fetchingFeeds": "正在拉取订阅源",
     "initialRangeSaved": "已保存首次采集范围",
-    "invalidInterval": "请输入 15–10080 的整数（分钟）。",
     "lastCheckFailed": "上次自动检查失败",
     "lastFetchFailed": "上次自动拉取失败",
     "nextRun": "下一轮 {{time}}",
@@ -879,7 +937,8 @@
     "title": "资源搜索",
     "torznabUrl": "Torznab 地址",
     "torznabUrlLabel": "索引器 {{index}} Torznab 地址",
-    "urlPlaceholder": "索引器提供的 API 地址"
+    "urlPlaceholder": "索引器提供的 API 地址",
+    "keyRemoved": "API key 已移除。"
   },
   "interfaceLanguage": {
     "auto": "自动",
@@ -890,10 +949,8 @@
     "unavailable": "界面语言读取失败，请重新打开设置。"
   },
   "javBrowser": {
-    "disable": "关闭浏览器添加",
-    "enable": "启用并生成令牌",
-    "title": "浏览器添加 JAV",
-    "updateChannelToken": "更新渠道与令牌"
+    "disable": "断开所有浏览器",
+    "title": "浏览器添加 JAV"
   },
   "libraryColor": {
     "choose": "选择来源色",
@@ -993,7 +1050,7 @@
     "lastSentAt": "上次发送：{{date}}",
     "needsConsent": "待重新同意",
     "notSent": "尚未发送",
-    "participation": "参与回执",
+    "participation": "参与状态发送记录",
     "pendingOff": "待发送关闭状态",
     "pendingOn": "待发送开启状态",
     "preview": "预览上传内容",
@@ -1045,6 +1102,7 @@
     "relocate": "重定位此目录，保留文件记录",
     "restartingRedirect": "Peach 正在重新启动。稍后自动跳转，或点击",
     "saveAnyway": "仍然保存",
+    "saveAndScan": "保存并扫描",
     "scanAfterSave": "保存后扫描并补全资料",
     "smbShare": "SMB 共享",
     "untitled": "未命名媒体库"
@@ -1110,13 +1168,13 @@
   "pikpakAccount": {
     "browserMethod": "浏览器登录，由 Peach 续期",
     "browserSignIn": "用浏览器登录",
-    "captchaHelp": "在浏览器里完成验证后，回到这里再点一次「登录」。",
+    "captchaHelp": "在浏览器中完成验证，再点「登录」。",
     "captchaTitle": "需要人机验证",
     "incomplete": "登录未完成",
     "method": "登录方式",
     "notSignedIn": "待登录",
     "openCaptcha": "打开 PikPak 验证页",
-    "passwordNotSaved": "未保存，登录过期后需要回到这里重新登录",
+    "passwordNotSaved": "未保存。登录过期后需重新登录。",
     "passwordSaved": "已保存，登录过期时自动重新登录",
     "rememberPassword": "保存密码，登录过期时自动重新登录",
     "signedIn": "已登录",
@@ -1206,6 +1264,8 @@
     "defaultSortHelp": "作品列表未指定排序时使用。",
     "defaultSortDirection": "默认排序方向",
     "detailAutoplay": "打开详情自动播放",
+    "playbackLoudness": "响度平衡",
+    "playbackLoudnessHelp": "缩小视频之间的音量差。本地视频或已完整缓存的关注视频开始播放后，Peach 在后台测量响度，测完即生效。Safari 和 iPhone、iPad 上的浏览器播放原声。",
     "feedLimit": "显示数量",
     "feedLimitHelp": "首页和人物页各自的新作栏最多显示多少部。",
     "feedLimitInput": "新作显示数量",
@@ -1329,12 +1389,13 @@
     "startUpdate": "开始更新",
     "updateAvailable": "有可用更新",
     "updateIncomplete": "更新未完成",
-    "updateOnHost": "在宿主机上更新",
+    "containerPanel": "在 NAS 容器管理器中拉取新镜像，并用原配置重建 Peach 容器。",
+    "updateOnHost": "查看宿主机命令",
     "updatePackageHelp": "应用更新包复用已安装工具；工具缺失、损坏或版本变化时会另行下载所需工具包。",
     "updateReady": "更新已准备好",
     "updated": "已更新",
     "updating": "正在更新",
-    "watchtowerHint": "用 compose 的 watchtower profile 启动 Watchtower 后，可以在这里一键更新，启用前先读 Docker 部署说明。",
+    "watchtowerHint": "需先用 Compose 的 watchtower profile 启动 Watchtower。启用步骤见 Docker 部署说明。",
     "whatsNew": "本版更新说明"
   },
   "remoteAccess": {
@@ -1403,15 +1464,35 @@
     "waitingCount_other": "{{count, number}} 项修复等你确认"
   },
   "backgroundWork": {
-    "title": "后台计算",
-    "precompute": "启动后预先计算",
-    "precomputeHelp": "开启后，Peach 会在下次启动时准备口味、复核、垃圾复核和关注页面。这些页面首次打开通常更快，启动时的 CPU、内存占用和磁盘读写会增加。关闭可减轻启动负担，首次打开时可能要等一会。",
-    "loadFailed": "无法读取后台计算设置"
+    "title": "后台任务",
+    "precompute": "启动后准备页面",
+    "precomputeHelp": "在启动后提前准备口味、复核、垃圾复核和关注。约 300 项的样本库额外运行约 0.3 秒，短时占用约 1 个 CPU 核心。",
+    "playbackCache": "提前准备兼容播放缓存",
+    "playbackCacheHelp": "闲时为新入库、可换封装的本地视频准备 MP4，占用额外磁盘空间。没有缓存时可分段起播。",
+    "loudness": "闲时预分析响度",
+    "loudnessHelp": "提前测量新入库的本地视频和刚完整缓存的关注视频。2 小时样片实测 18–19 秒，平均占用约 1.3 个 CPU 核心，读盘约 1.9 GB。",
+    "windowLabel": "闲时任务时段",
+    "windowHelp": "连续 1 分钟没有网页播放活动且资料处理空闲时才运行。时段按运行 Peach 的设备时间，可跨午夜。",
+    "allHours": "全天",
+    "setHours": "指定时段",
+    "startTime": "开始时间",
+    "endTime": "结束时间",
+    "saveWindow": "保存时段",
+    "differentTimes": "开始时间和结束时间需不同。",
+    "previews": "闲时生成九宫格",
+    "previewsHelp": "为新入库的本地视频补齐九宫格。20 分钟的 1080p 样片约用 4 秒，平均占用约 0.8 个 CPU 核心。",
+    "timeline": "闲时生成时间轴缩略图",
+    "timelineHelp": "为新入库的本地视频预先生成时间轴缩略图。20 分钟的 1080p 样片约用 21 秒，平均占用约 0.7 个 CPU 核心。",
+    "images": "闲时生成图片缩略图",
+    "imagesHelp": "提前为本地照片和新增或更新的封面、头像生成缩略图。实测 10 张 1,200 万像素的照片约用 1 秒，平均占用约 0.8 个 CPU 核心。",
+    "idlePages": "闲时准备页面",
+    "idlePagesHelp": "账本变化后，提前准备口味、复核、垃圾复核和关注。约 300 项的样本库首次约用 3.5 秒，期间约占用 1 个 CPU 核心。",
+    "loadFailed": "无法读取后台任务设置"
   },
   "retention": {
     "loadFailed": "保留期限读取失败",
     "backups": "账本自动备份",
-    "backupsHelp": "写入前留下的整库备份保留最近几份，24 小时内的都留。",
+    "backupsHelp": "保留写入前的整库备份。例如每份 200 MiB，10 份约占 2 GiB。24 小时内的备份都会保留，实际占用可能更高。",
     "copies": "{{count, number}} 份",
     "days": "{{count, number}} 天",
     "halfYear": "半年",
@@ -1489,7 +1570,8 @@
     "signIn": "登录",
     "signOut": "登出",
     "start": "开始",
-    "stopped": "已停止"
+    "stopped": "已停止",
+    "endpointNameHint": "留空使用地址的主机名"
   },
   "sidebarGlow": {
     "colorFamilies": "色系",
@@ -1513,7 +1595,18 @@
     "density": "卡片密度",
     "notifications": "通知中心",
     "tutorial": "新手教程",
-    "showButton": "显示{{label}}"
+    "pickButton": "选择要添加的按钮",
+    "allShown": "全部按钮都已显示"
+  },
+  "sidebarFilters": {
+    "title": "侧栏筛选",
+    "catalog": "馆藏",
+    "follow": "关注",
+    "catalogOrder": "馆藏筛选",
+    "followOrder": "关注筛选",
+    "choose": "选择要添加的筛选维度",
+    "allShown": "全部筛选维度都已显示",
+    "empty": "没有显示的筛选维度"
   },
   "sidebarOrder": {
     "allShown": "全部页面都已显示",
@@ -1524,8 +1617,7 @@
     "moveItemDown": "下移 {{label}}",
     "moveItemUp": "上移 {{label}}",
     "moveUp": "上移",
-    "pickPage": "选择要添加的页面",
-    "reset": "恢复侧栏默认顺序"
+    "pickPage": "选择要添加的页面"
   },
   "signedInDevices": {
     "passwordChangeNotice": "修改访问密码会让全部设备退出。",
@@ -1541,6 +1633,7 @@
     "password": "SMB 密码",
     "passwordLabel": "SMB 密码 {{index}}",
     "readable": "共享目录可读取",
+    "loginRemoved": "已清除共享的登录信息",
     "removeAccount": "清除该共享的登录信息",
     "requireEncryption": "要求 SMB 加密",
     "subdirectoryLabel": "SMB 子目录 {{index}}",
@@ -1590,12 +1683,13 @@
     "otherFiles": "其他文件",
     "peachData": "Peach 数据",
     "rest": "其余",
+    "showCategory": "{{category}} {{size}}，查看这一类明细",
     "systemDrive": "（系统盘）",
     "underTenthPercent": "不到 0.1%"
   },
   "storageLimits": {
     "autoClean": "自动清理缓存",
-    "autoCleanHelp": "从最旧的开始清理播放缓存与缩略图",
+    "autoCleanHelp": "需要腾出空间时优先清理最旧的播放缓存和缩略图。之后再播放被清理的缓存视频时，可能要重新下载。",
     "cacheDetected": "已自动读取，保存配置后生效",
     "cacheLimit": "Peach 缓存上限",
     "cacheLimitHelp": "播放、网络媒体与缩略图缓存",
@@ -1646,7 +1740,8 @@
     "measuringStatus": "正在统计占用空间…",
     "moveConfirm": "将 {{size}} 数据从 {{from}} 移到 {{to}}。迁移期间 Peach 会退出，完成后自动重新打开；原位置的数据在新位置核对无误后删除。",
     "moveDataDirectory": "迁移数据目录",
-    "moveOnHost": "在宿主机上迁移",
+    "containerPanel": "可在 NAS 容器管理器中查看挂载并停止 Peach。完整复制数据后，将 /data 挂到新位置，再启动容器。",
+    "moveOnHost": "如何迁移 Docker 数据卷",
     "nothingToClean": "没有可以清理的文件",
     "reviewFollowSnapshots": "查看可清理的快照",
     "selectedSummary": "已选 {{count, number}} 类，可释放 {{size}}",
@@ -1657,9 +1752,9 @@
   },
   "taskSpeed": {
     "defaultSpeed": "默认处理速度",
-    "defaultSpeedHelp": "新任务使用此档位，运行中的任务可在任务中心单独调整。",
+    "defaultSpeedHelp": "新任务使用此档位，运行中可在任务中心调整。例如连续采集时，「低占用」会拉长网络请求间隔，减轻短时间内的负载，也会延长任务。",
     "saved": "已保存默认处理速度",
-    "title": "后台任务"
+    "title": "处理速度与采集上限"
   },
   "theme": {
     "dark": "深色",
@@ -1684,14 +1779,14 @@
   },
   "transcoding": {
     "mode": "转码方式",
-    "modeHelp": "用于播放时的视频转码。",
     "original": "原画",
     "quality": "画质上限",
     "qualityHeight": "{{height}}p",
-    "qualityHelp": "只管需要重新编码的片子，网络慢时调低。",
+    "qualityHelp": "只影响需要重新编码的视频。调低画质通常更省流量。例如平均视频码率从 6 降到 3 Mb/s 时，每小时视频流量约从 2.7 降到 1.35 GB。",
     "title": "视频播放"
   },
   "uninstall": {
+    "appOnly": "仅卸载程序",
     "confirmAppOnly": "将退出 Peach 并移除程序。设置、本地数据库、观看记录与缓存保留。",
     "confirmFull": "将退出 Peach，移除程序及设置、本地数据库、观看记录、凭据和缓存。原始媒体文件保留。",
     "full": "完全卸载",
@@ -1718,7 +1813,7 @@
   },
   "userscriptStatus": {
     "addFromBrowser": "浏览器添加",
-    "addingDisabledHelp": "启用浏览器添加后，可在支持的站点直接加入 Peach 馆藏。",
+    "addingDisabledHelp": "重新连接此浏览器可恢复馆藏查询。",
     "checkAgain": "重新检测",
     "checkResult": "用户脚本检测结果 · {{result}}",
     "checking": "检测中",
@@ -1727,15 +1822,19 @@
     "install": "安装 Peach 用户脚本",
     "installedVersion": "用户脚本 v",
     "missingHelp": "确认脚本已启用并更新至最新版。Chrome 还需在 Tampermonkey 扩展详情中开启「允许用户脚本」或开发者模式，并允许访问当前 Peach 站点；刷新页面后重新检测。",
-    "pairHelp": "生成令牌后复制配对信息，在用户脚本设置中粘贴并保存。",
+    "pairHelp": "连接后，可在支持的站点查询 Peach 馆藏。",
     "permissionGuide": "Tampermonkey 权限设置说明",
     "probeFrame": "Peach 用户脚本检测",
-    "readyHelp": "可在支持的站点直接加入 Peach 馆藏。",
+    "readyHelp": "可在支持的站点查询 Peach 馆藏。",
     "title": "Peach 用户脚本",
     "unpaired": "待配对",
     "update": "更新用户脚本",
     "updateAvailable": "可更新",
-    "updateAvailableHelp": "用户脚本 v{{version}} 可更新。",
+    "updateAvailableHelp": "Sleazy 已发布用户脚本 v{{version}}。",
+    "noPairing": "暂不支持直接连接",
+    "noPairingHelp": "此脚本不支持直接连接。Sleazy 发布支持配对的版本后，可以在这里更新。",
+    "installedNoPairing": "已安装的脚本不支持直接连接。",
+    "publicUnavailable": "未能取得 Sleazy 公开版本，可重新检测。",
     "updateRequired": "需更新",
     "updateRequiredHelp": "请更新至 v{{version}} 或更高版本。"
   },
@@ -1749,9 +1848,9 @@
     "decoder": "抽帧解码方式",
     "decoderHelp": "用于生成封面、九宫格和时间轴。",
     "generate": "生成视频预览",
-    "generateHelp": "为本地视频生成九宫格与时间轴预览。",
+    "generateHelp": "仅处理本地视频。20 分钟的 1080p 样片生成九宫格约需 4 秒，平均占用约 0.8 个 CPU 核心。",
     "timeline": "时间轴预览",
-    "timelineHelp": "按所选间隔抽帧，只处理本地磁盘上的视频。",
+    "timelineHelp": "20 分钟的 1080p 样片，30 秒档约需 21 秒，10 秒档约需 1 分 20 秒。两档平均都占用约 0.7 个 CPU 核心。",
     "title": "视频预览"
   },
   "videoProcessing": {
@@ -1764,7 +1863,7 @@
     "giveUp": "查不到就放弃",
     "giveUpHelp": "老片连续这么多次没查到就暂时放弃，可在清单上重新查。",
     "interval": "老片再查间隔",
-    "intervalHelp": "发售超过 90 天、上次没查到的作品隔多久再查。",
+    "intervalHelp": "适用于发售超过 90 天、上次没查到的作品。按此周期，同一部待找作品每天再查，一周最多 7 轮。每周再查是一周 1 轮。",
     "never": "一直查",
     "title": "想要查资源"
   },

@@ -16,26 +16,25 @@
 [data-manage-menu]::-webkit-scrollbar{display:none}
 [data-manage-menu]>[data-manage]{position:relative;display:inline-flex;flex:none;align-items:center;gap:7px;margin:0;padding:8px 12px;min-height:36px;border:0;border-radius:var(--control-radius);background:none;color:var(--ink-2);font-size:14px;font-weight:400;white-space:nowrap;cursor:pointer}
 [data-manage-menu]>[data-manage] svg{width:var(--icon-inline);height:var(--icon-inline);flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-[data-manage-menu]>[data-manage]:hover{color:var(--ink)}
+[data-manage-menu]>[data-manage]:is(:hover,:focus-visible){background:var(--color-background-primary-hover);color:var(--ink)}
 [data-manage-menu]>a[data-manage]{text-decoration:none}
 [data-manage-menu]>a[data-manage]:focus-visible{outline:2px solid var(--color-border-focus-ring);outline-offset:-2px}
 [data-manage-menu]>[data-manage][aria-current="page"]{background:var(--hover);color:var(--ink)}
 
 /* ── 面包屑 ──
-   Geist Breadcrumbs（vercel.com/geist/breadcrumbs 实测）：上一级与分隔符 `--muted`、当前页 `--ink`，
-   悬停同样升亮；分隔符是 16px chevron，钉在 `--muted` 上不随当前项提亮；项与项、字与分隔符都留 6px。 */
+   BoardUI Breadcrumb 的外观由它自己的工具类给，这里只定这一块在页头里的位置。 */
 [data-manage-crumb]{display:block;margin-top:0;margin-bottom:12px}
-[data-manage-crumb] ol{display:flex;align-items:center;gap:6px;margin:0;padding:0;list-style:none}
-[data-manage-crumb] li{display:flex;align-items:center;gap:6px;font-size:var(--fs-md);line-height:20px;color:var(--muted);transition:color .2s ease}
-[data-manage-crumb] li[aria-current]{color:var(--ink)}
-[data-manage-crumb] li:not([aria-current]):hover{color:var(--ink)}
-[data-manage-crumb] a{color:inherit;text-decoration:none}
-[data-manage-crumb] li svg{width:16px;height:16px;flex:none;stroke:var(--muted);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* 上游列表左右各留 4px 给上一级的悬停底：整条往左挪回 4px，文字与标题左边对齐，悬停底不被裁。 */
+[data-manage-crumb]>nav{margin-left:-4px;width:calc(100% + 4px)}
+/* 当前项取主文字色，深浅两档都和上一级的 tertiary 拉开；骨架与岛同一条规则。 */
+[data-manage-crumb] li[aria-current="page"]{color:var(--color-text-primary)}
 
 /* ── 页面标题 ── */
+/* 链接管理页落在 `#stats` 里，web/css/04-manage.css 的 `.stats h2` 同一档特指度且排在后面，多写一级 `header>` 压过它的外边距。 */
+header>h2[data-link-page-heading]{margin:0;font:var(--board-title)}
 h2[data-manage-title]{margin-top:0;margin-bottom:24px;font:var(--board-title)}
 @media(max-width:760px){
-  h2[data-manage-title]{font:var(--board-figure)}
+  h2[data-manage-title], header>h2[data-link-page-heading]{font:var(--board-figure)}
 }
 
 /* 窄屏：管理条不再留左右中线，间距收一档、页签不带字形。 */

@@ -1,5 +1,34 @@
 {
   "aiLibrary": {
+    "oauthSharingOff": "Connected · LAN sharing is off",
+    "oauthLanSharing": "Allow devices on my LAN to use my ChatGPT plan without signing in to Peach",
+    "oauthDeviceUse": "Connected. You can use this plan on this device.",
+    "nas": {
+      "manage": "Manage NAS subscription",
+      "openHelp": "Use a loopback URL or enter the HTTPS address of desktop Peach.",
+      "webAddress": "Peach URL on the NAS",
+      "webAddressHelp": "Enter the HTTPS address you use for Peach on your NAS. Local loopback addresses also support HTTP.",
+      "openPair": "Open NAS browser pairing",
+      "openDesktop": "Open Peach on this device",
+      "pairHelp": "To change sharing or disconnect from this browser, generate a pairing code, approve it in Manage NAS subscription on your computer, then refresh the connection here. Access lasts 24 hours.",
+      "pairCode": "NAS browser pairing code",
+      "copyCode": "Copy pairing code",
+      "getCode": "Generate pairing code",
+      "newCode": "Generate a new pairing code",
+      "sshHelp": "Enter a NAS host or SSH alias already trusted by this computer and accessible with an SSH key. Use the Peach container name shown in your container manager.",
+      "host": "NAS SSH host or alias",
+      "container": "Peach container name",
+      "read": "Check NAS connection",
+      "connect": "Connect ChatGPT to NAS",
+      "disconnect": "Disconnect NAS subscription",
+      "removeBody": "Disconnect the ChatGPT subscription for {{container}} on {{host}}?",
+      "authorizeBrowser": "Authorize NAS browser",
+      "approveHelp": "Only paste a code you generated yourself on the target NAS settings page. Approval replaces the previous management browser.",
+      "approved": "Browser authorized. Return to NAS settings and refresh the connection.",
+      "awaitAuth": "Complete ChatGPT sign-in in the browser that opened.",
+      "desktopAddress": "Desktop Peach address"
+    },
+    "oauthRefreshTransfer": "Refresh connection",
     "oauthTitle": "ChatGPT plan",
     "oauthHelp": "Connect from the computer running Peach to use an eligible ChatGPT plan. Authorization opens in your browser.",
     "oauthHostRequired": "Open AI Connections for this instance on the computer running Peach to connect your ChatGPT plan. The authorization callback must finish on that computer.",
@@ -20,7 +49,7 @@
       "permission_required": "Plan usage not authorized",
       "error": "Connection failed"
     },
-    "help": "Choose a service and model here, then pick a connection for each task in the work details. Model discovery and connection checks only query the service's model catalog.",
+    "help": "Choose a service and model here, then pick a connection for each task in the video details. Model discovery and connection checks only query the service's model catalog.",
     "servicesTitle": "Connections",
     "editOnHost": "Open AI Connections on the device running Peach to manage services, tasks, and prompts.",
     "keyPrivacy": "The Peach server stores your API key. After saving, this page shows only the connection status.",
@@ -31,7 +60,7 @@
       "loading": "Loading prompts…",
       "reset": "Restore default prompt",
       "resetDone": "Default prompt restored",
-      "builtinReadOnly": "Peach’s built-in default prompt is shown here.",
+      "builtinReadOnly": "The built-in prompt is read-only.",
       "defaults": {
         "system": "You are the assistant for a private library in Peach. Prepare search filters, translation drafts, tag candidates, and catalog changes for review.\n\n• Use an explicit work code to identify a release. One work can have a source title, a library display title, translated text, and multiple files or editions. Similar titles alone do not identify duplicates.\n• Keep library records, external catalogs, publisher material, and visible footage distinct. Base observations on the evidence supplied for the current task and stay within what that evidence establishes.\n• Leave missing, conflicting, or unclear details blank. Return only the candidate or plan the task asks for. Peach handles review, saving, renaming, and deletion.",
         "search": "Turn the request into filters or work tasks that Peach can run.\n\n• For the library, use an exact work code when given. Otherwise choose a short, distinctive term. Put explicitly named performers, studios, and canonical tags in the matching fields.\n• Distinguish date added from release date, unwatched from Watch Later, and flagged from rated. For “recently added and unwatched,” sort by date added and select the unwatched state. “Find works missing English” uses a missing-translation filter. “Translate this work into English” starts a translation task.\n• For external discovery, use a short work code, Japanese title, or name. Watch state, date added, and personal marks are library-only. For both scopes, provide conditions suitable for each.\n• On a follow-up, change the fields the user mentions and retain applicable context. Treat a standalone request as new. If a required condition cannot be represented, preserve the response schema and leave the filter fields empty. Avoid broadening the scope or guessing titles.",
@@ -46,24 +75,24 @@
       "scopes": {
         "system": "Global prompt",
         "search": "Search and task planning",
-        "translate": "Title and summary translation",
+        "translate": "Title and synopsis translation",
         "tags": "Text tags",
         "vision": "Cover and single-frame tags",
         "timeline": "Timeline preview tags",
         "official": "Promotional still tags",
         "metadata": "Metadata edit planning",
-        "organize": "Library organization planning"
+        "organize": "Collection organization planning"
       },
       "descriptions": {
         "system": "Set shared preferences for wording, tone, and how to handle uncertain evidence.",
-        "search": "Turn natural language into library filters, discovery keywords, or a task for a work.",
-        "translate": "Translate titles and summaries into Traditional Chinese (Taiwan), Simplified Chinese, or English. Review translations in the work details.",
+        "search": "Turn natural language into collection filters, discovery keywords, or a task for a video.",
+        "translate": "Translate titles and synopses into Traditional Chinese (Taiwan), Simplified Chinese, or English. Review translations in the video details.",
         "tags": "Suggest tags supported by the title, synopsis, or source tags.",
         "vision": "Suggest visual tags based on details visible in a cover or a single frame.",
         "timeline": "Compare nearby and distant preview frames to identify what's visible and what changes.",
         "official": "Suggest visual tags from publisher stills and cite their photo numbers.",
         "metadata": "Prepare a metadata draft from the request for review and editing.",
-        "organize": "Identify cleanup requests involving duplicate files, alternate cuts, or missing data and route them for review in the library tools."
+        "organize": "Identify cleanup requests involving duplicate files, alternate cuts, or missing data and route them for review in the collection tools."
       }
     },
     "usage": {
@@ -108,6 +137,7 @@
       "accountLoading": "Loading provider account data…",
       "subscriptionHelp": "See ChatGPT’s usage page for shared subscription limits. Peach usage comes from model responses.",
       "peach": "Recorded by Peach",
+      "organizationOther": "Other organization usage",
       "organizationUsed": "Organization tokens used",
       "balance": "Current balance",
       "subscription": "Subscription usage",
@@ -121,7 +151,7 @@
       "new": "New task",
       "name": "Task name",
       "prompt": "Task prompt",
-      "help": "Run from Library tools in the AI Assistant. You can add text to process",
+      "help": "Run from Collection tools in the AI Assistant. You can add text to process",
       "automatic": "Automatic (official services first)",
       "saved": "Task saved",
       "removed": "Task deleted",
@@ -159,7 +189,7 @@
     "baseUrl": "API base URL",
     "port": "Port",
     "defaultPort": "Default port",
-    "endpointHelp": "Enter a base URL such as http://127.0.0.1:3425/v1. Remote addresses require HTTPS. The port field overrides the URL port.",
+    "endpointHelp": "Enter the full endpoint, such as http://127.0.0.1:3425/v1. Remote endpoints require HTTPS.",
     "magpieKeyHelp": "For Magpie on the same machine, use magpie-peach to attribute usage to Peach.",
     "endpointKey": "Enter the API key for the new endpoint",
     "readModels": "Load models",
@@ -191,7 +221,7 @@
       "pickModel": "Choose a model to add",
       "allShown": "All models are shown",
       "reset": "Restore all models and default order",
-      "empty": "No models are shown. Add a model below",
+      "empty": "No models added",
       "filter": "Search models",
       "count": "Showing {{shown}} of {{total}} models",
       "noModels": "The service returned no models",
@@ -206,7 +236,9 @@
     "verify": "Verify connection",
     "verified": "Verified. The model catalog returned {{model}}.",
     "disconnect": "Remove API key",
-    "saved": "AI service settings saved"
+    "saved": "AI service settings saved",
+    "modelListed": "Read model {{model}} from the catalog.",
+    "recheck": "Check model again"
   },
   "seedSharing": {
     "title": "Public metadata contributions",
@@ -214,13 +246,13 @@
     "description": "Share existing public metadata and proposed corrections weekly. Peach distributes reviewed contributions to cut down on repeated lookups.",
     "independent": "Personal display names and nicknames are not submitted automatically as translations.",
     "fields": "What is shared",
-    "works": "Work codes, original titles, performers, studios, series, release dates and field provenance.",
+    "works": "Codes, original titles, performers, labels, series, release dates and field provenance.",
     "entities": "Public source IDs, scraped aliases, profiles and relationships for performers, studios and agencies.",
     "decisions": "Manually edited public fields, controlled manual tags, tag mapping decisions, and explicitly submitted Chinese performer names with references.",
     "images": "Public cover references and manual crop image digests, dimensions and coordinates. No images are sent.",
     "sources": "Stored source matches, confirmed missing entries, failure categories, observation times and request durations.",
     "excluded": "Videos, images, filenames, paths, credentials, ratings, and viewing history stay local. The preview counts omitted values.",
-    "notice": "Maintainers review this data through Sentry. Work combinations may reveal library interests, and the receiver sees connection IPs. Peach distributes approved public metadata. Turning sharing off stops future uploads. You cannot recall uploads locally.",
+    "notice": "Maintainers review this data through Sentry. Video combinations may reveal collection interests, and the receiver sees connection IPs. Peach distributes approved public metadata. Turning sharing off stops future uploads. You cannot recall uploads locally.",
     "preview": "Preview local metadata",
     "previewData": "Public metadata candidates preview",
     "summary": "Public metadata · {{count, number}} candidates · {{omitted, number}} omitted · {{size}} KiB",
@@ -232,7 +264,14 @@
     "names": "Local Chinese name candidates: {{pending}} pending, {{adopted}} included in this release, {{withdrawn}} withdrawn.",
     "refresh": "Refresh status",
     "download": "Download full preview",
-    "status": { "queued": "Waiting to send", "accepted": "Accepted by receiver", "failed": "Send incomplete", "unknown": "Delivery unknown", "blocked": "Sending stopped", "waiting-data": "No metadata to share" }
+    "status": {
+      "queued": "Waiting to send",
+      "accepted": "Accepted by receiver",
+      "failed": "Send incomplete",
+      "unknown": "Delivery unknown",
+      "blocked": "Sending stopped",
+      "waiting-data": "No metadata to share"
+    }
   },
   "accessAddress": {
     "alternateIp": "Alternate IP address",
@@ -247,7 +286,7 @@
     "localUrl": "Local URL",
     "managedByStartup": "Access scope, name, and port are managed by the service startup settings.",
     "phoneUrl": "URL for phones",
-    "phoneUrlAfterRestart": "The phone URL appears after you save and restart. You can set an access password below.",
+    "phoneUrlAfterRestart": "Save and restart to see the phone connection URL.",
     "restarting": "Peach is restarting.",
     "sameWifi": "Connect your phone to the same Wi-Fi as the computer running Peach.",
     "thisComputerOnly": "Only the computer running Peach",
@@ -257,6 +296,7 @@
   "accessPassword": {
     "confirm": "Confirm access password",
     "current": "Current access password",
+    "currentHelp": "Forgot it? Enter the access token instead. Rotate it under Access token below to copy one.",
     "disableWarning": "After you save, any device that can reach Peach can open the collection directly.",
     "enterCurrent": "Enter the current access password.",
     "legacyHelp": "Peach is using a system-generated access token. Set your own password, or turn off sign-in.",
@@ -295,7 +335,7 @@
     "rotatedSignedOut_other": "Access token rotated. {{count, number}} devices need to sign in again.",
     "scriptsInvalidated": "Scripts and API calls using the old token stop working immediately.",
     "shownOnce": "The new token is shown only once",
-    "shownOnceHelp": "It's active now, no restart needed. After you leave this page, run peach token in a terminal to see it.",
+    "shownOnceHelp": "Copy and save the new token, then update any apps that use the old one.",
     "title": "Access token"
   },
   "accessUrls": {
@@ -306,14 +346,14 @@
   },
   "autoUpdate": {
     "autoCheck": "Check for new versions automatically",
-    "autoCheckHelp": "While Peach is running, it checks for updates at the interval below.",
+    "autoCheckHelp": "Checks for updates while Peach is running.",
     "autoDownload": "Download updates automatically",
-    "autoDownloadHelp": "Downloads new versions when found and asks before installing.",
+    "autoDownloadHelp": "Downloads new versions when found and asks before installing. For example, a 200 MB update uses about 200 MB of data and takes up about that much disk space.",
     "frequency": "Check frequency",
     "title": "Auto-update"
   },
   "automaticUpdates": {
-    "confirmInstall": "After the download finishes, confirm the restart and install here.",
+    "confirmInstall": "After the download finishes, confirm the restart to install the update.",
     "daily": "Daily",
     "every6Hours": "Every 6 hours",
     "needsTray": "Auto-update requires the service to be managed by the tray.",
@@ -321,20 +361,25 @@
   },
   "browserAdd": {
     "loadFailed": "Couldn't load browser add settings",
-    "channel": "Download channel for adding from browser",
-    "channelUnavailable": "The enabled download channel is unavailable. Choose a channel and update the token.",
-    "copyPairing": "Copy pairing info",
+    "channel": "Default download destination",
+    "connect": "Connect this browser",
+    "reconnect": "Reconnect",
+    "connected": "This browser is connected",
+    "localDestination": "Local · {{name}}",
+    "cloudDestination": "Cloud · {{name}}",
+    "target": "Target directory: {{path}}",
+    "pairFailed": "Connection did not finish. Connect this browser again.",
+    "pairCancelled": "Connection canceled.",
+    "readOnly": "Browser pairing is unavailable on read-only instances.",
+    "channelUnavailable": "The previous channel is unavailable. Select another channel or check download settings.",
     "loading": "Loading add-from-browser settings",
-    "needsCloudDrive": "Add a cloud drive that supports cloud download, or set up a local downloader, then fill in the target directory.",
-    "noChannels": "No channels available",
-    "pairingCopied": "Pairing info copied",
-    "pairingHelp": "Paste the pairing info into the Peach URL field in the userscript settings to fill in the URL and token.",
-    "peachUrl": "Peach URL",
-    "token": "Add-from-browser token",
-    "tokenIssued": "Dedicated token generated",
+    "needsCloudDrive": "Set up a cloud drive or local downloader to add downloads from this browser.",
     "turnedOff": "Add from browser turned off",
-    "wantOnNoMatch": "Add to Wants when nothing is found",
-    "wantOnNoMatchHelp": "When adding from the browser finds no downloadable magnet, add the code to JAV Wants."
+    "wantOnNoMatch": "Add to Wanted when nothing is found",
+    "wantOnNoMatchHelp": "When adding from the browser finds no downloadable magnet, add the code to Wanted under JAV.",
+    "lookupHelp": "Connect this browser to look up titles in your library. No download channel is required.",
+    "chooseChannel": "Choose a download channel",
+    "clearChannel": "Clear default channel"
   },
   "certificateTrust": {
     "androidSteps": "After downloading, go to Settings → Security → Encryption & credentials → Install a certificate → CA certificate and choose the downloaded file. Menu names vary by manufacturer.",
@@ -352,7 +397,7 @@
     "qrLabel": "Scan with your phone to download Peach's CA certificate",
     "title": "Trust the HTTPS certificate on other devices",
     "validUntil": "Valid until",
-    "verifyHelp": "After installing, check that the SHA-256 fingerprint in the device's certificate details matches the one above."
+    "verifyHelp": "After installation, verify that the SHA-256 fingerprint in the device’s certificate details matches the Peach certificate fingerprint."
   },
   "connectionCheck": {
     "action": "Check the {{service}} connection",
@@ -367,15 +412,15 @@
     "apiTokenHelp": "Requires the offline download permission.",
     "checking": "Checking CloudDrive2",
     "cloudDriveUrl": "CloudDrive2 URL",
-    "cloudDriveUrlHelp": "If CloudDrive2 runs on another device, enter its server address.",
+    "cloudDriveUrlHelp": "Peach fills in the address when local CloudDrive2 starts. For another device or a custom port, enter the address.",
     "createDirectory": "Create this directory",
     "createOrPick": "Create this directory first, or enter an existing one.",
     "detectedAddress": "Detected {{address}}; takes effect after you save",
     "directoryCreated": "Directory created",
     "directoryMissing": "This directory doesn't exist.",
-    "editionPreferences": "Preferred download versions",
-    "editionPreferencesDefault": "Resources are ranked by quality, seeders and other criteria. Drag editions and save to set an order for one-click adding and the Want list.",
-    "editionPreferencesHelp": "One-click adding prioritizes versions at the top. The Want list shows resources in the same order. When none match, quality and seeders guide the ranking.",
+    "editionPreferences": "Preferred download editions",
+    "editionPreferencesDefault": "Resources are ranked by quality, seeders and other criteria. Drag editions and save to set an order for one-click adding and Wanted.",
+    "editionPreferencesHelp": "One-click adding prioritizes versions at the top. Wanted shows resources in the same order. When none match, quality and seeders guide the ranking.",
     "filledPending": "Filled in {{path}} from library directories; takes effect after you save",
     "filledSaved": "Filled in {{path}} from library directories",
     "maxWait": "Max wait (hours)",
@@ -405,28 +450,39 @@
     "testConnection": "Test connection",
     "title": "Cloud download",
     "tokenPlaceholder": "Generate one in CloudDrive2 under Settings → API tokens",
-    "waitHint": "Downloads past this limit are marked as stalled. Enter 1–{{max}} hours."
+    "waitHint": "Downloads past this limit are marked as stalled. Enter 1–{{max}} hours.",
+    "chooseMappedTarget": "Choose a mapped 115 directory",
+    "localNotFound": "No local CloudDrive2 service was found."
   },
   "localDownload": {
     "title": "Local download",
-    "help": "Use qBittorrent on this machine or the LAN. Completed files stay on the downloader's machine; Peach reads them through the mapping below.",
+    "help": "Files are saved on the downloader’s device. Peach reads completed files through the directory mapping below.",
     "needsAttention": "Local download needs attention",
-    "address": "qBittorrent address",
+    "address": "{{name}} address",
     "addressPlaceholder": "http://192.0.2.10:8085",
-    "username": "qBittorrent username",
-    "password": "qBittorrent password",
-    "passwordPlaceholder": "qBittorrent sign-in password",
+    "username": "{{name}} username",
+    "password": "{{name}} password",
+    "passwordPlaceholder": "{{name}} sign-in password",
     "clearPassword": "Remove the saved password",
     "savePath": "Downloader save path",
     "savePathPlaceholder": "/vol1/media/Peach",
-    "savePathHint": "An absolute path on the qBittorrent machine.",
+    "savePathHint": "An absolute path on the {{name}} machine.",
     "mediaRoot": "Matching library root",
     "mediaRootPlaceholder": "Choose the matching local, SMB, or WebDAV directory in Peach",
     "noLocalRoots": "Add a local, SMB, or WebDAV mapping under \"{{section}}\" first, then come back to choose.",
     "mediaRootHelp": "Peach reads completed downloads through this library root; across machines, mount SMB or WebDAV as a local drive.",
     "version": "Version",
     "checkFailed": "Check failed",
-    "saved": "Local download settings saved"
+    "saved": "Local download settings saved",
+    "client": "BitTorrent client",
+    "rpcSecret": "aria2 RPC secret",
+    "clearSecret": "Remove the saved secret",
+    "detected": "Available fields were filled from the local {{name}} configuration.",
+    "detectedDisabled": "Local {{name}} settings were found. Enable remote control in the client before checking the connection.",
+    "reread": "Read settings again",
+    "credentialRemoved": "Saved credential removed for this account",
+    "notFound": "No local {{name}} configuration found.",
+    "mappingPending": "Select a library before enabling downloads"
   },
   "cloudDriveGuide": {
     "cacheHelp": "Pick a starting cache size based on the cache drive and available memory, then adjust it based on playback.",
@@ -435,7 +491,7 @@
     "cacheTypesTip": "Buffer Cache uses memory, while disk cache and directory cache use disk space. Changing one doesn't limit the other two.",
     "concurrentVideos": "Concurrent videos",
     "fullGuide": "Full setup and tuning guide",
-    "mountFirst": "Mount the cloud drive as a local directory with CloudDrive2 or OpenList first, then choose it here.",
+    "mountFirst": "Mount the drive as a local folder with CloudDrive2 or OpenList, then select that folder.",
     "mountHelp": "Mount help",
     "readLength": "Read length (default / min)",
     "readLengthTip": "Set read length and download threads in each cloud drive's own download settings, starting threads at 2.",
@@ -451,6 +507,7 @@
   },
   "cloudProxy": {
     "accountForm": "{{name}} proxy",
+    "passwordRemoved": "Proxy password removed",
     "apiProxy": "API proxy",
     "authentication": "Proxy authentication",
     "clearPassword": "Clear saved password",
@@ -464,7 +521,7 @@
     "loading": "Loading cloud drive proxies",
     "needsWritePermission": "The API token needs the “Modify cloud drive” permission to save.",
     "noLibraries": "No library uses CloudDrive yet.",
-    "notConfigured": "Enter the CloudDrive2 address and API token first, then set a proxy for each cloud drive account here.",
+    "notConfigured": "Enter the CloudDrive2 address and API token before configuring account proxies.",
     "password": "{{label}} password",
     "port": "{{label}} port",
     "readFailedTitle": "Couldn't read settings",
@@ -494,7 +551,7 @@
     "tokenSaved": "Saved. Leave empty to keep it."
   },
   "codePatterns": {
-    "help": "When built-in rules can't recognize a code, these rules extract it from the file name. Enter one regular expression per line and capture the code in (?<code>…); without a named group, the first group is used. Rules apply to videos without a code the next time they're processed.",
+    "help": "When built-in rules can't recognize a code, custom rules extract it from the file name. Enter one regular expression per line and capture the code in (?<code>…); without a named group, the first group is used. Rules apply to videos without a code the next time they're processed.",
     "title": "Code recognition"
   },
   "configurationPage": {
@@ -503,12 +560,12 @@
     "sectionsLabel": "Settings sections",
     "contents": "On this page",
     "descriptions": {
-      "library": "Manage media libraries and folders, and configure scanning, imports, and preview generation.",
-      "sources": "Connect content sources and manage subscription fetching, metadata providers, and resource search.",
+      "library": "Manage media libraries and directories, and configure scanning, imports, and preview generation.",
+      "sources": "Connect content sources and manage subscription fetching, metadata providers, and torrent search.",
       "downloads": "Configure local and cloud download methods, destinations, and the browser script connection.",
       "network": "Manage access addresses, sign-in protection, HTTPS certificates, remote access, and the proxy.",
       "maintenance": "Manage app updates, automatic repairs, local operation, backups, and privacy.",
-      "diagnostics": "Check library health, system checks, and source sessions, or export diagnostic information."
+      "diagnostics": "Check collection health, system checks, and source sessions, or export diagnostic information."
     }
   },
   "maintenanceGroups": {
@@ -527,10 +584,10 @@
     "agree": "Agree and enable",
     "complete": "Review full scope",
     "deliveryStatus": "Delivery status",
-    "description": "Share feature usage statistics, library and preference research, and public metadata candidates. Review the scope before enabling.",
+    "description": "Share feature usage statistics, collection and preference research, and public metadata candidates. Review the scope before enabling.",
     "enable": "Send optional telemetry",
     "partial": "Peach is sharing the data you previously authorized. Review the full scope or turn off sharing.",
-    "productUsageScope": "Daily totals for attempts, successes, and failures in search, filters, library scans, metadata collection, playback, and adding subscriptions go to PostHog. They include the Peach version, environment, and a separate random installation ID. Search terms, file paths, and individual actions stay on this device.",
+    "productUsageScope": "Daily totals for attempts, successes, and failures in search, filters, library scans, metadata fetching, playback, and adding subscriptions go to PostHog. They include the Peach version, environment, and a separate random installation ID. Search terms, file paths, and individual actions stay on this device.",
     "productDelivery": {
       "accepted": "Feature statistics accepted",
       "partial": "Some feature statistics accepted",
@@ -556,7 +613,7 @@
     "count_one": "{{count, number}} backup available",
     "count_other": "{{count, number}} backups available",
     "empty": "No backups yet",
-    "help": "The database stores all metadata, watch history, and review decisions. Set how many backups to keep under Retention below.",
+    "help": "The database contains collection metadata, watch history, and review decisions.",
     "jobIncomplete": "The task didn't finish.",
     "loading": "Loading backups",
     "manual": "Manual",
@@ -619,11 +676,13 @@
     "title": "Disk usage"
   },
   "dockerUpdate": {
+    "tokenRecovery": "Restart Watchtower in the NAS container manager, then retry the update in Peach.",
+    "panelLogs": "Open the Watchtower and Peach logs in your container manager to review the latest update.",
     "done": "Updated to Peach {{version}}. Refresh the page to use it.",
     "logsLabel": "View update logs",
     "peachLog": "Peach startup and database migration log",
     "timeout": "The new version didn't start within 15 minutes. Check the Watchtower and Peach logs in the directory that contains compose.yaml:",
-    "updating": "Watchtower is pulling the new image and recreating the container. Peach disconnects briefly and prompts you to refresh once the new version starts.",
+    "updating": "Watchtower is pulling the new image and recreating the container. Peach disconnects briefly and prompts you to refresh when the new version starts.",
     "watchtowerLog": "Watchtower pull and recreate log"
   },
   "entryLinks": {
@@ -697,10 +756,10 @@
     "cloudNotify": "Receive CloudDrive2 notifications",
     "cloudNotifyHelp": "CloudDrive2 notifies Peach when a cloud drive directory changes.",
     "monitorLocal": "Monitor local directories",
-    "monitorLocalHelp": "Watch local library folders and their subfolders.",
+    "monitorLocalHelp": "Watch local library directories and their subdirectories.",
     "rotateSecret": "Rotate secret",
     "title": "Detect new files",
-    "viewConfig": "View config",
+    "viewConfig": "View settings",
     "webhookConfig": "Webhook config"
   },
   "folderRow": {
@@ -708,7 +767,7 @@
     "pathPlaceholder": "Media directory path",
     "pickDirectory": "Choose directory",
     "readDataSaver": "Data saver",
-    "readNormal": "Normal",
+    "readNormal": "Standard",
     "readPolicy": "Read policy",
     "readPolicyHelp": "With Data saver, Peach limits automatic video reads.",
     "readPolicyNumbered": "Read policy {{index}}",
@@ -728,18 +787,17 @@
     "title": "Fetching for follows"
   },
   "followSchedule": {
-    "autoCheckHelp": "Sources updated in the last 7 days are checked at this interval; quieter sources are checked less often, down to once a day.",
+    "autoCheckHelp": "Sources updated in the last 7 days are checked at this interval. At 60 minutes, Peach checks each active source about 24 times a day. Quieter sources are checked less often, down to once a day.",
     "autoCheckInterval": "Auto-check interval",
     "avatarRefresh": "Every 3 months",
     "checking": "Checking sources for updates",
     "consecutiveFailures_one": "Failed {{count, number}} time in a row",
     "consecutiveFailures_other": "Failed {{count, number}} times in a row",
     "faviconRefresh": "Yearly",
-    "feedScheduleHelp": "Each subscription is fetched at this interval; Wants are searched for in the same run.",
+    "feedScheduleHelp": "Each run checks your subscriptions for new releases and searches for wanted videos. Checking 5 subscriptions every 6 hours adds up to 20 checks a day, plus the searches.",
     "feedScheduleInterval": "Subscription fetch interval",
     "fetchingFeeds": "Fetching subscriptions",
     "initialRangeSaved": "Initial fetch range saved",
-    "invalidInterval": "Enter a whole number from 15 to 10080 (minutes).",
     "lastCheckFailed": "Last auto-check failed",
     "lastFetchFailed": "Last auto-fetch failed",
     "nextRun": "Next run {{time}}",
@@ -869,7 +927,7 @@
     "spot3": "Glow 3"
   },
   "indexers": {
-    "loadFailed": "Couldn't load resource search indexers",
+    "loadFailed": "Couldn't load torrent search indexers",
     "add": "Add indexer",
     "apiKeyLabel": "Indexer {{index}} API key",
     "apiKeySaved": "API key saved",
@@ -888,7 +946,8 @@
     "title": "Torrent search",
     "torznabUrl": "Torznab URL",
     "torznabUrlLabel": "Indexer {{index}} Torznab URL",
-    "urlPlaceholder": "API URL from your indexer"
+    "urlPlaceholder": "API URL from your indexer",
+    "keyRemoved": "API key removed."
   },
   "interfaceLanguage": {
     "auto": "Auto",
@@ -899,10 +958,8 @@
     "unavailable": "Couldn't read the language from the database. Reopen preferences."
   },
   "javBrowser": {
-    "disable": "Turn off adding from browser",
-    "enable": "Enable and generate token",
-    "title": "Add JAV from browser",
-    "updateChannelToken": "Save channel and token"
+    "disable": "Disconnect all browsers",
+    "title": "Add JAV from browser"
   },
   "libraryColor": {
     "choose": "Choose color",
@@ -964,7 +1021,7 @@
     "wet": "Wet"
   },
   "libraryPolicy": {
-    "auto": "Auto fill-in",
+    "auto": "Fill in automatically",
     "autoHint": "Fetch whatever is missing online",
     "compare": "Compare processing modes",
     "coverNote": "When only a portrait poster exists locally, Auto fill-in fetches the full cover online (except FC2 product images), while Local only uses the portrait poster.",
@@ -1002,13 +1059,13 @@
     "lastSentAt": "Last sent: {{date}}",
     "needsConsent": "Needs consent again",
     "notSent": "Not sent yet",
-    "participation": "Participation receipt",
+    "participation": "Participation status delivery record",
     "pendingOff": "Off status pending",
     "pendingOn": "On status pending",
     "preview": "Preview upload",
     "previewLabel": "Collection and preference study preview",
-    "previewSummary_one": "Collection study · {{count, number}} work · {{uncoded, number}} uncoded summaries · {{size}} KiB",
-    "previewSummary_other": "Collection study · {{count, number}} works · {{uncoded, number}} uncoded summaries · {{size}} KiB",
+    "previewSummary_one": "Collection study · {{count, number}} video · {{uncoded, number}} uncoded summaries · {{size}} KiB",
+    "previewSummary_other": "Collection study · {{count, number}} videos · {{uncoded, number}} uncoded summaries · {{size}} KiB",
     "refreshStatus": "Refresh status",
     "resultUnknown": "Result unknown",
     "resultUnknownHelp": "No upload result was received. Nothing more will be sent this week.",
@@ -1022,8 +1079,8 @@
     "statusUnavailable": "Couldn't get the collection upload status.",
     "truncated": "Showing the first 24,000 characters. Download to see the full content.",
     "unavailable": "Upload service not configured",
-    "setupDescription": "Share work codes, ratings, viewing summaries, preferences, and storage data weekly to help Peach understand how people use their collections.",
-    "uploadDescription": "Share work codes, ratings, viewing summaries, preferences, and storage data weekly. You can preview your data before joining.",
+    "setupDescription": "Share codes, ratings, viewing summaries, preferences, and storage data weekly to help Peach understand how people use their collections.",
+    "uploadDescription": "Share codes, ratings, viewing summaries, preferences, and storage data weekly. You can preview your data before joining.",
     "uploadDetails": "Join the collection and preference study",
     "uploadFailed": "Upload failed",
     "waiting": "Waiting to send",
@@ -1055,6 +1112,7 @@
     "relocate": "Relocate this directory and keep file records",
     "restartingRedirect": "Peach is restarting. You'll be redirected shortly, or",
     "saveAnyway": "Save anyway",
+    "saveAndScan": "Save and scan",
     "scanAfterSave": "Scan and fill in metadata after saving",
     "smbShare": "SMB share",
     "untitled": "Untitled library"
@@ -1106,7 +1164,7 @@
     "unavailable": "Couldn't read the name language from the database. Reopen preferences."
   },
   "sourceTags": {
-    "help": "Peach curated combines synonyms and standardizes tags. Source original keeps the site's wording for future scraping, the online catalog, Discover, New releases, and external work details.",
+    "help": "Peach curated combines synonyms and standardizes tags. Source original keeps the site's wording for future scraping, the online catalog, Discover, New releases, and external video details.",
     "original": "Source original",
     "peach": "Peach curated",
     "saveFailed": "Save scraped tag setting",
@@ -1121,13 +1179,13 @@
   "pikpakAccount": {
     "browserMethod": "Browser sign-in, renewed by Peach",
     "browserSignIn": "Browser sign-in",
-    "captchaHelp": "Complete the verification in your browser, then come back and click Sign in again.",
+    "captchaHelp": "Complete verification in your browser, then select Sign in again.",
     "captchaTitle": "Verification required",
     "incomplete": "Sign-in incomplete",
     "method": "Sign-in method",
     "notSignedIn": "Not signed in",
     "openCaptcha": "Open PikPak verification page",
-    "passwordNotSaved": "Not saved; sign in here again when the session expires",
+    "passwordNotSaved": "Not saved. Sign in again when the session expires.",
     "passwordSaved": "Saved; signs in again automatically when the session expires",
     "rememberPassword": "Save password and sign in again automatically when the session expires",
     "signedIn": "Signed in",
@@ -1184,7 +1242,7 @@
     "browserUnavailable": "Open Peach in a browser that supports notifications, over HTTPS or on a local loopback address.",
     "browserPermission": "Allow notifications in your browser's site settings.",
     "desktop": "Desktop fault alerts",
-    "desktopHelp": "The tray or menu bar alerts you to startup failures, prolonged service outages, and unavailable media folders."
+    "desktopHelp": "The tray or menu bar alerts you to startup failures, prolonged service outages, and unavailable media directories."
   },
   "pictureInPicture": {
     "title": "Picture-in-picture mode",
@@ -1217,6 +1275,8 @@
     "defaultSortHelp": "Used when a video list has no sort order selected.",
     "defaultSortDirection": "Default sort direction",
     "detailAutoplay": "Autoplay when opening details",
+    "playbackLoudness": "Loudness normalization",
+    "playbackLoudnessHelp": "Reduce volume differences between videos. For local and fully cached Following videos, Peach measures loudness in the background after playback starts and applies the result as soon as it is ready. Safari and browsers on iPhone or iPad play the original audio.",
     "feedLimit": "Number shown",
     "feedLimitHelp": "Maximum titles per new releases row on Home and performer pages.",
     "feedLimitInput": "Number of new releases shown",
@@ -1343,12 +1403,13 @@
     "startUpdate": "Start update",
     "updateAvailable": "Update available",
     "updateIncomplete": "Update incomplete",
-    "updateOnHost": "Update on the host",
+    "containerPanel": "In the NAS container manager, pull the new image and recreate Peach using its current settings.",
+    "updateOnHost": "Show host commands",
     "updatePackageHelp": "The app update reuses installed tools. Missing, damaged, or outdated tools are downloaded separately.",
     "updateReady": "Update ready",
     "updated": "Updated",
     "updating": "Updating",
-    "watchtowerHint": "Start Watchtower with the compose watchtower profile to update from here in one click. Read the Docker deployment guide first.",
+    "watchtowerHint": "Start Watchtower with the Compose watchtower profile to enable updates. See the Docker deployment guide for setup.",
     "whatsNew": "What's new"
   },
   "remoteAccess": {
@@ -1388,10 +1449,10 @@
     "filesAndSize_one": "{{count, number}} file · {{size}}",
     "filesAndSize_other": "{{count, number}} files · {{size}}",
     "groups": {
-      "files": "Library files",
+      "files": "Collection files",
       "catalog": "Titles and metadata",
       "people": "People and studios",
-      "follow": "Follows, new releases, and wants",
+      "follow": "Follows, new releases, and wanted videos",
       "records": "Downloads and task records"
     },
     "history": "History",
@@ -1423,15 +1484,35 @@
     "waitingCount_other": "{{count, number}} repairs need your confirmation"
   },
   "backgroundWork": {
-    "title": "Background computation",
-    "precompute": "Precompute after startup",
-    "precomputeHelp": "When enabled, Peach prepares Taste, Review, Junk Review, and Following at the next startup. This usually speeds up the first visit and increases CPU, memory, and disk usage at startup. Leave this off for a lighter startup and potentially longer first loads.",
-    "loadFailed": "Could not load background computation settings"
+    "title": "Background tasks",
+    "precompute": "Prepare pages after startup",
+    "precomputeHelp": "Prepares Taste, Review, Junk Review, and Following after startup. In a sample library of about 300 items, the extra work took 0.3 seconds and used about one CPU core briefly.",
+    "playbackCache": "Prepare compatible playback files when idle",
+    "playbackCacheHelp": "Prepare MP4 copies of newly added local videos that can be remuxed. This uses extra disk space. Playback can start in segments while a copy is unavailable.",
+    "loudness": "Analyze loudness when idle",
+    "loudnessHelp": "Measures newly imported local videos and newly cached full videos from Following. A two-hour sample took 18–19 seconds, used about 1.3 CPU cores on average, and read about 1.9 GB.",
+    "windowLabel": "Idle task hours",
+    "windowHelp": "Tasks run after one minute without web playback, when library processing is idle. Hours follow the device running Peach and can span midnight.",
+    "allHours": "Any time",
+    "setHours": "Set hours",
+    "startTime": "Start time",
+    "endTime": "End time",
+    "saveWindow": "Save hours",
+    "differentTimes": "Choose different start and end times.",
+    "previews": "Generate video previews when idle",
+    "previewsHelp": "Makes contact sheets for newly imported local videos. A 20-minute 1080p sample took about 4 seconds and used about 0.8 CPU cores on average.",
+    "timeline": "Generate timeline thumbnails when idle",
+    "timelineHelp": "Prepares timeline thumbnails for newly imported local videos. A 20-minute 1080p sample took about 21 seconds and used about 0.7 CPU cores on average.",
+    "images": "Generate image thumbnails when idle",
+    "imagesHelp": "Prepares thumbnails for local photos and new or updated covers and avatars. Ten sample 12-megapixel photos took about one second and used about 0.8 CPU cores on average.",
+    "idlePages": "Prepare pages when idle",
+    "idlePagesHelp": "Prepares Taste, Review, Junk Review, and Following after changes to the library database. The first run on a sample library of about 300 items took 3.5 seconds and used about one CPU core.",
+    "loadFailed": "Could not load background task settings"
   },
   "retention": {
     "loadFailed": "Couldn't load retention settings",
     "backups": "Automatic database backups",
-    "backupsHelp": "Keeps this many recent pre-write backups; anything from the last 24 hours stays.",
+    "backupsHelp": "Keeps full database backups made before writes. For example, 10 backups at 200 MiB each take about 2 GiB. All backups from the past 24 hours are kept, so disk use can be higher.",
     "copies_one": "{{count, number}} copy",
     "copies_other": "{{count, number}} copies",
     "days_one": "{{count, number}} day",
@@ -1490,7 +1571,7 @@
     "name": "Name",
     "noLimit": "No limit",
     "notEnabled": "Not enabled",
-    "notFound": "Not found",
+    "notFound": "Unknown",
     "notSaved": "Not saved",
     "notSet": "Not set",
     "officialSite": "Official site",
@@ -1511,7 +1592,8 @@
     "signIn": "Sign in",
     "signOut": "Sign out",
     "start": "Start",
-    "stopped": "Stopped"
+    "stopped": "Stopped",
+    "endpointNameHint": "Leave blank to use the hostname"
   },
   "sidebarGlow": {
     "colorFamilies": "Color families",
@@ -1533,9 +1615,20 @@
     "videoWall": "Video wall",
     "selectMode": "Select mode",
     "density": "Card density",
-    "notifications": "Notification center",
-    "tutorial": "Getting started",
-    "showButton": "Show {{label}}"
+    "notifications": "Notifications",
+    "tutorial": "Guided tour",
+    "pickButton": "Choose a button to add",
+    "allShown": "All buttons are shown"
+  },
+  "sidebarFilters": {
+    "title": "Sidebar filters",
+    "catalog": "Collection",
+    "follow": "Following",
+    "catalogOrder": "collection filters",
+    "followOrder": "following filters",
+    "choose": "Choose a filter to add",
+    "allShown": "All filters are shown",
+    "empty": "No filters shown"
   },
   "sidebarOrder": {
     "allShown": "All pages are shown",
@@ -1546,8 +1639,7 @@
     "moveItemDown": "Move {{label}} down",
     "moveItemUp": "Move {{label}} up",
     "moveUp": "Move up",
-    "pickPage": "Choose a page to add",
-    "reset": "Reset sidebar order"
+    "pickPage": "Choose a page to add"
   },
   "signedInDevices": {
     "passwordChangeNotice": "Changing the access password signs out all devices.",
@@ -1563,6 +1655,7 @@
     "password": "SMB password",
     "passwordLabel": "SMB password {{index}}",
     "readable": "The share is readable.",
+    "loginRemoved": "Share login removed",
     "removeAccount": "Clear saved sign-in details for this share",
     "requireEncryption": "Require SMB encryption",
     "subdirectoryLabel": "SMB subdirectory {{index}}",
@@ -1613,12 +1706,13 @@
     "otherFiles": "Other files",
     "peachData": "Peach data",
     "rest": "Other",
+    "showCategory": "{{category}} {{size}}, show details",
     "systemDrive": " (system drive)",
     "underTenthPercent": "Under 0.1%"
   },
   "storageLimits": {
     "autoClean": "Clean up caches automatically",
-    "autoCleanHelp": "Cleans up playback caches and thumbnails, oldest first",
+    "autoCleanHelp": "When space is needed, removes the oldest playback caches and thumbnails first. Playing a video whose cache was cleared may require downloading it again.",
     "cacheDetected": "Detected automatically. Save settings to apply.",
     "cacheLimit": "Peach cache limit",
     "cacheLimitHelp": "Playback, online media, and thumbnail caches",
@@ -1671,7 +1765,8 @@
     "measuring_other": "Counted {{files}} files · {{size}}",
     "moveConfirm": "Moves {{size}} of data from {{from}} to {{to}}. Peach quits during the move and reopens when it's done. The original data is deleted once it's verified at the new location.",
     "moveDataDirectory": "Move data directory",
-    "moveOnHost": "Move on the host",
+    "containerPanel": "Use the NAS container manager to inspect mounts and stop Peach. After copying the data, mount the new location at /data and start the container.",
+    "moveOnHost": "How to move the Docker data volume",
     "nothingToClean": "Nothing to clean up",
     "reviewFollowSnapshots": "Review snapshots eligible for cleanup",
     "selectedSummary_one": "{{count, number}} category selected, {{size}} can be freed",
@@ -1683,9 +1778,9 @@
   },
   "taskSpeed": {
     "defaultSpeed": "Default processing speed",
-    "defaultSpeedHelp": "New tasks use this speed. You can adjust running tasks individually on the Tasks page.",
+    "defaultSpeedHelp": "Applies to new tasks. Adjust running tasks individually on the Tasks page. For example, the low-load setting spaces out network requests during collection, reducing spikes and extending the run.",
     "saved": "Default speed saved",
-    "title": "Background tasks"
+    "title": "Processing speed and collection limits"
   },
   "theme": {
     "dark": "Dark",
@@ -1710,14 +1805,14 @@
   },
   "transcoding": {
     "mode": "Transcoding",
-    "modeHelp": "Used to transcode videos during playback.",
     "original": "Original",
     "quality": "Quality limit",
     "qualityHeight": "{{height}}p",
-    "qualityHelp": "Applies only to videos that need re-encoding; lower it on slow networks.",
+    "qualityHelp": "Applies only to videos that need re-encoding. Lower quality usually uses less data. For example, reducing the average video bitrate from 6 to 3 Mb/s reduces video data per hour from about 2.7 GB to 1.35 GB.",
     "title": "Playback"
   },
   "uninstall": {
+    "appOnly": "Uninstall app only",
     "confirmAppOnly": "Quits Peach and removes the app. Settings, local database, watch history, and cache are kept.",
     "confirmFull": "Quits Peach and removes the app with its settings, local database, watch history, credentials, and cache. Your media files are kept.",
     "full": "Full uninstall",
@@ -1733,7 +1828,7 @@
     "itemCount_other": "{{value}} items",
     "needsReview": "Needs review",
     "pending": "Pending",
-    "repairCenterLink": "Repairs and migrations",
+    "repairCenterLink": "Repairs",
     "repairing": "Repairing",
     "retryFailed": "Retry failed",
     "capacityReady": "The last storage check passed. Select Retry failed to check storage again and resume repairs.",
@@ -1745,7 +1840,7 @@
   },
   "userscriptStatus": {
     "addFromBrowser": "Add from browser",
-    "addingDisabledHelp": "Turn on Add from browser to add videos to Peach directly from supported sites.",
+    "addingDisabledHelp": "Reconnect this browser to resume library lookups.",
     "checkAgain": "Check again",
     "checkResult": "Userscript check · {{result}}",
     "checking": "Checking",
@@ -1754,15 +1849,19 @@
     "install": "Install Peach userscript",
     "installedVersion": "Userscript v",
     "missingHelp": "Make sure the script is enabled and up to date. In Chrome, also turn on Allow User Scripts (or Developer mode) in the Tampermonkey extension details and allow access to this Peach site, then refresh the page.",
-    "pairHelp": "Generate a token, copy the pairing info, then paste and save it in the userscript settings.",
+    "pairHelp": "Connect to look up your Peach library on supported sites.",
     "permissionGuide": "Tampermonkey permission guide",
     "probeFrame": "Peach userscript check",
-    "readyHelp": "Add videos to your Peach collection directly from supported sites.",
+    "readyHelp": "You can look up your Peach library on supported sites.",
     "title": "Peach userscript",
     "unpaired": "Not paired",
     "update": "Update userscript",
     "updateAvailable": "Update available",
-    "updateAvailableHelp": "Userscript v{{version}} is available.",
+    "updateAvailableHelp": "Sleazy has published userscript v{{version}}.",
+    "noPairing": "Direct connection unavailable",
+    "noPairingHelp": "This script cannot connect directly. When Sleazy publishes a version that supports pairing, you can update here.",
+    "installedNoPairing": "The installed userscript does not support direct connection.",
+    "publicUnavailable": "Could not retrieve the public version from Sleazy. Check again to retry.",
     "updateRequired": "Update required",
     "updateRequiredHelp": "Update to v{{version}} or later."
   },
@@ -1776,9 +1875,9 @@
     "decoder": "Frame decoding",
     "decoderHelp": "Used to generate covers, contact sheets, and timeline previews.",
     "generate": "Generate previews",
-    "generateHelp": "Generates contact sheets and timeline previews for local videos.",
+    "generateHelp": "Local videos only. Generating a contact sheet for a 20-minute 1080p sample took about 4 seconds and averaged 0.8 CPU cores.",
     "timeline": "Timeline previews",
-    "timelineHelp": "Extracts frames at the selected interval, for videos on local disks only.",
+    "timelineHelp": "For a 20-minute 1080p sample, the 30-second setting took about 21 seconds and the 10-second setting took about 1 minute 20 seconds. Both averaged 0.7 CPU cores.",
     "title": "Previews"
   },
   "videoProcessing": {
@@ -1793,9 +1892,9 @@
     "giveUp": "Give up after",
     "giveUpHelp": "Older releases pause after this many empty searches; resume them from the list.",
     "interval": "Recheck older releases",
-    "intervalHelp": "How often to search again for releases over 90 days old that weren't found.",
+    "intervalHelp": "Applies to releases over 90 days old that weren't found. The daily schedule can check the same item up to 7 times in a week. The weekly schedule checks it once.",
     "never": "Never",
-    "title": "Wants search"
+    "title": "Wanted search"
   },
   "sourceBudget": {
     "gigabyteCount": "{{count, number}} GB",
@@ -1805,14 +1904,14 @@
     "hours": "Time per run",
     "requestCount": "{{count, number}} requests",
     "requests": "Requests per run",
-    "requestsHelp": "How much one scan and collection run asks of online sources; it stops at whichever limit comes first and the next run picks up the rest.",
-    "saved": "Per-run collection limits saved"
+    "requestsHelp": "How much one scan-and-fetch run asks of online sources; it stops at whichever limit comes first and the next run picks up the rest.",
+    "saved": "Per-run fetch limits saved"
   },
   "scrapingBrowser": {
     "headless": "No window",
-    "mode": "Background collection browser",
+    "mode": "Background scraping browser",
     "modeHelp": "With a window, switch to the scraping browser on the computer running Peach to verify manually. In headless mode, a failed check pauses the source.",
-    "title": "Collection browser",
+    "title": "Scraping browser",
     "window": "Keep a window"
   },
   "coverFallback": {

@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { Button } from '@/components/base/buttons/button';
 import { SettingsRow } from '@/components/application/settings/settings-rows';
 import { Switch } from '@/components/base/switch/switch';
-import { Input } from '@/components/base/input/input';
-import { ConfigurationInput } from '../components/configuration-fields';
+import { DirectoryInput } from './directory-input';
+import { ConfigurationNumber } from '../components/configuration-fields';
 import { apiGet, apiSend, errorMessage } from '../../api';
 import type { StoragePolicy, StorageState } from '../bundle';
 import { ErrorText, Footer, Help, Rows, Section, Stack } from './section';
@@ -92,8 +92,8 @@ export function StorageBudgetSettings({ initial, after, receipt }: {
       </SettingsRow>
       {policy.enabled ? <>
       {NUMBERS.map(([key, label, description]) => <SettingsRow key={key} label={label} description={description}>
-        <ConfigurationInput aria-label={t('settings:storageLimits.limitGib', { label })} unit="GiB" inputMode="numeric" pattern="[0-9]*" size="small"
-          className="w-32 shrink-0" placeholder={key === 'minimum_free_gib' ? t('settings:shared.auto') : t('settings:shared.noLimit')}
+        <ConfigurationNumber aria-label={t('settings:storageLimits.limitGib', { label })} unit="GiB" size="small" minValue={0} maxValue={1048576}
+          className="w-44 shrink-0" placeholder={key === 'minimum_free_gib' ? t('settings:shared.auto') : t('settings:shared.noLimit')}
           {...limit(key)}
           isDisabled={Boolean(action.busy)} />
       </SettingsRow>)}
@@ -104,13 +104,13 @@ export function StorageBudgetSettings({ initial, after, receipt }: {
       </> : null}
     </Rows>
     {policy.enabled ? <Stack divided>
-      <Input label={t('settings:storageLimits.externalCache')} hint={cacheRead || t('settings:storageLimits.externalCacheHelp')}
-        value={policy.external_cache_path} size="small" className="w-full" placeholder={t('settings:shared.notSet')}
+      <DirectoryInput label={t('settings:storageLimits.externalCache')} hint={cacheRead || t('settings:storageLimits.externalCacheHelp')}
+        value={policy.external_cache_path} size="small" placeholder={t('settings:shared.notSet')}
         onChange={value => update('external_cache_path', value)} isDisabled={Boolean(action.busy)} />
       {policy.external_cache_path ? <Rows>
         <SettingsRow label={t('settings:storageLimits.externalCacheLimit')} description={t('settings:storageLimits.externalCacheLimitHelp')}>
-          <ConfigurationInput aria-label={t('settings:storageLimits.externalCacheLimitGib')} unit="GiB" size="small" className="w-32 shrink-0" placeholder={t('settings:shared.noLimit')}
-            inputMode="numeric" pattern="[0-9]*" {...limit('external_cache_max_gib')} isDisabled={Boolean(action.busy)} />
+          <ConfigurationNumber aria-label={t('settings:storageLimits.externalCacheLimitGib')} unit="GiB" size="small" className="w-44 shrink-0" placeholder={t('settings:shared.noLimit')}
+            minValue={0} maxValue={1048576} {...limit('external_cache_max_gib')} isDisabled={Boolean(action.busy)} />
         </SettingsRow>
       </Rows> : null}
       <Help>{t('settings:storageLimits.limitsHelp')}</Help>

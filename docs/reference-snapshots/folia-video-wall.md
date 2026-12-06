@@ -1,6 +1,6 @@
 # Folia 播放墙取证与 Peach 适配
 
-本文件是人工取证与实现判断，不登记到 `docs/reference-sources.json`：人工笔记不能被线上原文覆盖。原文登记为 `folia-wall-blocks` 和 `folia-wall-style`，保存在 [矩形块模板](upstream/folia-block-templates.ts) 与 [墙面样式](upstream/folia-wall.css)。
+本文件是人工取证与实现判断，不登记到 `docs/reference-sources.json`：人工笔记不能被线上原文覆盖。上游的矩形块模板与墙面样式登记为 `folia-wall-blocks` 和 `folia-wall-style`。
 
 ## 证据
 

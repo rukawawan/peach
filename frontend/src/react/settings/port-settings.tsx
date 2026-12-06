@@ -1,4 +1,5 @@
 /* 本机端口与已保存媒体配置使用同一份修订号。 */
+import { writeClipboardText } from '../../ui-kit/clipboard';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Button } from '@/components/base/buttons/button';
 import { Input } from '@/components/base/input/input';
@@ -9,7 +10,7 @@ import type { ConfigurationGroupProps } from '../bundle';
 import { Note } from '../components/note';
 import { ConfigurationChoice, ConfigurationInput } from '../components/configuration-fields';
 import { RESTART_REDIRECT_MS } from '../restart-redirect';
-import { ErrorText, Footer, Help, Section, Stack } from './section';
+import { Footer, Help, Section, Stack } from './section';
 import { busyProps, useAction } from './use-action';
 import { bodyFieldErrors, serverLabel } from '../../core/server-text';
 import { t } from '../../i18n';
@@ -80,9 +81,7 @@ export function PortSettings({ data, receipt }: ConfigurationGroupProps) {
     {editable ? <>
       {network?.editable ? <>
         <ConfigurationChoice id="configHost" label={t('settings:accessAddress.whoCanConnect')} value={host} onChange={setHost} options={HOST_OPTIONS}
-          isDisabled={Boolean(action.busy)} isInvalid={Boolean(fields.host)}>
-          {fields.host ? <ErrorText>{fields.host}</ErrorText> : null}
-        </ConfigurationChoice>
+          isDisabled={Boolean(action.busy)} isInvalid={Boolean(fields.host)} errorMessage={fields.host} />
         {host === '0.0.0.0' ? <ConfigurationInput id="configMdnsName" data-settings-field="mdns_name" label={t('settings:accessUrls.lanUrl')} value={name}
           onChange={value => { setName(value); validation.update('mdns_name'); }}
           onBlur={() => validation.update('mdns_name', nameError(name))}
@@ -108,7 +107,7 @@ function Address({ label, value, receipt }: { label: string; value: string; rece
   return <div className="flex min-w-0 flex-col gap-2">
     <div className="flex min-w-0 flex-wrap items-end gap-2">
       <Input className="min-w-0 flex-1" label={label} value={value} isReadOnly autoComplete="off" />
-      <Button variant="secondary" aria-label={t('settings:accessAddress.copyLabel', { label })} onClick={() => void action.run('copy', () => navigator.clipboard.writeText(value),
+      <Button variant="secondary" aria-label={t('settings:accessAddress.copyLabel', { label })} onClick={() => void action.run('copy', () => writeClipboardText(value),
         () => receipt(t('settings:accessAddress.copied')))}>{t('settings:accessAddress.copyUrl')}</Button>
     </div>
     {action.error ? <Help role="status">{t('settings:accessAddress.copyFailed')}</Help> : null}

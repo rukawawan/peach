@@ -45,10 +45,10 @@ function GlowPicker({ host: at }: { host: GlowPickerHost }) {
       </header>
       <GlowPresetGrid store={store} label={t('settings:glowPicker.glow')} hidden={!glow.on} />
       <p data-glow-head="" data-glow-sub=""><span>{t('settings:glowPicker.accentColor')}</span></p>
-      <div data-accent-grid="" role="group" aria-label={t('settings:glowPicker.accentColor')}>
+      <div data-accent-grid="" role="radiogroup" aria-label={t('settings:glowPicker.accentColor')}>
         {/* 强调色那一排同样不带颜色：球拿的就是这一档真会写上去的 400 与 600 两级。 */}
         {ACCENT_CHOICES.map(([key, label]) => (
-          <button type="button" key={key} data-glow-chip="" data-accent={key} aria-pressed={key === accent}
+          <button type="button" key={key} data-glow-chip="" data-accent={key} role="radio" aria-checked={key === accent}
             title={label} aria-label={label} onClick={() => chooseAccent(key, store)}>
             <span data-glow-ball="" aria-hidden="true" data-accent-ball={key} />
           </button>

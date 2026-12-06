@@ -2,8 +2,8 @@
  *
  * 两行读同一个端点（`/api/feeds/discoveries`），资料页多带一个 `entity`；查询键同族
  * （`['feed-new', 实体 id | 'home']`），一处改了合集开关，按 `['feed-new']` 一次就能把两行都作废。
- * 卡片的 HTML 仍由壳拼（`feedRowHtml`）：封面取景、版次字样与那条连接方式的 Note 都是遗留层
- * 那一份，取图失败时的兜底链也直接改节点。 */
+ * 卡片的 HTML 仍由壳拼（`feedRowHtml`）：封面取景与版次字样都是遗留层那一份，取图失败时的兜底链
+ * 也直接改节点。连不上图片主机的那条 Note 由 `FeedNewRow` 按 `coverNetwork` 画。 */
 import { appSettingsStore } from '@peach/appearance';
 import type { CoverState } from '@peach/card-art';
 import { api } from '@peach/legacy/core';
@@ -28,9 +28,11 @@ export interface FeedNew {
   items: FeedNewItem[];
   html: string;
   fetching?: boolean;
+  /** 最近一轮取封面断在连接上的部数；这一行全都有封面时记 0，不提示。 */
+  coverNetwork?: number;
 }
 
-/** 壳拼的整段 HTML：连不上图片主机时的 Note 与一排卡（`feedNewCardHtml`）。 */
+/** 壳拼的一排卡（`feedNewCardHtml`）。 */
 export type FeedRowHtml = (data: FeedDiscoveries | null, allHref?: string) => string;
 
 /** 有封面还在取时多久重取这一行。一张图取回来要几秒，更密只是重复读到同一份。 */
@@ -53,7 +55,9 @@ export async function fetchFeedNew(entityId: number | null, rowHtml: FeedRowHtml
   const items = data.items || [];
   // 首页那一行在行尾带「查看全部新作」，资料页那一行只列这个人的，不带。
   const html = rowHtml(data, entityId ? '' : '/jav?tab=releases');
-  return { items, html, fetching: items.some(item => item.cover_state === 'fetching') };
+  const unreachable = Number(data.cover_network) || 0;
+  return { items, html, fetching: items.some(item => item.cover_state === 'fetching'),
+    coverNetwork: unreachable > 0 && items.some(item => !item.has_cover) ? unreachable : 0 };
 }
 
 export const feedNewOptions = (entityId: number | null, rowHtml: FeedRowHtml) => ({
@@ -69,14 +73,15 @@ export const postFeedAction = (feedId: number, action: string): Promise<void> =>
   (api('/api/feeds/discovery', { method: 'POST', body: JSON.stringify({ action, ids: [feedId] }) }) as Promise<unknown>)
     .then(() => undefined, () => undefined);
 
-export async function applyFeedBatch(action: string, ids: readonly number[]): Promise<void> {
-  await apiSend('/api/feeds/discovery', { action, ids });
+export async function applyFeedBatch(action: string, ids: readonly number[]): Promise<number[]> {
+  const result = await apiSend<{ changed_ids?: number[] }>('/api/feeds/discovery', { action, ids, only_new: action === 'want' });
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: ['feed-new'] }),
     queryClient.invalidateQueries({ queryKey: ['jav-releases'] }),
     queryClient.invalidateQueries({ queryKey: ['jav-discoveries'] }),
     invalidateWants(),
   ]);
+  return result.changed_ids ?? [];
 }
 
 /** 首页那一行（`feed-new` island）。宿主是 `index.html` 里那块常驻的 `#feedNew`：岛的根挂在它

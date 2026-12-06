@@ -179,10 +179,12 @@ describe('设计决定：作品卡、管理页与复核', () => {
         return value;
       };
       return {
-        body: probe('font: var(--board-body)'), caption: probe('font: var(--board-caption)'),
-        md: probe('font-size: var(--fs-md)'), muted: probe('color: var(--muted)'), text: probe(''),
-        ground: probe('background: var(--ground)'), tungsten: probe('background: var(--tungsten)'),
-        overlay: probe('background: var(--overlay-5); border: 1px solid var(--border-10)'),
+        body: probe('font: 400 var(--text-body-regular)/var(--text-body-regular--line-height) var(--font-sans)'),
+        caption: probe('font: 400 var(--text-caption-1-regular)/var(--text-caption-1-regular--line-height) var(--font-sans)'),
+        md: probe('font-size: var(--text-body-regular)'), muted: probe('color: var(--color-text-secondary)'), text: probe(''),
+        ground: probe('background: var(--color-background-secondary-default)'), tungsten: probe('background: var(--color-border-focus-ring)'),
+        overlay: probe('background: color-mix(in srgb, var(--color-text-primary) 5%, transparent);'
+          + ' border: 1px solid color-mix(in srgb, var(--color-text-primary) 10%, transparent)'),
         ...Object.fromEntries(Object.entries(wanted).map(([key, selector]) => [key, pick(root.querySelector(selector))])),
       };
     }, selectors);
@@ -276,7 +278,7 @@ describe('设计决定：作品卡、管理页与复核', () => {
       assert.deepEqual([mix.fontSize, mix.lineHeight], ['14px', '20px'], '网格里的 Mix 卡没取页面正文那一档');
       assert.equal(mixTitle.letterSpacing, 'normal', '网格里的 Mix 标题带着字距');
       assert.ok(Math.abs(parseFloat(mixTitle.lineHeight) - parseFloat(md.fontSize) * 1.45) < .5,
-        `网格里的 Mix 标题行高 ${mixTitle.lineHeight}，不是 --fs-md 的 1.45 倍`);
+        `网格里的 Mix 标题行高 ${mixTitle.lineHeight}，不是正文字号的 1.45 倍`);
 
       await page.goto(new URL('/trash', page.url()).href, { waitUntil: 'load' });
       await page.locator('#grid [data-media-card][data-variant="resource"]').first().waitFor({ timeout: 15_000 });
@@ -457,7 +459,7 @@ describe('设计决定：作品卡、管理页与复核', () => {
         };
       });
       assert.deepEqual(read.glyphs, [[true, true], [true, true], [true, true]], `批量条的字形没按行内字号缩放：${JSON.stringify(read.glyphs)}`);
-      assert.equal(read.count, await tokenColor(page, 'body', '--ink-2'), '批量条的计数不是次级墨色');
+      assert.equal(read.count, await tokenColor(page, 'body', '--color-text-secondary'), '批量条的计数不是次要文字色');
       assert.deepEqual(read.batch, read.restore);
       assert.deepEqual(read.empty.slice(0, 2), ['none', 'none']);
       assert.equal(read.empty[2], await tokenColor(page, '#trashFilter', '--color-text-primary'));
@@ -470,19 +472,23 @@ describe('设计决定：作品卡、管理页与复核', () => {
     const opened = await visit(browser, '/duplicates', DESKTOP);
     try {
       const { page } = opened;
-      await page.locator('[data-manage-crumb] [aria-current="true"]').waitFor({ timeout: 15_000 });
+      await page.locator('[data-manage-crumb] [aria-current="page"]').waitFor({ timeout: 15_000 });
       await page.locator('[data-manage-menu] a[data-manage][aria-current="page"]').waitFor();
       await settle(page);
-      const [ink, muted, fill] = await Promise.all(['--ink', '--muted', '--hover'].map((token) => tokenColor(page, 'body', token)));
+      const [ink, fill] = await Promise.all(['--ink', '--hover'].map((token) => tokenColor(page, 'body', token)));
+      const [tertiary, primary] = await Promise.all(['--color-text-tertiary', '--color-text-primary']
+        .map((token) => tokenColor(page, '[data-manage-crumb]', token)));
       const read = await page.evaluate(() => {
-        const items = [...document.querySelectorAll<HTMLElement>('[data-manage-crumb] li')];
+        const crumb = document.querySelector('[data-manage-crumb] ol')!;
         const pressed = document.querySelector<HTMLElement>('a[data-manage][aria-current="page"]')!;
         const thumb = pressed.parentElement!.querySelector('[data-pill-thumb]')!;
         const selectedBox = pressed.getBoundingClientRect(), thumbBox = thumb.getBoundingClientRect();
         return {
-          colors: items.map((item) => getComputedStyle(item).color),
-          separators: items.map((item) => item.querySelector('svg') ? getComputedStyle(item.querySelector('svg')!).stroke : null),
-          gap: getComputedStyle(document.querySelector('[data-manage-crumb] ol')!).columnGap,
+          colors: [crumb.querySelector('a')!, crumb.querySelector('[aria-current="page"]')!].map((item) => getComputedStyle(item).color),
+          separators: [...crumb.querySelectorAll(':scope > svg')].map((item) => getComputedStyle(item).color),
+          gap: getComputedStyle(crumb).columnGap,
+          crumbTextLeft: (() => { const range = document.createRange(); range.selectNodeContents(crumb.querySelector('a')!); return range.getBoundingClientRect().left; })(),
+          titleTextLeft: (() => { const range = document.createRange(); range.selectNodeContents(document.querySelector('[data-manage-title]')!); return range.getBoundingClientRect().left; })(),
           tab: getComputedStyle(pressed).color,
           fill: getComputedStyle(thumb).backgroundColor,
           buttonFill: getComputedStyle(pressed).backgroundColor,
@@ -493,9 +499,10 @@ describe('设计决定：作品卡、管理页与复核', () => {
           titleLeft: Math.round(document.querySelector('[data-manage-title]')!.getBoundingClientRect().left - document.querySelector('#grid')!.getBoundingClientRect().left),
         };
       });
-      assert.deepEqual(read.colors, [muted, ink], '上一级不是 --muted，或当前项没升到 --ink');
-      assert.deepEqual(read.separators, [muted, null], '分隔符跟着当前项提亮了，或最后一项也带了分隔符');
-      assert.equal(read.gap, '6px');
+      assert.deepEqual(read.colors, [tertiary, primary], '上一级不是 text-tertiary，或当前项没升到 text-primary');
+      assert.ok(Math.abs(read.crumbTextLeft - read.titleTextLeft) < 1, '面包屑文字左边没和标题对齐');
+      assert.deepEqual(read.separators, [tertiary], '项与项之间应只有一枚 text-tertiary 的分隔符');
+      assert.equal(read.gap, '10px');
       assert.deepEqual([read.tab, read.fill], [ink, fill]);
       assert.equal(read.buttonFill, 'rgba(0, 0, 0, 0)');
       assert.ok(read.selectionDelta.every(value => Math.abs(value) < 1), '选中底板没有对齐当前导航项');
@@ -654,7 +661,7 @@ describe('设计决定：作品卡、管理页与复核', () => {
           }
         });
         const opener = page.locator('#tutorialBtn');
-        const invitation = page.locator('.peach-guide-popover').getByRole('heading', { name: '从这里打开新手教程' });
+        const invitation = page.locator('.peach-guide-popover').getByRole('heading', { name: '新手教程' });
         await invitation.waitFor();
         assert.ok(await opener.evaluate(node => node.classList.contains('driver-active-element')));
         await page.getByRole('button', { name: '反馈', exact: true }).click();
@@ -797,7 +804,8 @@ describe('设计决定：作品卡、管理页与复核', () => {
         await dialog.getByRole('searchbox', { name: '搜索教程' }).fill('媒体库');
         await dialog.getByRole('button', { name: /媒体库与入库 媒体库/ }).click();
         await guide.waitFor();
-        for (let step = 0; step < 9; step += 1) await guide.getByRole('button', { name: '下一步', exact: true }).click();
+        // 演示库没有网盘，章节按配置略过网盘代理那一步。
+        for (let step = 0; step < 8; step += 1) await guide.getByRole('button', { name: '下一步', exact: true }).click();
         await page.locator('[data-guide-target="transcode"].driver-active-element').waitFor();
         await guide.getByRole('button', { name: '完成本章', exact: true }).click();
         await dialog.waitFor();
@@ -863,8 +871,9 @@ describe('设计决定：作品卡、管理页与复核', () => {
       /* BoardUI 的 Button 和 Input 都写死 h-8／h-9，Select 的 trigger 只有内边距，
          自己撑到 28px／38px。三颗并排时那 4px 一眼就看得见。量的是整条筛选条上每一颗
          控件，而不是点名某一颗：这一排以后加什么，都得落在同一档上。 */
+      // 查找框里那枚 16px 的清除键是框自己的零件，不算条上的控件。
       const heights = await opened.page.locator('[data-review-filter]')
-        .evaluate((bar) => [...bar.querySelectorAll('button')]
+        .evaluate((bar) => [...bar.querySelectorAll('button:not([data-filter-search] button)')]
           .map((node) => Math.round(node.getBoundingClientRect().height)));
       assert.ok(heights.length >= 2, `筛选条上只量到 ${heights.length} 颗控件`);
       assert.deepEqual([...new Set(heights)], [heights[0]],
@@ -872,7 +881,7 @@ describe('设计决定：作品卡、管理页与复核', () => {
       await opened.page.setViewportSize({ width: 320, height: 844 });
       const bottom = opened.page.locator('[data-review-filter] [data-filter-row="bottom"]');
       const mobile = await bottom.evaluate((row) => {
-        const buttons = [...row.querySelectorAll('button')].map(button => button.getBoundingClientRect());
+        const buttons = [...row.querySelectorAll('button:not([data-filter-search] button)')].map(button => button.getBoundingClientRect());
         return { aligned: buttons.every(button => Math.abs(button.top - buttons[0]!.top) < 1),
           overflow: document.documentElement.scrollWidth > innerWidth };
       });
@@ -945,14 +954,15 @@ describe('设计决定：作品卡、管理页与复核', () => {
   });
 
   for (const viewport of [DESKTOP, MOBILE]) {
-    it(`复核长资料只在正文滚动，卡头和判断操作仍在卡内 ${viewport.width}`, { timeout: 60_000 }, async () => {
+    it(`复核长资料在桌面卡内滚动、手机随页面展开，判断操作始终可达 ${viewport.width}`, { timeout: 60_000 }, async () => {
       const row = { ...REVIEW_ROW, current_value: '当前已登记的完整资料。'.repeat(20),
         candidates: ['dmm', 'javdb'].map(source => ({ candidate_key: `${source}:studio`, source,
           content_id: 'very-long-content-identifier'.repeat(8),
           display_value: '来源提供的长资料。'.repeat(30) })) };
       const opened = await openReview(browser, [row], viewport);
       try {
-        const geometry = await opened.page.locator('section[data-review-key]').first().evaluate(node => {
+        const card = opened.page.locator('section[data-review-key]').first();
+        const geometry = await card.evaluate(node => {
           const box = node.getBoundingClientRect();
           const body = node.querySelector('[data-overlay-scrollbar]')!;
           const footer = node.querySelector('footer')!.getBoundingClientRect();
@@ -965,8 +975,16 @@ describe('设计决定：作品卡、管理页与复核', () => {
             sourceOverflow: [...node.querySelectorAll('label:has(input[type="radio"])')]
               .some(label => label.scrollWidth > label.clientWidth + 1) };
         });
-        assert.deepEqual(geometry, { areas: 1, scrolls: true, footerInside: true,
+        assert.deepEqual(geometry, { areas: 1, scrolls: !viewport.mobile, footerInside: true,
           overflow: false, pageOverflow: false, currentInBody: true, sourceOverflow: false });
+        if (viewport.mobile) {
+          const footer = card.locator('footer');
+          await footer.scrollIntoViewIfNeeded();
+          assert.ok(await footer.evaluate(node => {
+            const box = node.getBoundingClientRect();
+            return window.scrollY > 0 && box.top >= 0 && box.bottom <= innerHeight;
+          }), '整页滚动后仍看不到卡底的判断操作');
+        }
         assert.deepEqual(opened.problems, []);
       } finally { await opened.close() }
     });
@@ -1092,18 +1110,14 @@ describe('设计决定：作品卡、管理页与复核', () => {
       assert.equal(await edges.evaluate((node) => getComputedStyle(node).pointerEvents), 'none');
       assert.equal(await edges.locator('.ui-ov-edge-top').evaluate((node) => getComputedStyle(node).backdropFilter), 'blur(2px)');
       const track = scroller.locator('..').locator('.ovtrack.ov-y');
-      for (const viewport of [DESKTOP, MOBILE]) {
-        await opened.page.setViewportSize({ width: viewport.width, height: viewport.height });
-        const bounds = await track.evaluate((node) => {
-          const scroll = node.parentElement!.querySelector('[data-overlay-scrollbar]')!.getBoundingClientRect();
-          const rail = node.getBoundingClientRect();
-          const card = node.closest('section')!.getBoundingClientRect();
-          return { gap: rail.left - scroll.right, inset: card.right - rail.right };
-        });
-        assert.ok(bounds.gap >= -1, `滚动条命中区覆盖正文：${JSON.stringify(bounds)}`);
-        assert.ok(bounds.inset >= 1, `滚动条越出卡片：${JSON.stringify(bounds)}`);
-      }
-      await opened.page.setViewportSize({ width: DESKTOP.width, height: DESKTOP.height });
+      const bounds = await track.evaluate((node) => {
+        const scroll = node.parentElement!.querySelector('[data-overlay-scrollbar]')!.getBoundingClientRect();
+        const rail = node.getBoundingClientRect();
+        const card = node.closest('section')!.getBoundingClientRect();
+        return { gap: rail.left - scroll.right, inset: card.right - rail.right };
+      });
+      assert.ok(bounds.gap >= -1, `滚动条命中区覆盖正文：${JSON.stringify(bounds)}`);
+      assert.ok(bounds.inset >= 1, `滚动条越出卡片：${JSON.stringify(bounds)}`);
       const thumb = await track.locator('.ovthumb').boundingBox();
       assert.ok(thumb);
       await opened.page.mouse.move(thumb.x + thumb.width / 2, thumb.y + thumb.height / 2);
@@ -1113,6 +1127,12 @@ describe('设计决定：作品卡、管理页与复核', () => {
       assert.ok(await scroller.evaluate((node) => node.scrollTop > 100), '右侧轨道拖动没有滚动正文');
       await scroller.evaluate((node) => { node.scrollTop = node.scrollHeight });
       await opened.page.waitForFunction(() => !document.querySelector('[data-review-key] .ui-can-scroll-bottom'));
+      await opened.page.setViewportSize({ width: MOBILE.width, height: MOBILE.height });
+      await track.waitFor({ state: 'hidden' });
+      assert.ok(await scroller.evaluate(node => node.scrollHeight <= node.clientHeight + 1),
+        '窄屏切换后长正文没有随卡片展开');
+      await opened.page.setViewportSize({ width: DESKTOP.width, height: DESKTOP.height });
+      await track.waitFor({ state: 'visible' });
       await scroller.locator('[data-scroll-test]').evaluate((node) => node.remove());
       await opened.page.waitForFunction(() => !document.querySelector('[data-review-key] [data-scroll-edges]'));
       const current = await card.getByRole('region', { name: '当前信息' }).evaluate((node) => {
@@ -1348,6 +1368,13 @@ describe('设计决定：作品卡、管理页与复核', () => {
       assert.ok(wide.links.every((link) => link.face === 'rgba(0, 0, 0, 0)'), '分类键自己铺了底，不是首页那副滑动玻璃');
       assert.deepEqual(wide.glide, current[0]!.box, '滑动玻璃没有落在当前那一类上');
 
+      const excluded = page.locator(`${JUNK_COUNT} [data-junk-view-link="dismissed"]`);
+      await excluded.hover();
+      assert.equal(await excluded.evaluate(link => getComputedStyle(link).backgroundColor), 'rgba(0, 0, 0, 0)');
+      const hovered = await read();
+      assert.deepEqual(hovered.glide, hovered.links.at(-1)!.box, '滑动玻璃没有跟到已排除入口');
+      await page.mouse.move(0, 0);
+
       // 紧凑密度下键缩一档，「查看位置」只剩图标，判断与移入回收站仍写字。
       await page.evaluate(() => { document.body.dataset.density = 'dense' });
       await page.waitForFunction(() => document.querySelector('#grid [data-junk-card] [data-junk-actions]')?.hasAttribute('data-compact'));
@@ -1470,16 +1497,24 @@ describe('设计决定：作品卡、管理页与复核', () => {
       await page.locator('button[aria-label="表格视图"]').click({ timeout: 5_000 });
       const row = page.locator('[data-board-data-table] tbody tr').first();
       await row.waitFor({ timeout: 15_000 });
+      // 表格用整行内阴影铺悬停色，取单元格左侧内边距里的实绘像素。
+      const tableBackground = async () => {
+        await row.evaluate(element => { for (const animation of element.getAnimations()) animation.finish() });
+        const cell = await row.locator('td').nth(1).boundingBox();
+        assert.ok(cell);
+        const clip = { x: Math.ceil(cell.x) + 3, y: Math.ceil(cell.y) + 4, width: 1, height: 1 };
+        return (await page.screenshot({ clip, scale: 'css' })).toString('base64');
+      };
       await page.mouse.move(0, 0);
-      const selectedRested = await background(row);
+      const selectedRested = await tableBackground();
       await row.hover();
-      assert.equal(await background(row), selectedRested, '表格视图选中行指着时换了底色，盖掉了选中态');
+      assert.equal(await tableBackground(), selectedRested, '表格视图选中行指着时换了底色，盖掉了选中态');
       await page.getByRole('checkbox', { name: '选择 kou · Kemono' }).uncheck({ force: true, timeout: 5_000 });
       await page.mouse.move(0, 0);
-      const rested = await background(row);
+      const rested = await tableBackground();
       assert.notEqual(selectedRested, rested, '表格视图选中行没有自己的底色');
       await row.hover();
-      assert.notEqual(await background(row), rested, '指着表格行时底色没换');
+      assert.notEqual(await tableBackground(), rested, '指着表格行时底色没换');
     } finally {
       await opened.close();
     }

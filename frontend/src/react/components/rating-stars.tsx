@@ -1,8 +1,8 @@
 import type { ButtonHTMLAttributes } from 'react';
-import { spinnerHtml } from '@peach/legacy/ui';
 import { spriteGlyph } from './sprite-glyph';
 import { t } from '../../i18n';
 import './rating-stars.css';
+import { ActionSpinner } from './action-spinner';
 
 const Star = spriteGlyph('star');
 
@@ -22,7 +22,7 @@ export function RatingStars({ value, onRate, busyStar, busyAttrs }: {
         aria-label={star === current ? t('shell:rating.clearCurrent', { count: star }) : t('shell:rating.rateStars', { count: star })}
         {...busyAttrs?.(star)} aria-disabled={busyStar ? true : undefined} aria-busy={busyStar === star || undefined}
         onClick={() => { if (!busyStar) onRate(star) }}>
-        {busyStar === star ? <span dangerouslySetInnerHTML={{ __html: spinnerHtml(t('shell:rating.saving')) }} /> : <Star />}
+        {busyStar === star ? <ActionSpinner label={t('shell:rating.saving')} /> : <Star />}
       </button>
       : <span key={star} data-rate={star} data-on={String(score >= star)}>
         <span data-rating-icon=""><Star />

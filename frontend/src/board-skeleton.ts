@@ -9,6 +9,7 @@ import { FOLLOW_MANAGE_NAV as FOLLOW_TABS } from './react/follow-manage/manage-r
 import { t } from './i18n';
 import { orderTableColumns, tableLayoutSnapshot } from './table-column-order';
 import { cardClass } from './react/components/card';
+import { STAT_STRIP_SIX, statSkeletonHtml } from './react/components/stat-card';
 import { rememberedPageSize } from './react/components/page-size-preferences';
 import { FEED_SOURCE_CARD, FEED_SOURCE_COLUMNS, FEED_SOURCE_FOOTER, FEED_SOURCE_TABLE, rememberedFeedSourceCount } from './react/follow-manage/feed-source-layout';
 
@@ -26,8 +27,8 @@ const WAITING = 'disabled data-skeleton-action';
 const text = (width: string) => `<span class="skeleton skeleton-text" style="width:${width}"></span>`;
 const block = (width: number, height: number, round = false) =>
   `<span class="skeleton" style="width:${width}px;height:${height}px;flex:none${round ? ';border-radius:50%' : ''}"></span>`;
-const STAT = 'min-w-0 bg-background-secondary-default rounded-2xl shadow-card flex flex-col gap-3 px-6 py-5 max-sm:gap-2 max-sm:p-4';
-const followReadings = () => `<div class="inline-grid w-full grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-6">${[t('follow:followOverview.creators'), t('follow:followOverview.enabledSources'), t('follow:followCheck.checkFailed'), t('follow:followOverview.unwatchedUpdates'), t('follow:feedSources.footerLabel'), t('follow:followOverview.unwatchedReleases')].map(term => `<div class="${STAT}"><span class="text-body-medium text-text-secondary">${term}</span><b class="text-title-1-medium tabular-nums text-text-primary">${text('3em')}</b></div>`).join('')}</div>`;
+/** 关注管理顶上六张读数卡，与 `MeasuredReading` 等数据时画的是同一副盒子。 */
+const followReadings = () => `<div class="${STAT_STRIP_SIX}">${[t('follow:followOverview.creators'), t('follow:followOverview.enabledSources'), t('follow:followCheck.checkFailed'), t('follow:followOverview.unwatchedUpdates'), t('follow:feedSources.footerLabel'), t('follow:followOverview.unwatchedReleases')].map(term => statSkeletonHtml(term, text, false, false)).join('')}</div>`;
 /** 页签来自关注管理的统一清单，选中项取地址栏。 */
 const followTabKey = (tab = '') => (FOLLOW_TABS.some(([key]) => key === tab) ? tab : 'list');
 const followTabs = (tab: string) => `<div data-section-nav data-section-items class="flex max-w-full flex-nowrap overflow-x-auto">${FOLLOW_TABS.map(([key, name]) => `<span class="whitespace-nowrap" aria-selected="${key === tab}">${name}</span>`).join('')}</div>`;
@@ -40,14 +41,14 @@ export const followCheck = (label = '') => `<span class="group inline-flex items
 interface FollowToolbar { table: boolean; sort: SortKey; dir: SortDir }
 const followToolbar = ({ table, sort, dir }: FollowToolbar) => {
   const name = SORT_OPTIONS.find(([key]) => key === sort)![1];
-  return `<div data-responsive-toolbar class="ui-follow-skeleton-toolbar"><span data-follow-toolbar-heading data-toolbar-heading><h3 class="text-title-2-medium text-text-primary">${t('follow:followManageNav.list')}</h3><span class="text-body-2-regular text-text-secondary">${text('132px')}</span></span><div data-follow-toolbar-actions data-toolbar-actions>${islandButton({ glyph: 'refresh-cw', label: t('follow:sourceList.checkAll'), compact: true, attrs: WAITING })}<span data-follow-toolbar-controls class="contents"><span data-button-group role="group">${islandButton({ variant: 'ghost', glyph: 'layout-grid', attrs: `aria-pressed="${!table}"` })}${islandButton({ variant: 'ghost', glyph: 'table', attrs: `aria-pressed="${table}"` })}</span><span class="flex flex-none items-center gap-2">${islandSelect(name, { prefix: t('shell:shared.sort') })}${islandButton({ variant: 'secondary', glyph: dir === 'asc' ? 'arrow-up' : 'arrow-down' })}</span>${table ? '' : islandButton({ variant: 'secondary', glyph: 'chevron-up', label: t('follow:shared.collapseAll'), compact: true, attrs: WAITING })}</span></div></div>`;
+  return `<div data-responsive-toolbar class="ui-follow-skeleton-toolbar"><span data-follow-toolbar-heading data-toolbar-heading><h3 class="text-title-2-medium text-text-primary">${t('follow:followManageNav.list')}</h3><span class="text-body-2-regular text-text-secondary">${text('132px')}</span></span><div data-follow-toolbar-actions data-toolbar-actions>${islandButton({ glyph: 'refresh-cw', label: t('follow:sourceList.checkAll'), compact: true, attrs: WAITING })}<span data-follow-toolbar-controls class="contents"><span data-button-group role="radiogroup">${islandButton({ variant: 'ghost', glyph: 'layout-grid', attrs: `role="radio" aria-checked="${!table}"` })}${islandButton({ variant: 'ghost', glyph: 'table', attrs: `role="radio" aria-checked="${table}"` })}</span><span class="flex flex-none items-center gap-2">${islandSelect(name, { prefix: t('shell:shared.sort') })}${islandButton({ variant: 'secondary', glyph: dir === 'asc' ? 'arrow-up' : 'arrow-down' })}</span>${table ? '' : islandButton({ variant: 'secondary', glyph: 'chevron-up', label: t('follow:shared.collapseAll'), compact: true, attrs: WAITING })}</span></div></div>`;
 };
 /** 行尾那对动作键：检查这一条的更新、移除这一条，与 React `SourceRow` 同为小号次级纯图标键。 */
 const followRowActions = () => `<span class="flex shrink-0 items-center gap-1">${islandButton({ variant: 'secondary', size: 'small', glyph: 'refresh-cw', attrs: WAITING })}${islandButton({ variant: 'secondary', size: 'small', glyph: 'trash', attrs: WAITING })}</span>`;
 /** 一条来源：勾选、名字、站点图标、状态徽章、上次检查、动作，与 React `SourceRow` 同一串类名。 */
-const followRow = () => `<div class="flex min-h-16 flex-wrap items-center gap-3 px-2 py-3 max-sm:gap-x-2 follow-skeleton-source">${followCheck()}<span class="flex min-w-0 grow basis-0 flex-col gap-0.5"><span class="text-body-medium">${text('8em')}</span></span><span class="flex shrink-0 items-center gap-1.5">${block(14, 14)}</span>${block(48, 24)}<span data-follow-source-controls class="flex w-max max-w-full flex-none flex-wrap items-center gap-1.5 max-sm:w-full"><span class="shrink-0 text-body-2-regular whitespace-nowrap text-text-secondary max-sm:mr-auto max-sm:text-caption-1-regular">${text('113px')}</span>${followRowActions()}</span></div>`;
-/** 一位创作者一张 raised 卡：头行是头像、名字、检查、站点图标、全选、收起，底下是来源行。 */
-const followAuthor = (rows: number) => `<section class="min-w-0 bg-background-primary-default rounded-2xl shadow-card flex flex-col overflow-hidden p-2 follow-skeleton-author"><div class="flex flex-wrap items-center gap-3 px-2 py-2.5" data-follow-author-header data-open>${block(32, 32, true)}<b class="min-w-0 grow text-body-medium wrap-anywhere text-text-primary max-sm:basis-0">${text('92px')}</b><span data-follow-author-controls class="flex w-max max-w-full flex-none flex-wrap items-center gap-2 max-sm:w-full">${islandButton({ variant: 'secondary', size: 'small', glyph: 'refresh-cw', attrs: WAITING })}<span class="flex shrink-0 items-center gap-1 max-sm:mr-auto">${block(14, 14)}${block(14, 14)}</span><span class="flex flex-none items-center gap-2">${islandButton({ variant: 'secondary', size: 'small', glyph: 'check-check', label: t('follow:shared.selectAll'), attrs: WAITING })}${islandButton({ variant: 'secondary', size: 'small', glyph: 'chevron-up', label: t('shell:shared.collapse'), attrs: WAITING })}</span></span></div><div data-source-divider>${repeat(followRow(), rows)}</div></section>`;
+const followRow = () => `<div class="flex min-h-16 flex-wrap items-center gap-3 px-3 py-3 max-sm:gap-x-2 follow-skeleton-source">${followCheck()}<span class="flex min-w-0 grow basis-0 flex-col gap-0.5"><span class="text-body-medium">${text('8em')}</span></span><span class="flex shrink-0 items-center gap-1.5">${block(14, 14)}</span>${block(48, 24)}<span data-follow-source-controls class="flex w-max max-w-full flex-none flex-wrap items-center gap-1.5 max-sm:w-full"><span class="shrink-0 text-body-2-regular whitespace-nowrap text-text-secondary max-sm:mr-auto max-sm:text-caption-1-regular">${text('113px')}</span>${followRowActions()}</span></div>`;
+/** 一位创作者一组：分组标题行是勾选、头像、名字、检查、站点图标、收起，底下是来源行，与 React `AuthorCard` 同形。 */
+const followAuthor = (rows: number) => `<section class="flex flex-col follow-skeleton-author" data-follow-author><div class="flex flex-wrap items-center gap-3 bg-background-primary-default px-3 py-2.5 max-sm:gap-x-2" data-follow-author-header data-open>${followCheck()}${block(32, 32, true)}<b class="min-w-0 grow text-body-medium wrap-anywhere text-text-primary max-sm:basis-0">${text('92px')}</b><span data-follow-author-controls class="flex w-max max-w-full flex-none flex-wrap items-center gap-2 max-sm:w-full">${islandButton({ variant: 'secondary', size: 'small', glyph: 'refresh-cw', attrs: WAITING })}<span class="flex shrink-0 items-center gap-1 max-sm:mr-auto">${block(14, 14)}${block(14, 14)}</span>${islandButton({ variant: 'secondary', size: 'small', glyph: 'chevron-up', label: t('shell:shared.collapse'), attrs: WAITING })}</span></div><div data-source-divider>${repeat(followRow(), rows)}</div></section>`;
 /** 表格骨架画多少行由每页条数决定，写死一个数会在别的页大小上多留或少留一屏。
  *  偏好存在旧层那份 `peach.settings.v1` 里，直接读它：骨架跑在 island 挂载之前，
  *  这时候页面自己的状态还不存在。 */
@@ -78,10 +79,10 @@ const followTable = (rows: number, { sort, dir }: { sort: SortKey; dir: SortDir 
     status: block(48, 24), checked: text('113px'), actions: followRowActions(),
   };
   const row = `<tr>${columns.map(({ id }) => `<td>${cells[id]}</td>`).join('')}</tr>`;
-  return `<div data-board-data-table data-follow-table class="follow-skeleton-table"><div class="w-full overflow-x-auto"><table class="bui-table bui-table-sm"><thead><tr>${head}</tr></thead><tbody>${repeat(row, rows)}</tbody></table></div></div>`;
+  return `<div data-board-data-table data-follow-table class="follow-skeleton-table"><div class="w-full overflow-x-auto"><table class="bui-table"><thead><tr>${head}</tr></thead><tbody>${repeat(row, rows)}</tbody></table></div></div>`;
 };
 /** 分页行：条数与页码要等数据，每页几条是这台浏览器的偏好，照最终的字样写出来。 */
-const followPager = (unit: string, size: number) => `<div class="flex flex-wrap items-center justify-between gap-3"><span class="mr-auto text-body-2-regular text-text-secondary">${text('111px')}</span><div data-toolbar-actions>${islandSelect(t('shell:tablePagination.perPage', { count: size, unit }), { size: 'sm' })}${block(204, 32)}</div></div>`;
+const followPager = (unit: string, size: number) => `<div data-table-pagination class="flex flex-wrap items-center justify-between gap-3"><span class="mr-auto text-body-2-regular text-text-secondary">${text('111px')}</span><div data-toolbar-actions>${islandSelect(t('shell:tablePagination.perPage', { count: size, unit }), { size: 'sm' })}</div><span class="skeleton-sheen h-8 w-full rounded-lg"></span></div>`;
 
 /** 用最近一次成功读取的总数预留订阅表，占位行数随本机分页偏好。 */
 export function feedSourcesSkeleton(): string {
@@ -97,10 +98,10 @@ export function feedSourcesSkeleton(): string {
     select: followCheck(), name: text('10em'), status: block(48, 24), actions: followRowActions(),
   };
   const row = `<tr>${columns.map(({ id }) => `<td>${cells[id] ?? text('5em')}</td>`).join('')}</tr>`;
-  return `<section data-feed-sources-skeleton class="${cardClass({ padding: 'none', className: FEED_SOURCE_CARD })}">
+  return `<section data-feed-sources-skeleton data-table-surface class="${cardClass({ padding: 'none', className: FEED_SOURCE_CARD })}">
     <div data-responsive-toolbar><div data-toolbar-heading><h3 class="text-title-2-medium text-text-primary">${t('follow:feedSources.title')}</h3><span class="text-body-2-regular text-text-secondary">${text('132px')}</span></div>
     <div data-toolbar-actions><div data-index-search class="ml-auto min-w-0 max-w-80 flex-1">${islandSearchInput(t('follow:feedSources.search'))}</div>${islandButton({ label: t('follow:feedSources.fetchNow'), attrs: WAITING })}${block(36, 36)}${block(36, 36)}</div></div>
-    <div data-board-data-table data-follow-table><div class="w-full overflow-x-clip"><table class="bui-table bui-table-sm"><thead><tr>${head}</tr></thead><tbody>${repeat(row, Math.min(count, size))}</tbody></table></div></div>
+    <div data-board-data-table data-follow-table><div class="w-full overflow-x-clip"><table class="bui-table"><thead><tr>${head}</tr></thead><tbody>${repeat(row, Math.min(count, size))}</tbody></table></div></div>
     ${followPager(t('shell:tablePagination.pageUnit'), size)}
     <footer class="${FEED_SOURCE_FOOTER}"><span class="mr-auto text-body-2-regular text-text-secondary">${text('12em')}</span></footer>
   </section>`;
@@ -121,8 +122,9 @@ export function followListSurfaceSkeleton(options: FollowSkeletonOptions = {}): 
   const size = options.followPageSize || followPageSize();
   const content = table
     ? followTable(size, order)
-    : `${followCheck(t('follow:sourceList.selectPageShort'))}<div class="flex flex-col gap-3">${followAuthor(3)}${followAuthor(4)}${followAuthor(3)}</div>`;
-  return `<div class="min-w-0 bg-background-secondary-default rounded-2xl shadow-card flex flex-col gap-4 px-6 py-5 max-sm:px-4 ui-follow-skeleton-surface" data-layout="${table ? 'table' : 'default'}">${followToolbar({ table, ...order })}${content}${followPager(table ? t('follow:followOverview.itemUnit') : t('follow:followOverview.creatorUnit'), size)}</div>`;
+    : `<div data-follow-groups-head class="flex items-center gap-3 border-y border-separator-border bg-background-secondary-default px-3 py-2.5 min-h-11.25 text-body-medium text-text-tertiary">${followCheck()}<span>${t('follow:sourceList.selectPageShort')}</span></div><div data-follow-groups class="flex flex-col">${followAuthor(3)}${followAuthor(4)}${followAuthor(3)}</div>`;
+  /* 两种视图同一道表格外框（`[data-table-surface]`），骨架换到真表时底色与线条不跳。 */
+  return `<div class="flex flex-col ui-follow-skeleton-surface" data-table-surface data-layout="${table ? 'table' : 'default'}">${followToolbar({ table, ...order })}${content}${followPager(table ? t('follow:followOverview.itemUnit') : t('follow:followOverview.creatorUnit'), size)}</div>`;
 }
 
 /** 详情骨架外层 `[data-skeleton="detail"]` 里面那一格：舞台岛自己画外层，里面照这一份写。格子与详情栏

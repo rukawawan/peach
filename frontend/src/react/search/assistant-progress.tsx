@@ -12,6 +12,7 @@ import { AssistantResponse } from './assistant-identity';
 import type { AssistantProfile } from './assistant-profile';
 import { SearchWorks, type SearchResult, type SearchSource } from './assistant-results';
 import { ASSISTANT_CHAT_BUBBLE, assistantCopy as copy } from './assistant-workspace';
+import { Chip } from '@/components/base/badges/chip';
 
 export type SearchStep = { key: 'interpret' | 'fixedTask' | 'help' | SearchSource; state: 'waiting' | 'running' | 'done' | 'failed' | 'stopped' };
 const STEP_VARIANT = { interpret: 'wave', fixedTask: 'wave', help: 'spin', library: 'spin', external: 'infinity' } as const;
@@ -26,10 +27,10 @@ export function SearchTrace({ steps, demo = false }: { steps: SearchStep[]; demo
   return <div data-ai-search-trace="" className={cardClass({ variant: 'outlined', radius: 'default', padding: 'none', className: 'w-full max-w-md px-3 py-2.5' })}>
     <Disclosure isOpen={open ?? running} onOpenChange={setOpen} summary={<>
       <span className="min-w-0 flex-1" data-copy-key="catalog.libraryAssistant.process">{copy('process')}</span>
-      <span className="shrink-0 rounded-full bg-background-secondary-default px-2 text-caption-1-medium tabular-nums">
+      <Chip variant="caption" color="neutral" className="shrink-0"><span className="tabular-nums">
         {running ? t('catalog:libraryAssistant.stepsRemaining', { count: pending })
           : t('catalog:libraryAssistant.stepsCompleted', { count, total: steps.length })}
-      </span>
+      </span></Chip>
     </>}>
       <ol className="min-w-0" aria-label={copy('process')}>
         {steps.map(({ key, state }, index) => {

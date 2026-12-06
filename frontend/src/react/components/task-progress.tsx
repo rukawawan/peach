@@ -14,7 +14,7 @@ export function TaskProgress({ kind, label, labelContent = label, value = 0, tot
     <div data-task-progress={embedded ? 'embedded' : 'framed'} className={cx('flex flex-col gap-1.5',
       !embedded && 'gap-2 rounded-2lg bg-background-tertiary-default px-4 py-3 text-text-secondary')}>
       {total && total > 0 ? <>
-        <Progress label={label} value={value} max={total} tinted={!embedded} smooth />
+        <Progress label={label} value={value} max={total} tinted={!embedded} />
         <p className="text-caption-1-regular text-text-secondary wrap-anywhere">{labelContent}</p>
       </> : <ActivityStatus kind={kind} label={labelContent} />}
     </div>

@@ -167,12 +167,12 @@ describe('实体页筛选浮层', () => {
     const opened = await openPerformer(browser);
     try {
       const { page, stubs } = opened;
-      assertCovers(await glideOver(page, '[data-view-glide="round"]', '[data-media-view][aria-pressed="true"]'), '视图键');
-      assertCovers(await glideOver(page, '[data-view-glide=""]', '[data-entity-state][aria-pressed="true"]'), '观看状态');
+      assertCovers(await glideOver(page, '[data-view-glide="round"]', '[data-media-view][aria-checked="true"]'), '视图键');
+      assertCovers(await glideOver(page, '[data-view-glide=""]', '[data-entity-state][aria-checked="true"]'), '观看状态');
       stubs.hold();
       await page.locator('[data-entity-state="fresh"]').click();
       const pressed = await page.evaluate(() => ({
-        state: document.querySelector('[data-entity-state="fresh"]')?.getAttribute('aria-pressed'),
+        state: document.querySelector('[data-entity-state="fresh"]')?.getAttribute('aria-checked'),
         busy: document.querySelector('[data-entity-filter-glass] [data-filter-row="bottom"]')?.getAttribute('aria-busy'),
         shimmer: !!document.querySelector('[data-entity-readout] [data-async-text][aria-busy="true"] > [data-async-text-skeleton]'),
         retained: document.querySelector('[data-entity-readout] [data-async-text-value]')?.getAttribute('aria-hidden'),
@@ -234,7 +234,7 @@ describe('实体页筛选浮层', () => {
       await tagTrigger.click();
       await page.locator('[data-filter-option="中出"]').click();
       await tagTrigger.click();
-      assert.equal(await page.locator('[data-filter-option="中出"]').getAttribute('aria-pressed'), 'true');
+      assert.equal(await page.locator('[data-filter-option="中出"]').getAttribute('aria-checked'), 'true');
       await page.keyboard.press('Escape');
       await page.locator('[data-entity-combo] [data-combo-chip]', { hasText: '中出' }).waitFor();
       await page.locator('[data-entity-readout]', { hasText: '视频 · 24 · 已选 1 个标签' }).waitFor({ timeout: 15_000 });
@@ -242,7 +242,7 @@ describe('实体页筛选浮层', () => {
       await page.getByRole('button', { name: '撤掉 中出' }).click();
       await page.locator('[data-entity-readout]', { hasText: /^视频 · 24$/ }).waitFor({ timeout: 15_000 });
       await tagTrigger.click();
-      assert.equal(await page.locator('[data-filter-option="中出"]').getAttribute('aria-pressed'), 'false');
+      assert.equal(await page.locator('[data-filter-option="中出"]').getAttribute('aria-checked'), 'false');
       await page.keyboard.press('Escape');
       assert.equal(await page.locator('[data-entity-combo] [data-combo-chip]').count(), 0);
       assert.doesNotMatch(page.url(), /[?&]tag=/);
@@ -259,7 +259,7 @@ describe('实体页筛选浮层', () => {
       await page.locator('[data-media-view="photos"]').click();
       await page.locator('[data-entity-readout]', { hasText: /^照片/ }).waitFor({ timeout: 15_000 });
       const photos = await page.evaluate(() => ({
-        pressed: document.querySelector('[data-media-view="photos"]')?.getAttribute('aria-pressed'),
+        pressed: document.querySelector('[data-media-view="photos"]')?.getAttribute('aria-checked'),
         states: (document.querySelector('[data-entity-states]') as HTMLElement | null)?.hidden,
         tags: document.querySelectorAll('[data-filter-tag]').length,
         combo: (document.querySelector('[data-entity-combo]') as HTMLElement | null)?.hidden,
@@ -295,7 +295,7 @@ describe('实体页筛选浮层', () => {
         return { top: glass.getBoundingClientRect().top, sticky: parseFloat(getComputedStyle(glass).top) };
       });
       assert.ok(Math.abs(pinned.top - pinned.sticky) <= 1, `浮层没有吸住：上沿 ${pinned.top}，吸顶位置 ${pinned.sticky}`);
-      assertCovers(await glideOver(page, '[data-view-glide="round"]', '[data-media-view][aria-pressed="true"]'), '吸顶时的视图键');
+      assertCovers(await glideOver(page, '[data-view-glide="round"]', '[data-media-view][aria-checked="true"]'), '吸顶时的视图键');
       await page.evaluate(() => window.scrollTo(0, 0));
       await page.waitForFunction(() => !document.querySelector('[data-entity-filter-glass]')!.hasAttribute('data-stuck'),
         undefined, { timeout: 5_000 });
@@ -311,7 +311,7 @@ describe('实体页筛选浮层', () => {
       const { page } = opened;
       const roster = await page.evaluate(() => ({
         readout: document.querySelector('[data-entity-readout]')?.textContent,
-        pressed: document.querySelector('[data-media-view][aria-pressed="true"]')?.getAttribute('data-media-view'),
+        pressed: document.querySelector('[data-media-view][aria-checked="true"]')?.getAttribute('data-media-view'),
         views: [...document.querySelectorAll('[data-media-view]')].map((node) => node.getAttribute('data-media-view')),
         sorts: document.querySelectorAll('[data-entity-sort]').length,
         tags: document.querySelectorAll('[data-filter-tag]').length,
@@ -384,7 +384,7 @@ describe('实体页筛选浮层', () => {
     try {
       const { page, stubs } = opened;
       await page.locator('[data-entity-readout]', { hasText: /^照片/ }).waitFor({ timeout: 15_000 });
-      assert.equal(await page.locator('[data-media-view="photos"]').getAttribute('aria-pressed'), 'true');
+      assert.equal(await page.locator('[data-media-view="photos"]').getAttribute('aria-checked'), 'true');
       assert.equal(await page.locator('[data-local-wall] [data-photo-index]').count(), PHOTOS.items.length);
       await page.locator('[data-media-view="videos"]').click();
       await page.locator('[data-entity-readout]', { hasText: /^视频 · 24$/ }).waitFor({ timeout: 15_000 });

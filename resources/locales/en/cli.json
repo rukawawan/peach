@@ -4,8 +4,8 @@
   "notInitialized": "This machine has not been initialized yet; run `peach init` first.",
   "serve": {
     "mdnsLoopback": "mDNS not published: --host {{host}} only allows local access, so publishing peach.local would point to an unreachable address. Use --host 0.0.0.0 for LAN access.",
-    "noAuthNotLoopback": "Refusing to start: --no-auth is only allowed when listening on a local address, and --host {{host}} is not.\nTurning off login on a LAN address hands the whole library and write APIs to any device on the network.",
-    "noToken": "Refusing to start: --host {{host}} allows other devices, and this machine has no access token yet.\nStarted like this, any device on the network could read the whole library and call write APIs.\nRun `peach token` to create and view the token (stored in {{path}}), then start again; for local use only, switch to --host 127.0.0.1."
+    "noAuthNotLoopback": "Refusing to start: --no-auth is only allowed when listening on a local address, and --host {{host}} is not.\nTurning off login on a LAN address hands the whole collection and write APIs to any device on the network.",
+    "noToken": "Refusing to start: --host {{host}} allows other devices, and this machine has no access token yet.\nStarted like this, any device on the network could read the whole collection and call write APIs.\nRun `peach token` to create and view the token (stored in {{path}}), then start again; for local use only, switch to --host 127.0.0.1."
   },
   "sync": {
     "disabled": "Database role: disabled · replication.enabled = false, this device may modify the database on its own",
@@ -62,7 +62,7 @@
     "forceHint": "Add --force to regenerate it; that overwrites this file and leaves your data alone.",
     "forceHintInteractive": "Run `peach init --force` to regenerate it; that overwrites this file and leaves your data alone.",
     "brokenNote": "Note: {{error}}",
-    "brokenRebuilt": "The file below was rebuilt from built-in defaults plus environment variables and does **not** keep values from the old file.",
+    "brokenRebuilt": "The new settings file uses built-in defaults and environment variables. Custom values from the old file were not retained.",
     "brokenRepeat": "Pass any coordinates you customized in the old file again with the matching options in this command.",
     "settingsFile": "Settings file: {{path}}",
     "interviewIntro": "First-run questions: press Enter to accept the default in brackets.",
@@ -106,7 +106,7 @@
     "stopping": "Stopping the temporary link…"
   },
   "blanks": {
-    "header": "These coordinates are empty (not an error; single-machine setups leave them empty):",
+    "header": "Unconfigured settings (optional for a single-device deployment):",
     "row": "  {{field}} is empty → {{effect}}; to set it, rerun with {{flag}}",
     "writerOriginFlag": "--writer-origin https://<writer address>",
     "writerOriginEffect": "the reader does not mirror reviews",
@@ -117,7 +117,7 @@
   },
   "next": {
     "header": "\nNext steps:",
-    "existing1": "  1. Open the file above and check it, especially [media.mounts] and [replication].",
+    "existing1": "  1. Review the settings file, especially [media.mounts] and [replication].",
     "existing2": "  2. Restart the service to apply it. Until then nothing changes.",
     "existing3": "  3. Get the token with `peach token`: services bound to a LAN address won't start without it, and devices already in use must sign in again.",
     "open": "  2. Open http://127.0.0.1:{{port}}/ in a browser to confirm the page works.",
@@ -151,7 +151,7 @@
     "scan": "Scan the directories of one storage and save file details to the database",
     "scanLocation": "Storage ID (asset.location), declared in [media.locations]",
     "scanRoot": "Media directory to scan; when omitted, uses the storage's configuration ([media.mounts] outside Windows)",
-    "process": "Scan files and fill in library metadata",
+    "process": "Scan files and fill in collection metadata",
     "token": "Show the LAN access token, creating one if needed",
     "rotate": "Replace the token; issued cookies stop working immediately",
     "tunnel": "Run or inspect the Cloudflare Tunnel (an access password must be set by default)",
@@ -165,6 +165,24 @@
     "doctorPort": "Diagnose this service port",
     "doctorStartupDiagnostics": "Read startup diagnostics or retain the next report for a script",
     "aiConfigure": "Save an AI connection with a hidden API key prompt"
+  },
+  "chatgptTransfer": {
+    "manage": "Manage the ChatGPT subscription on this instance",
+    "disconnected": "Disconnected the subscription and revoked authorization.",
+    "localDisconnect": "Removed the connection from this instance. OpenAI revocation was not confirmed.",
+    "shareFlag": "Allow devices on your LAN to use this ChatGPT plan when Peach is open without a password",
+    "shareOn": "LAN devices can now use this plan without signing in to Peach.",
+    "shareOff": "Plan access for devices without a login is off.",
+    "shareFailed": "Could not change sharing. Check the subscription connection on this instance.",
+    "help": "Authorize a new ChatGPT session for a Peach container over SSH",
+    "sshHost": "SSH destination or configured host alias",
+    "container": "Name of the running Peach container",
+    "saved": "Transfer complete. Refresh AI connections on the NAS.",
+    "destination": "Enter a valid SSH destination and container name.",
+    "alreadyConfigured": "The NAS already has a ChatGPT registration. Disconnect it in AI connections before replacing it.",
+    "expired": "The authorization expired. Start a new transfer.",
+    "permission_required": "Grant ChatGPT plan access before transferring the session.",
+    "failed": "Transfer failed. Check the SSH connection, Docker permissions and authorization result."
   },
   "aiConfigure": {
     "provider": "Built-in provider ID, custom, or an existing custom connection ID",

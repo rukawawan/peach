@@ -41,7 +41,7 @@ const payload = (overrides: Partial<StatsData> = {}): StatsData => ({
     hours: [{ weekday: 0, hour: 23, count: 1 }, { weekday: 6, hour: 8, count: 1 }],
   },
   replays: [{ k: 1, n: 1 }, { k: 3, n: 1 }],
-  attribution: { videos: 4, creator: 3, code: 2, studio: 1, thumb: 4, duration: 4 },
+  attribution: { videos: 4, tags: 2, creator: 3, code: 2, studio: 1, thumb: 4, duration: 4 },
   tag_source: [{ k: 'javdb', n: 12, assets: 3 }],
   tag_cov: 2,
   top_tags: [{ k: 'tag:a', n: 9, cat: 'genre' }, { k: 'tag:b', n: 4, cat: 'genre' }],
@@ -99,7 +99,7 @@ it('整页一个请求：四张卡和下面三个面板读的是同一份快照'
   expect(fetcher.mock.calls[0]?.[0]).toBe(STATS_URL);
   expect(host.querySelectorAll('[role=tablist]')).toHaveLength(2);
   expect([...host.querySelectorAll('[role=tablist]')[0]!.querySelectorAll('[role=tab]')]
-    .map((tab) => tab.querySelector('b')?.textContent))
+    .map((tab) => tab.querySelector('section > div:nth-child(2) p:last-child')?.textContent))
     .toEqual(['4', '2', '50%', '1 个卷']);
 });
 
@@ -181,6 +181,29 @@ it('点图例把那一段钉住，读数跟着换；再点一次放开', async (
   expect(card.querySelector('h3')?.textContent).toBe('网盘与本地');
 });
 
+it('钉住一段才出「在首页查看」，链到首页同一个来源或媒体库的筛选', async () => {
+  const { host } = await open();
+  const [sources, libraries] = radialCharts(host).map((chart) => chart.closest('section')!);
+  expect(sources!.querySelector('[data-radial-open]')).toBeNull();
+  await click([...sources!.querySelectorAll('button')].find((button) => button.textContent?.startsWith('115'))!);
+  expect(sources!.querySelector('[data-radial-open]')?.getAttribute('href')).toBe('/?loc=115&thumb=0');
+  await click(libraries!.querySelector('button'));
+  const library = new URL(libraries!.querySelector('[data-radial-open]')!.getAttribute('href')!, 'http://peach.test');
+  expect([library.searchParams.get('loc'), JSON.parse(library.searchParams.get('column_filters')!)])
+    .toEqual(['', { library: ['main'] }]);
+});
+
+it('看过那一层的部数格链到首页同一判据的筛选，回收站链到回收站', async () => {
+  const { host } = await open();
+  await click(tabNamed(host, '看过'));
+  const links = Object.fromEntries([...host.querySelectorAll<HTMLAnchorElement>('[role=tabpanel] a[data-stat-fact]')]
+    .map((link) => [link.querySelector('span')?.textContent, link.getAttribute('href')]));
+  expect(links).toEqual({
+    馆藏观看: '/?loc=&thumb=0&state=played', 喜欢: '/?loc=&thumb=0&state=liked',
+    明确不喜欢: '/?loc=&thumb=0&state=dislike', 看过了: '/?loc=&thumb=0&state=seen', 回收站: '/trash',
+  });
+});
+
 it('库存那一层按时长、画质、文件类型各出一张分布图，页头读合计', async () => {
   const { host } = await open();
   const panel = host.querySelector('[role=tabpanel]')!;
@@ -249,7 +272,7 @@ it('没有播放时间记录时看过那一层不出热力图，留一张说明�
   await click(tabNamed(host, '看过'));
   expect(host.querySelector('[role=tabpanel] svg[role=img]')).toBeNull();
   expect(host.querySelector('[role=tabpanel] section[aria-label="播放时间"] p')?.textContent)
-    .toBe('开始播放后，这里会显示播放落在一周的哪些时段。');
+    .toBe('播放视频后即可按时段统计。');
 });
 
 it('全是 0 的分布图与没有分段的径向图都换成说明卡', async () => {
@@ -259,22 +282,26 @@ it('全是 0 的分布图与没有分段的径向图都换成说明卡', async (
   }));
   const panel = host.querySelector('[role=tabpanel]')!;
   expect(panel.querySelector('section[aria-label="媒体库"] p')?.textContent)
-    .toBe('把媒体目录归进媒体库后，这里会按库显示视频数。');
-  expect(panel.querySelector('section[aria-label="画质"] p')?.textContent).toBe('读取视频分辨率后，这里会显示画质分布。');
+    .toBe('先将媒体目录分配给媒体库。');
+  expect(panel.querySelector('section[aria-label="画质"] p')?.textContent).toBe('需先读取视频分辨率。');
 });
 
 it('计数取不到时读「未知」，不白屏也不读成 NaN', async () => {
   const { host } = await open(payload({
     tag_cov: null,
-    attribution: { videos: 4, creator: null, code: null, studio: null, thumb: null, duration: null },
+    attribution: { videos: 4, tags: null, creator: null, code: null, studio: null, thumb: null, duration: null },
     consumption: {
       played: null, library_played: null, online_played: null, play_seconds: null,
       o_total: null, liked: null, dislike: null, seen: null, trash: null, skimmed: null,
     },
   }));
   const cards = [...host.querySelectorAll('[role=tablist]')[0]!.querySelectorAll('[role=tab]')];
-  expect(cards.map((tab) => tab.querySelector('b')?.textContent)).toEqual(['4', '未知', '未知', '1 个卷']);
+  expect(cards.map((tab) => tab.querySelector('section > div:nth-child(2) p:last-child')?.textContent)).toEqual(['4', '未知', '未知', '1 个卷']);
   expect(host.textContent).not.toContain('NaN');
+  await click(tabNamed(host, '内容标签'));
+  const panel = host.querySelector('[role=tabpanel]')!;
+  expect(panel.textContent).toContain('已抽帧未知');
+  expect(panel.querySelectorAll('[role=meter], a[href*="metric="]')).toHaveLength(0);
 });
 
 it('计数加千分位，百分比夹在 0 到 100，有一点就不读 0%', () => {
@@ -323,8 +350,44 @@ it('覆盖率那一层的每条进度用同一对分子分母，不另算一遍'
   await click(tabNamed(host, '内容标签'));
   const bars = [...host.querySelectorAll('[role=meter]')];
   expect(bars.map((bar) => bar.getAttribute('aria-label'))).toEqual([
-    '有创作者：3 / 4', '有番号：2 / 4', '有厂牌：1 / 4', '已抽帧：4 / 4', '已读取时长：4 / 4',
+    '有内容标签：2 / 4', '已抽帧：4 / 4', '有创作者：3 / 4', '有番号：2 / 4', '有厂牌：1 / 4', '已读取时长：4 / 4',
   ]);
+});
+
+it('未抽帧直接打开匹配作品并保留两个统计页签与编辑入口', async () => {
+  const source = '?tab=coverage&breakdown=recent&edit=1';
+  const props = legacyProps();
+  serve(payload({ attribution: { videos: 25, tags: 6, creator: 1, code: 2, studio: 3, thumb: 4, duration: 5 } }));
+  await prefetchStats(new AbortController().signal, source);
+  const render = (search: string) => <QueryClientProvider client={queryClient}><StatsPage {...props} search={search} /></QueryClientProvider>;
+  const { host, rerender } = await mountRoot(render(source));
+  const missing = linkNamed(host, '未抽帧 21')!;
+  const target = new URL(missing.href);
+  expect(target.searchParams.get('metric')).toBe('thumb');
+  expect(target.searchParams.get('state')).toBe('missing');
+  target.searchParams.set('page', '2');
+  target.searchParams.set('sort', 'name');
+  target.searchParams.set('dir', 'desc');
+  const fetcher = vi.fn(async () => ({ ok: true, json: async () => ({
+    total: 21, page: 2, items: [{ id: 42, name: 'example.mp4', catalog_title: 'Example', location: 'local',
+      performers: ['示例艺人'], performer_entities: [{ id: 17 }], performer_total: 1 }],
+  }) }));
+  vi.stubGlobal('fetch', fetcher);
+  await prefetchStats(new AbortController().signal, target.search);
+  await rerender(render(target.search));
+  expect(fetcher).toHaveBeenCalledWith(`${STATS_URL}/items?field=thumb&state=missing&page=2&limit=20&sort=name&dir=desc`, expect.anything());
+  expect(host.querySelector('th[aria-sort=descending]')?.textContent).toContain('文件名');
+  expect(host.querySelector('[data-table-pagination] [aria-current=page]')?.textContent).toBe('2');
+  expect(linkNamed(host, 'Example')?.getAttribute('href')).toBe('/assets/42');
+  expect(host.querySelector('[data-list-people] [data-entity-name="示例艺人"]')).not.toBeNull();
+  const breadcrumb = host.querySelector('nav[aria-label="当前位置"]')!;
+  expect(breadcrumb.querySelector('[aria-current=page]')?.textContent).toBe('未抽帧');
+  expect(host.querySelector('[data-table-surface] [role=toolbar] input[type=search]')).not.toBeNull();
+  const back = linkNamed(host, '资料覆盖统计')!;
+  expect(back.getAttribute('href')).toBe(`/stats${source}`);
+  await rerender(render(new URL(back.href).search));
+  expect(tabNamed(host, '内容标签')?.getAttribute('aria-selected')).toBe('true');
+  expect(tabNamed(host, '最近看过')?.getAttribute('aria-selected')).toBe('true');
 });
 
 it('取不到容量的卷不画使用率，只说取不到', async () => {
@@ -339,7 +402,7 @@ it('取不到容量的卷不画使用率，只说取不到', async () => {
   expect(panel.querySelector('[role=meter]')).toBeNull();
 });
 
-it('按字节计的卷在百格画布上按真实比例画出已用那一段，读屏值仍是字节', async () => {
+it('按字节计的卷按真实比例显示已用空间，读屏值仍是字节', async () => {
   const total = 2_031_179_788_288;
   const used = 1_828_061_809_459;
   const { host } = await open(payload({
@@ -350,8 +413,8 @@ it('按字节计的卷在百格画布上按真实比例画出已用那一段，�
   const bar = host.querySelectorAll('[role=tabpanel]')[0]!.querySelector('[role=meter]')!;
   expect(bar.getAttribute('aria-valuemax')).toBe(String(total));
   expect(bar.getAttribute('aria-valuenow')).toBe(String(used));
-  expect(bar.getAttribute('viewBox')).toBe('0 0 100 1');
-  expect(Number(bar.querySelectorAll('rect')[1]!.getAttribute('width'))).toBeCloseTo(90, 1);
+  const fill = bar.querySelector<HTMLElement>('[style*="translate"]')!;
+  expect(100 + parseFloat(fill.style.translate)).toBeCloseTo(90, 1);
   expect(host.querySelectorAll('[role=tabpanel]')[0]!.textContent).toContain('90%');
 });
 
@@ -383,7 +446,7 @@ it('快进扫过和正常看完是两回事，一行里分得出来', async () =
   })).toBe('快进扫过');
   const { host } = await open();
   await click(tabNamed(host, '最近看过'));
-  const entry = host.querySelector('[role=tabpanel] article')!;
+  const entry = host.querySelector('[role=tabpanel] [data-board-data-table] tbody tr')!;
   expect(entry.querySelector('a')?.getAttribute('href')).toBe('/assets/42');
   expect(entry.textContent).toContain('真实 50% · 到达 90%');
 });

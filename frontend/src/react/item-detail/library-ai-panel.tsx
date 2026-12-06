@@ -15,6 +15,7 @@ import { Note } from '../components/note';
 import { busyProps, useAction } from '../settings/use-action';
 import { ModalFrame, ModalHeader } from '../components/modal-frame';
 import { spriteGlyph } from '../components/sprite-glyph';
+import { cardClass } from '../components/card';
 
 const LANGUAGES = ['zh-TW', 'zh-CN', 'en'] as const;
 const AssistantIcon = spriteGlyph('bot-orb');
@@ -198,7 +199,7 @@ export function LibraryAIPanel({ id, code, cover, onSaved, initialTask = 'transl
     <Button size="small" variant="secondary" disabled={busy} aria-expanded={open} onClick={openAssistant}>
       {inlineLabel}
     </Button>
-    {open ? <section aria-label={inlineLabel} className="flex w-full min-w-0 flex-col gap-2 rounded-xl bg-background-primary-default p-3 wrap-anywhere">
+    {open ? <section aria-label={inlineLabel} className={cardClass({ variant: 'raised', radius: 'tile', padding: 'tile', className: 'flex w-full flex-col gap-2 wrap-anywhere' })}>
       {content}
     </section> : null}
   </div>;

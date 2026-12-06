@@ -782,7 +782,7 @@ class JudgePortraitScriptTests(unittest.TestCase):
         }
         chosen = {name for name, path in picked.items()
                   if script.eligible(path, every=False, named=False) is not None}
-        self.assertEqual(chosen, {"fold-odd-ratio", "ratio", "vr-title"})
+        self.assertEqual(chosen, {"fold-odd-ratio"})
         self.assertIsNotNone(script.eligible(picked["fold-standard"], every=True, named=False))
         self.assertIsNone(script.eligible(picked["not-dmm"], every=True, named=True))
 
@@ -805,8 +805,8 @@ class JudgePortraitScriptTests(unittest.TestCase):
                 patch.object(script, "package_sleeve", return_value=None):
             self.assertEqual(script.judge(path, {"source_url": "x"}, None, self.report / "originals")["status"], "no_portrait")
 
-    def test_a_streaming_cover_is_swapped_for_a_dvd_sleeve_close_in_size(self):
-        """SOD 的配信版横图换成尺寸相近的 DVD 封套；封套太小的保留配信图。"""
+    def test_a_streaming_cover_accepts_a_legible_dvd_sleeve_and_rejects_thumbnails(self):
+        """SOD 的配信版横图优先换成可读的 DVD 封套。"""
         import cv2
 
         from peach import cover_repair as script
@@ -814,14 +814,33 @@ class JudgePortraitScriptTests(unittest.TestCase):
         _, sleeve = cv2.imencode('.jpg', noise(1092, 733, 10))
         with patch.object(script, "probe_size", return_value=(1092, 733)) as probe, \
                 patch.object(script, "official_image", return_value=sleeve.tobytes()):
-            data, size, swapped = script.package_sleeve(evidence, (1092, 771), None)
+            data, size, swapped = script.package_sleeve(evidence, None)
         self.assertEqual(probe.call_args.args[1].url,
                          "https://awsimgsrc.dmm.com/dig/mono/movie/1start435/1start435pl.jpg")
         self.assertEqual((size, swapped["source_url"]), ((1092, 733), probe.call_args.args[1].url))
         self.assertEqual(data, sleeve.tobytes())
-        with patch.object(script, "probe_size", return_value=(800, 535)):
-            self.assertIsNone(script.package_sleeve(evidence, (2184, 1542), None))
-        self.assertIsNone(script.package_sleeve({"source_url": "https://image.mgstage.com/pb_e_x.jpg"}, (800, 538), None))
+        with patch.object(script, "probe_size", return_value=(320, 215)):
+            self.assertIsNone(script.package_sleeve(evidence, None))
+        self.assertIsNone(script.package_sleeve({"source_url": "https://image.mgstage.com/pb_e_x.jpg"}, None))
+
+    def test_existing_promo_portrait_gets_a_readable_dvd_and_keeps_the_larger_front(self):
+        import cv2
+        from peach import cover_repair as script
+        target = self.install("START-404", (2184, 1542), {
+            'portrait': {'verdict': 'poster', 'score': .2, 'x0': 0, 'x1': 900}})
+        url = "https://awsimgsrc.dmm.com/dig/mono/movie/1start404/1start404pl.jpg"
+        _, jacket = cv2.imencode('.jpg', noise(800, 538, 8))
+        _, front = cv2.imencode('.jpg', noise(1100, 1542, 11))
+        evidence = script.eligible(target, every=False, named=False)
+        self.assertIsNotNone(evidence)
+        with patch.object(script, 'package_sleeve', return_value=(jacket.tobytes(), (800, 538), {'source_url': url})), \
+                patch.object(script, 'dmm_portrait', side_effect=[front.tobytes(), None]):
+            result = script.judge(target, evidence, None, self.report)
+        self.assertTrue(result['package'])
+        self.assertEqual(result['front'], [1100, 1542])
+        self.assertEqual(jav_poster_crop.front_path(target).read_bytes(), front.tobytes())
+        self.assertTrue(jav_poster_crop.read_sidecar(target)['dvd_checked'])
+        self.assertEqual(target.read_bytes(), jacket.tobytes())
 
     def test_a_cover_without_a_source_record_is_looked_up_by_code(self):
         """2026-09 之前装的封面没有来源记录（STARS-080）：按番号查 DMM 拿地址，没换图就不写来源记录。"""
@@ -930,6 +949,10 @@ class BatchScriptTests(unittest.TestCase):
     def setUp(self):
         self.script = batch_script()
         self.root = Path(tempfile.mkdtemp()).resolve()
+        # 脚本开跑前会把书脊识别模型取到数据根的 tools 目录；用例只看取景与边车，不碰真实数据根、不联网。
+        reader = patch("peach.spine_label.default_reader", return_value=None)
+        reader.start()
+        self.addCleanup(reader.stop)
         self.cover = self.root / "ABW-232.jpg"
         sleeve(800, 540, 420).save(self.cover)
         self.before = self.cover.read_bytes()

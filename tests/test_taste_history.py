@@ -541,6 +541,10 @@ class TasteHistoryTests(unittest.TestCase):
         analysis = dashboard["analysis"]
         self.assertEqual(analysis["confidence"]["level"], "early")
         self.assertTrue(any("足系" in row["text"] for row in analysis["points"]))
+        # 「Peach 偏好」那条除了拼好的一句，还带结构化的标签名与作品数，页面据此画成可点的标签。
+        peach_point = next(row for row in analysis["points"] if row["label_code"] == "taste.point.peach")
+        self.assertEqual(peach_point["items"], [{"name": "feet", "count": 1}])
+        self.assertTrue(all("items" not in row for row in analysis["points"] if row is not peach_point))
         explore_tags = {row["tag"] for row in analysis["explore"]}
         self.assertTrue({"游戏同人", "恋足"}.issubset(explore_tags))
         self.assertTrue(all(row["items"] > 0 for row in analysis["explore"]))

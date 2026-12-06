@@ -15,6 +15,7 @@ import { ColumnFilterAvatar } from '../components/column-filter-avatar';
 import { composingKey } from '../components/ime';
 import { busyProps } from '../settings/use-action';
 import { SUGGEST_DEBOUNCE_MS } from './follow-manage';
+import { FieldErrorText } from '../components/configuration-fields';
 
 const MENU_ROW = cx(MENU_ITEM, MENU_ITEM_INTERACTIVE, 'text-body-2-medium');
 
@@ -23,6 +24,25 @@ export type SuggestKind = 'creator' | 'performer' | 'studio' | 'agency' | 'serie
 export interface SuggestOption { value: string; matched?: string; n?: number; group?: string; portrait?: FaceRef }
 export const optionId = (menuId: string, option: SuggestOption) =>
   `${menuId}-${encodeURIComponent(JSON.stringify([option.group, option.value]))}`;
+
+export function groupSuggestions(options: SuggestOption[]) {
+  const groups: { label?: string; options: SuggestOption[] }[] = [];
+  for (const option of options) {
+    const last = groups.at(-1);
+    if (last && last.label === option.group) last.options.push(option);
+    else groups.push({ label: option.group, options: [option] });
+  }
+  return groups;
+}
+
+export function SuggestionDetails({ option, kind }: { option: SuggestOption; kind: SuggestKind }) {
+  return <>
+    {option.portrait ? <ColumnFilterAvatar kind={kind} person={{ ...option.portrait, name: option.value }} /> : null}
+    <span className="min-w-0 grow truncate text-left">{option.value}</span>
+    {option.matched ? <span className="shrink-0 text-caption-1-regular text-text-tertiary">{option.matched}</span> : null}
+    {option.n ? <span className="shrink-0 text-caption-1-regular tabular-nums text-text-tertiary">{option.n.toLocaleString()}</span> : null}
+  </>;
+}
 
 /** 敲字建议的下拉。只在输入框有焦点时开着，键盘上下键在里面走。
  *
@@ -52,12 +72,7 @@ export function SuggestMenu(
     if (item.top < frame.top) panel.scrollTop += item.top - frame.top;
     else if (item.bottom > frame.bottom) panel.scrollTop += item.bottom - frame.bottom;
   }, [menu, active]);
-  const groups: { label?: string; options: SuggestOption[] }[] = [];
-  for (const option of options) {
-    const last = groups.at(-1);
-    if (last && last.label === option.group) last.options.push(option);
-    else groups.push({ label: option.group, options: [option] });
-  }
+  const groups = groupSuggestions(options);
   const renderOption = (option: SuggestOption) => {
     const key = optionId(id, option);
     return (
@@ -65,14 +80,7 @@ export function SuggestMenu(
         aria-selected={key === active} className={key === active ? cx(MENU_ROW, 'bg-background-secondary-default') : MENU_ROW}
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => onPick(option.value)}>
-        {option.portrait ? <ColumnFilterAvatar kind={kind} person={{ ...option.portrait, name: option.value }} /> : null}
-        <span className="min-w-0 grow truncate text-left">{option.value}</span>
-        {option.matched ? (
-          <span className="shrink-0 text-caption-1-regular text-text-tertiary">{option.matched}</span>
-        ) : null}
-        {option.n ? (
-          <span className="shrink-0 text-caption-1-regular tabular-nums text-text-tertiary">{option.n.toLocaleString()}</span>
-        ) : null}
+        <SuggestionDetails option={option} kind={kind} />
       </button>
     );
   };
@@ -210,7 +218,8 @@ export function FollowSearch({ label, placeholder, suggestionsLabel, value, setV
     </div>
     {actions}
     {lookup ? null : <Button type="submit" variant="primary" disabled={readOnly || !text} {...busyProps(busy)}>{t('follow:shared.search')}</Button>}
-    {suggestionsFailed && !menuOpen && !suggesting ? <p role="status" className="basis-full text-caption-1-regular text-text-error-primary"
-      data-copy-key="follow.addCreatorSource.suggestionsFailed">{t('follow:addCreatorSource.suggestionsFailed')}</p> : null}
+    {suggestionsFailed && !menuOpen && !suggesting ? <FieldErrorText role="status" className="basis-full">
+      <span data-copy-key="follow.addCreatorSource.suggestionsFailed">{t('follow:addCreatorSource.suggestionsFailed')}</span>
+    </FieldErrorText> : null}
   </form>;
 }

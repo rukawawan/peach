@@ -43,7 +43,7 @@ async function readHead(page: Page) {
   await page.locator('[data-manage-title]').waitFor({ timeout: 15_000 });
   return page.evaluate((blocks) => {
     const title = document.querySelector<HTMLElement>('[data-manage-title]')!;
-    const crumb = document.querySelector('[data-manage-crumb] [aria-current="true"]');
+    const crumb = document.querySelector('[data-manage-crumb] [aria-current="page"]');
     const { fontSize, fontWeight, lineHeight } = getComputedStyle(title);
     return {
       title: title.textContent,

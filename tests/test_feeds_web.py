@@ -124,7 +124,7 @@ class FeedWebFixture(unittest.TestCase):
         # 建壳会派取资料后继，后继由契约自己的 runner 领走。不替掉问来源那一步的话，
         # 这个套件每跑一次就朝真实来源发一轮请求——番号是假的，配额是真的。
         self._collect = feed_followup.collect
-        feed_followup.collect = lambda provider, code: (
+        feed_followup.collect = lambda provider, code, **options: (
             {"title": f"{code} 的标题", "studio": "示例厂牌",
              "release_date": "2026-09-20",
              "performers": [{"name": "深田えいみ"}]},
@@ -142,6 +142,21 @@ class FeedWebFixture(unittest.TestCase):
         self._fetch_cover = feed_followup.fetch_cover
         feed_followup.fetch_cover = self._fake_cover
         self.addCleanup(lambda: setattr(feed_followup, "fetch_cover", self._fetch_cover))
+        from peach.cover_source_sweep import SweepResult
+        from peach.jav_cover_fetch import Candidate
+
+        def catalog(provider, code, **options):
+            url = f"https://images.example.test/{code}.jpg"
+            return SweepResult((Candidate("test", url),), {"fixture": {"status": "found"}}, True)
+
+        def image(request, timeout, limit):
+            code = Path(request.url).stem
+            data, _, _ = self._fake_cover(self.contract, code)
+            return HttpResponse(200, {}, data, request.url)
+
+        provider = self.enterContext(patch("peach.cover_source_sweep.background_provider"))
+        provider.return_value.transport = image
+        self.enterContext(patch("peach.cover_source_sweep.collect_sources", side_effect=catalog))
         self.addCleanup(self._finish_feed_job)
 
     def _finish_feed_job(self):
@@ -693,10 +708,11 @@ class FeedWebTest(FeedWebFixture):
         self._add()
         self._check()
         first = dispatch_api_get(self.contract, "/api/feeds/discoveries", {})["items"][0]
-        dispatch_api_post(self.contract, "/api/feeds/discovery",
-                          {"action": "read", "ids": [first["id"]]})
-        dispatch_api_post(self.contract, "/api/feeds/discovery",
-                          {"action": "read", "ids": [first["id"]]})
+        request = {"action": "read", "ids": [first["id"]]}
+        initial = dispatch_api_post(self.contract, "/api/feeds/discovery", request)
+        repeated = dispatch_api_post(self.contract, "/api/feeds/discovery", request)
+        self.assertEqual(initial["changed_ids"], [first["id"]])
+        self.assertEqual(repeated["changed_ids"], [])
         listing = dispatch_api_get(self.contract, "/api/feeds/discoveries", {})
         self.assertTrue(listing["items"][0]["read"])
         self.assertFalse(listing["items"][0]["ignored"])
@@ -1250,7 +1266,7 @@ class FeedWebTest(FeedWebFixture):
         self.cover_misses.clear()
         self.transport.responses[self.url] = HttpResponse(304, {}, b"", self.url)
         asked = []
-        feed_followup.collect = lambda provider, code: asked.append(code)
+        feed_followup.collect = lambda provider, code, **options: asked.append(code)
         self.assertEqual([item["key"] for item in self._check()["followups"]], ["feed-cover:HMN-071"])
         self.assertFalse(feed_followup.COVER_TYPE.writes_ledger)
         self._drain(1)
@@ -1268,7 +1284,7 @@ class FeedWebTest(FeedWebFixture):
             thread.join(5)
         asked = []
         collect = feed_followup.collect
-        feed_followup.collect = lambda provider, code: asked.append(code) or collect(provider, code)
+        feed_followup.collect = lambda provider, code, **options: asked.append(code) or collect(provider, code, **options)
         saved = {"done_codes": ["SSIS-950"], "fetched": 0, "covers": 0, "miss": 1}
         handle = SimpleNamespace(saved=saved, progress=lambda **_: None,
                                  checkpoint=lambda **fields: saved.update(fields))

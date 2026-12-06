@@ -36,7 +36,7 @@ LIMIT = 30
 
 #: 键是 `<仓库相对路径>:<限定名>`，值是当前的分支数，只能往下改。
 BASELINE: dict[str, int] = {
-    "src/peach/junk.py:_scored_candidates": 43,
+    "src/peach/junk.py:_scored_candidates": 41,
     "scripts/localize_performer_names.py:collect": 63,
     "src/peach/web_resource_sync.py:_resource_orphan_plan": 50,
     "src/peach/web_review.py:_review_rows": 38,
@@ -68,8 +68,8 @@ ACCEPTED: dict[str, tuple[int, str]] = {
             "`_collection_rows`、`_RemoteSession`，剩下的是任务编排、逐项目资料处理与指定范围的存量重新核查；"
             "「只补封面」走同一条流水线，只在人物收尾与新入库结算两处按阶段跳过，另起一条会复制整套收尾"),
     "src/peach/jav_cover_fetch.py:run": (
-        50, "批处理的主循环：每个番号依次量本机尺寸、择优、比较、落盘、记日志，统计、日志行"
-            "和出错后换新的连接池在整轮里共用，逐段拆开只是把这几样来回传"),
+        49, "批处理的主循环：逐片校验磁盘、建立有界来源会话、调用封面比较、登记成功或失败。"
+            "任务进度、日志行与停止状态贯穿整批，单片失败后继续并保留已取得记录"),
     "scripts/probe.py:run": (
         41, "媒体批处理：选择允许读取的资产、检查垃圾、并行探测、串行提交与重判共用日志、"
             "停止标志和磁盘闸门；提交后的资产列表必须跨缓冲批次保留，拆散会割裂中止时的收尾"),

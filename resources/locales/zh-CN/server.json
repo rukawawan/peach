@@ -166,6 +166,27 @@
     }
   },
   "releaseNotes": {
+    "v0-65-0": {
+      "headline": "BT 下载、分段起播与重复文件取舍",
+      "items": {
+        "bt-downloads": {
+          "title": "把磁力链接交给 BT 客户端",
+          "body": "连接 Transmission 或 aria2 后，可跟踪下载到入库，并保留文件继续做种"
+        },
+        "segmented-playback": {
+          "title": "兼容播放更快开始",
+          "body": "完整 MP4 还没准备好时，兼容播放先分段起播"
+        },
+        "keep-duplicate": {
+          "title": "在重复文件里选要保留的一份",
+          "body": "在重复文件组里选定保留的文件，其余移到回收站"
+        },
+        "macos-background-updates": {
+          "title": "macOS 在后台下载更新",
+          "body": "更新在后台下载，确认后且任务进度保存完才安装"
+        }
+      }
+    },
     "v0-54-0": {
       "headline": "JAV 新作分区与 SMB 扫描提速",
       "items": {
@@ -583,7 +604,7 @@
       "database": {
         "description": "影片、人物、标签与观看记录",
         "label": "数据库",
-        "note": "Peach 的全部资料都在这里，删除就是清空媒体库"
+        "note": "删除账本会清空媒体库的全部资料"
       },
       "downloads": {
         "description": "从资料站下载的封面、头像、厂牌标志与网页缓存",
@@ -601,7 +622,7 @@
         "note": "只清理已归档的日志与崩溃记录，正在写入的保留"
       },
       "other": {
-        "description": "数据目录里不属于以上各类的文件",
+        "description": "数据目录中未归类的文件",
         "label": "其他",
         "note": "Peach 无法判断它们的用途，请自行确认后手动处理"
       },
@@ -613,7 +634,7 @@
       "previews": {
         "description": "从视频抽帧生成的九宫格、海报与进度条预览",
         "label": "预览图",
-        "note": "重建要重新读取整部影片，网盘里的影片会重新下载，所以不在这里清理"
+        "note": "重新生成需读取整部影片，网盘影片还需重新下载"
       },
       "project_archives": {
         "description": "另行保存的项目资料，如构建产物、验收材料和运维备份",
@@ -621,7 +642,7 @@
         "note": "请按项目需要逐项核对，再手动归档或清理"
       },
       "records": {
-        "description": "断点续跑、自动修复回执、待复核清单与归档",
+        "description": "继续未完成的任务、查看自动修复结果、待复核清单与归档",
         "label": "任务与复核记录",
         "note": "删除会丢失任务进度和尚未处理的复核结论"
       },
@@ -952,7 +973,7 @@
       "invalidPrompt": "请选择有效的提示词范围，或缩短提示词后再保存。",
       "credentialTransport": "请通过本机回环地址或 HTTPS 提交 API Key。",
       "privateAccess": "通过公网或代理访问时，无法使用 Peach 保存的 AI 服务。请在运行 Peach 的电脑上打开「AI 接入」。",
-      "lanSignIn": "请在运行 Peach 的电脑上修改 AI 配置。要在这台设备上使用 AI，请先在那台电脑的「网络与访问」中设置访问密码，再打开 Peach 并输入密码。",
+      "lanSignIn": "请登录 Peach 以使用已保存的 AI 连接。免登录模式下，管理员可以为 ChatGPT 订阅开启局域网共享。",
       "searchUnsupported": "缺少可用的查询条件，请补充关键词、艺人、年份或标签。",
       "invalidHelpQuestion": "请输入 1 至 500 个字符的帮助问题。",
       "invalidHelpImage": "请使用不超过 4 MB 的 PNG、JPEG 或 WebP 静态图片。",
@@ -980,6 +1001,10 @@
       "permission_required": "请在 ChatGPT 授权页允许使用订阅额度。",
       "oauthAuth": "Peach 无法读取或更新已保存的 ChatGPT 授权。请检查 Peach 数据目录的访问权限后重试。",
       "oauthCallbackUnavailable": "Peach 无法启动本机授权监听，请重试连接 ChatGPT 订阅。",
+      "destination": "请填写有效的 SSH 地址或别名和实际容器名，并核对配对码。",
+      "nasBusy": "另一个 NAS 订阅操作正在运行，请等它结束。",
+      "nasPairExpired": "配对码已过期或属于另一台 NAS。请在目标 NAS 上重新生成配对码。",
+      "nasConnectionFailed": "NAS 未完成操作。请确认电脑已信任 SSH 主机并能用密钥登录、该用户有容器操作权限，且两端 Peach 均已更新。",
       "expired": "连接或候选已过期，请重新生成或授权。",
       "unavailable": "此模型或订阅暂时无法完成请求。",
       "alreadySaved": "这份原文已有该语言的译文。",
@@ -1128,6 +1153,7 @@
       "navigationOrdersInvalid": "导航排序需要已知分组与顺序数组",
       "performerNameLanguageInvalid": "performerNameLanguage 只收 zh-CN、ja、en、ja-local 或 local-ja",
       "sortControlsInvalid": "排序项设置需要有效分组、顺序和隐藏项数组",
+      "sidebarFiltersInvalid": "侧栏筛选的分组或顺序无效",
       "tableLayoutsInvalid": "表格列布局设置无效",
       "browsePreferencesInvalid": "浏览或外观偏好无效",
       "profileMissing": "profile {{profile}} 不存在",
@@ -1592,7 +1618,7 @@
     },
     "desktopUninstall": {
       "deleteDataChoiceRequired": "请选择是否删除 Peach 数据",
-      "sourceInstall": "源码安装请先退出托盘，再手动移除项目；数据目录见下方",
+      "sourceInstall": "源码安装请先退出托盘，再手动移除项目目录",
       "programDirectoryUnsuitable": "程序目录不适合自动卸载",
       "programDataOverlap": "程序与数据目录重叠，请手动卸载",
       "externalDataDirectories": "数据使用了外部或嵌套目录，请保留数据卸载后按目录清单手动清理",
@@ -1609,7 +1635,7 @@
       "historyExUnsupported": "HistoryEx 未包含可识别的网页访问记录；115 下载记录不能用于浏览历史，请选择 History 文件",
       "historyLocked": "历史文件正在使用，请退出该浏览器后添加",
       "historyUnreadable": "无法读取浏览器历史文件，请检查资料目录",
-      "nameAndPathRequired": "请填写浏览器名称和资料目录",
+      "nameAndPathRequired": "请填写资料目录或历史文件路径；自定义名称最多 80 个字符",
       "noHistoryFiles": "目录中未找到浏览器历史或书签文件",
       "browserMissing": "浏览器来源不存在",
       "operationInvalid": "浏览器操作无效"
@@ -1794,7 +1820,7 @@
     "dockerUpdate": {
       "watchtowerMissing": "没有检测到 Watchtower，请用 compose 的 watchtower profile 启动",
       "unreachable": "连不上 Watchtower（{{error}}），请稍后重试",
-      "tokenMismatch": "Watchtower 读到的令牌与 Peach 不一致；在 compose.yaml 所在目录运行 docker compose restart watchtower 后重试",
+      "tokenMismatch": "Watchtower 读到的令牌与 Peach 不一致；在 compose.yaml 所在目录运行 {{command}} 后重试",
       "busy": "Watchtower 正在执行另一次更新，请稍后再试",
       "httpStatus": "Watchtower 返回 HTTP {{status}}"
     },
@@ -1848,7 +1874,9 @@
       "qualityRequired": "画质上限只收 {{choices}}"
     },
     "backgroundWork": {
-      "invalidPrecompute": "后台计算设置必须为开启或关闭。"
+      "invalidPrecompute": "启动后准备页面只接受开启或关闭。",
+      "invalidLoudness": "闲时任务设置必须为开启或关闭。",
+      "invalidWindow": "请选择不同的开始与结束时间。"
     },
     "retentionSettings": {
       "choiceInvalid": "{{key}} 只收 {{choices}}",
@@ -1865,7 +1893,7 @@
       "siteMissing": "缺少 {{site}} 的设置",
       "hostNotText": "{{site}} 的地址必须是文字",
       "hostTooLong": "{{site}} 的地址请控制在 {{limit}} 个字符以内",
-      "hostShape": "{{site}} 这里只写域名本身，像 {{example}}"
+      "hostShape": "{{site}} 只需填写域名，例如 {{example}}"
     },
     "gpuLinux": {
       "clientIdMissing": "GPU 驱动未提供可去重的 DRM 客户端编号",
@@ -1912,7 +1940,7 @@
       "indexerNotObject": "索引器配置必须是对象",
       "invalidIndexerKey": "索引器编号为空或重复",
       "invalidRetrySource": "此搜索来源已不可用",
-      "invalidIndexerName": "索引器名称须为 1 到 80 个字符",
+      "invalidIndexerName": "索引器名称最多 80 个字符",
       "invalidApiKey": "API key 格式不正确",
       "invalidSizeRange": "体积区间须在 0 到 1 TiB 之间，下限不能大于上限",
       "invalidGoal": "质量目标只能是高清、中字或无码",
@@ -1921,9 +1949,11 @@
       "notTorznab": "索引器没有返回 Torznab XML",
       "invalidCode": "请输入可识别的作品番号",
       "indexerLimitExceeded": "索引器数量超过上限",
-      "noCodeSearch": "索引器没有声明番号搜索能力"
+      "noCodeSearch": "索引器没有声明番号搜索能力",
+      "indexersChanged": "索引器配置已变更，请刷新后重试。"
     },
     "scrapingAccess": {
+      "browserUnavailable": "当前部署没有可用的采集浏览器。可在「来源和凭证」为支持的来源配置凭证。",
       "unknownSource": "未知采集来源",
       "cookieFileFormat": "Cookie 文件须为 Netscape 文本格式",
       "cookieOneLine": "请粘贴一行 Cookie 请求头",
@@ -1991,8 +2021,8 @@
     },
     "updateTasks": {
       "gateBusy": "任务闸门正忙，稍后自动重试。",
-      "stateUnreadable": "任务保护状态无法读取，请检查数据目录后重试。",
-      "stateInvalid": "任务保护状态无效，请检查数据目录后重试。",
+      "stateUnreadable": "无法读取任务保护文件 {{file}}（{{error}}）。退出 Peach 并确认没有安装程序在运行，然后删除该文件再重试。",
+      "stateInvalid": "任务保护文件 {{file}} 内容无效。退出 Peach 并确认没有安装程序在运行，然后删除该文件再重试。",
       "preparingInstall": "正在准备安装更新，暂时不能启动新任务。请等待安装完成。",
       "installInProgress": "已有更新安装正在进行，请等待完成。",
       "reservedBusy": "{{message}}",
@@ -2098,7 +2128,7 @@
     },
     "upgradeRepairs": {
       "invalidReceipt": "更新后的处理记录格式无效",
-      "noDanglingReceipt": "没有悬空候选补修的回执",
+      "noDanglingReceipt": "没有找到修复候选资料关联的处理记录",
       "integrityFailed": "更新已有资料时账本完整性校验失败",
       "foreignKeyFailed": "更新已有资料时关联校验失败",
       "receiptNeedsPrepare": "更新后的处理记录需要重新准备，请重试",
@@ -2112,7 +2142,7 @@
       "malformedPathReason": "影片路径写法无法识别（{{reason}}）：{{path}}"
     },
     "tunnel": {
-      "standalonePortInvalid": "独立包 Tunnel 的 HTTP 端口无效：{{port}}",
+      "standalonePortInvalid": "Tunnel 的本机 HTTP 端口无效：{{port}}",
       "lanAddressUnknown": "无法确定源码服务的局域网地址",
       "lanAddressNotIp": "源码 Tunnel 的局域网地址不是 IP：{{address}}",
       "mdnsMissing": "源码服务没有配置 mDNS 名称",
@@ -2291,8 +2321,9 @@
       "running": "正在清理，请等这一次做完"
     },
     "javBrowser": {
-      "channelNotConfigured": "请先在下载渠道配置网盘账号和目标目录",
-      "chooseAction": "请选择启用、更新令牌或关闭",
+      "channelNotConfigured": "要提交下载，请先配置下载渠道和目标目录",
+      "chooseAction": "不支持此浏览器设置操作",
+      "invalidPairing": "配对已失效，请重新连接此浏览器。",
       "codeNotRecognized": "未识别到作品番号，请选中页面的完整番号后加入 Peach",
       "codeProductMismatch": "页面番号与商品号不一致，请核对作品详情",
       "codeRequired": "请提供一个明确的 JAV 番号",
@@ -2385,6 +2416,7 @@
       "dataInsideProgram": "数据目录位于程序目录内，不能自动替换",
       "databaseRestoreCheckFailed": "数据库恢复检查失败",
       "databaseUpgradeFailed": "数据库更新失败",
+      "diskFull": "{{path}} 所在磁盘已写满，更新已停止并清掉了未完成的下载；腾出空间后再更新",
       "expandedTooLarge": "更新包展开体积超限",
       "inAppUnsupported": "此安装方式不支持应用内更新，请从发布页下载新版本",
       "invalidPath": "更新包含无效路径",
@@ -2392,6 +2424,7 @@
       "invalidUpdateDirectory": "更新目录无效",
       "missingChecksum": "{{label}}缺少 SHA-256 校验信息",
       "newVersionNotReady": "新版本未能就绪",
+      "notEnoughSpace": "{{path}} 所在磁盘剩余 {{free}}，下载并准备这次更新需要约 {{needed}}；腾出空间后可以手动更新，自动下载也会在下次检查时重试",
       "notReady": "更新尚未准备完成",
       "notStandalone": "更新包不是独立 Windows 版本",
       "pathConflict": "更新包路径重复或越界",
@@ -2545,7 +2578,7 @@
       "yesNo": "填 y 或 n",
       "tooManyAttempts": "「{{prompt}}」连续 {{attempts}} 次没有拿到有效值。",
       "inputEnded": "输入已结束。",
-      "mediaDirDuplicate": "和上面的 {{other}} 重复了",
+      "mediaDirDuplicate": "与 {{other}} 重复",
       "mediaDirNested": "已经在 {{other}} 里面，不用再加"
     },
     "pushDiscovery": {
@@ -2634,7 +2667,7 @@
       "noCacheDirectory": "CloudDrive 未返回缓存目录，请手动填写"
     },
     "downloadsPikpakBrowser": {
-      "browserMissing": "这台电脑上没有找到 Chrome 或 Edge，用不了浏览器登录。可以展开下方用账号密码登录",
+      "browserMissing": "未找到 Chrome 或 Edge。请改用账号和密码登录",
       "proxyWithCredentials": "浏览器登录不支持带凭据的代理地址，请选择系统代理或无需认证的本机代理"
     },
     "taskResources": {
@@ -3191,6 +3224,21 @@
       "addRejected": "qBittorrent 没有接受这个磁力，请检查资源或下载目录权限",
       "cancelNoInfohash": "这个任务没有 infohash，无法取消",
       "taskFailed": "qBittorrent 报告任务失败（{{state}}）"
+    },
+    "downloadRpc": {
+      "rejected": "{{client}} 拒绝了 RPC 请求，请检查认证和任务状态。",
+      "unreachable": "无法连接 {{client}} 的 RPC 服务。",
+      "http": "{{client}} 的 RPC 服务返回 HTTP {{status}}。",
+      "cloudAccountChanged": "无法确认此 CloudDrive2 服务仍属于已保存令牌的账号。请在下载设置中重新读取。",
+      "detectFailed": "无法读取本机下载器配置，请手动填写。",
+      "invalidReply": "{{client}} 的 RPC 响应缺少必要字段。",
+      "invalidFiles": "种子没有可确定的文件根目录。",
+      "incomplete": "客户端报告任务失败或文件不完整。",
+      "noBitTorrent": "这个 aria2 未启用 BitTorrent。",
+      "wrongTorrent": "下载任务的种子哈希与客户端不一致。",
+      "credentials": "无法读取 {{client}} 的本机连接设置。",
+      "directory": "请选择或填写下载器的保存目录。",
+      "address": "请填写 {{client}} 的地址。"
     }
   },
   "jobMessage": {
@@ -3305,7 +3353,7 @@
         "lan": "同一局域网的设备"
       },
       "prompt": {
-        "dataRoot": "数据目录（Peach 数据库、缓存和设置文件都放在这里）",
+        "dataRoot": "数据目录（存放 Peach 数据库、缓存和设置文件）",
         "mediaDir": "媒体目录（必须已经存在，可以在外置硬盘上）",
         "moreMediaDir": "再加一个媒体目录（不加就直接回车）",
         "host": "谁可以访问：1 = {{thisDevice}}，2 = {{lan}}",
@@ -3341,7 +3389,7 @@
       "ffmpegToolsMissing": "未找到 {{first}}、{{second}}；转码、媒体信息与缩略图需要 FFmpeg 工具包。"
     },
     "configuration": {
-      "fileManagedNotice": "这个部署由配置文件管理服务；在本机编辑下方的设置文件。",
+      "fileManagedNotice": "请在运行 Peach 的设备上编辑服务配置文件。",
       "sectionUnavailable": "无法读取{{section}}",
       "sectionRetry": "请重新读取；持续失败时导出诊断报告。",
       "tunnelStoppedUnsaved": "临时远程链接已停止；设置文件未能写入，请在本机检查设置文件。",
@@ -3469,7 +3517,7 @@
       "postprocessRetrying": "等待自动重试（{{retries}}/{{limit}}）",
       "postprocessRetriesExhausted": "自动重试 {{retries}} 次后仍未完成；{{detail}}",
       "postprocessRequeued": "等待重新处理",
-      "reconcileUnexpected": "对账时出现未预期的错误，稍后再试",
+      "reconcileUnexpected": "暂时无法更新下载状态，稍后会重试",
       "settingsUnreadable": "云下载设置无法读取，请检查设置文件或重新填写。",
       "settingsMalformed": "云下载设置格式不符，请检查设置文件或重新填写。",
       "settingsInvalid": "云下载设置含有无效值，请检查目标目录和等待上限。"
@@ -3480,6 +3528,8 @@
         "listOffline": "查看离线任务与配额",
         "modifyOffline": "取消离线任务"
       },
+      "publicNeedsToken": "已连接 CloudDrive2。请填写此服务的 API 令牌以读取网盘目录。",
+      "publicUnavailable": "无法从该地址读取 CloudDrive2 系统信息。",
       "no115Prefix": "还没有填 115 目标目录，「推送发现」登记的前缀（{{known}}）里也没有 115 网盘上的。在「推送发现」卡里加上 CloudDrive2 里 115 的挂载根，再点检查；也可以直接填目标目录",
       "noPrefixes": "还没有填 115 目标目录，「推送发现」里也没有登记云端路径前缀。在「推送发现」卡里登记 CloudDrive2 里 115 的挂载根和它对应的媒体目录，再点检查；也可以直接填目标目录",
       "noPikpakRootPrefix": "还没有选 PikPak 根目录对应的媒体目录，「推送发现」里也没有 PikPak 云盘根那条前缀可以推。在下拉框里直接选，或在「推送发现」卡里登记 PikPak 的挂载根",
@@ -3614,7 +3664,7 @@
         "link": "打开推送设置"
       },
       "downloads": {
-        "title": "{{count}} 个云下载任务对账暂时失败",
+        "title": "暂时无法更新 {{count}} 个云下载任务的状态",
         "link": "查看云下载"
       },
       "followSchedule": {
@@ -3701,7 +3751,7 @@
     "fieldOwners": {
       "user": "手动填写",
       "review": "复核批准 {{identifier}}",
-      "auto": "{{identifier}} 免复核落库",
+      "auto": "已自动保存 {{identifier}} 的资料",
       "scan": "文件名推导",
       "script": "维护脚本 {{identifier}}"
     },
@@ -3796,6 +3846,7 @@
       "internetShortcut": "网址快捷方式",
       "pageArchive": "网页存档",
       "wholeNamePromo": "整个名字都是推广语",
+      "promoCopyCandidate": "文件名和大小与推广附件相同，须核验内容",
       "visualPromotion": "{{total}} 帧中 {{matched}} 帧含推广线索，{{claims}} 帧含推广用语",
       "mostlyPromo": "推广语占了名字主体",
       "promoNeighbours": "同目录另有 {{count}} 个同类推广名",
@@ -3876,7 +3927,7 @@
       "bodyNames": "标题未自述，但正文出现厂牌名；需人工看图确认",
       "noName": "标题与正文都没有厂牌名（标题：{{title}}）",
       "noCandidates": "没有可推导的候选域名",
-      "platform": "发行平台不是厂牌，没有「厂牌官网」可查；链接按平台登记，有实际卖主的账号才是 creator（docs/SOURCING.md）",
+      "platform": "发行平台不是厂牌，没有「厂牌官网」可查；链接按平台登记，有实际卖主的账号才是 creator（docs/dev/IDENTITY.md）",
       "unreachable": "取不到：{{error}}"
     },
     "webLibraryShortcuts": {
@@ -4142,7 +4193,8 @@
       "cliDescription": "保存本机脱敏诊断包，无需启动 Peach 服务"
     },
     "folderPicker": {
-      "prompt": "选择媒体目录"
+      "history": "选择浏览器历史文件",
+      "prompt": "选择文件夹"
     },
     "scan": {
       "summary": "✓ {{location}}: {{files}} 文件 / {{size}} TB / 耗时 {{seconds}}s；附属文件未登记 {{sidecars}} 个；清单中已消失 {{gone}} 个；字幕 {{subtitles}} 条（孤立 {{orphans}} 条）；垃圾移入回收站 {{junk}} 个，待复核 {{junkReview}} 个；路径重复待复核 {{conflicts}} 组",
@@ -4263,7 +4315,7 @@
       "cleanedThenFailed": "已清理{{labels}}，释放 {{size}}；{{error}}",
       "cleanedInUseThenFailed": "已清理{{labels}}，释放 {{size}}；{{failed}} 个文件正在使用，未能删除；{{error}}",
       "relocation": {
-        "docker": "容器的数据目录是宿主机上的数据卷，位置由 compose.yaml 的挂载决定，容器里改不了；在容器里搬走会离开数据卷，重建容器就丢失。请在宿主机上按下面几步迁移",
+        "docker": "Docker 将 Peach 数据保存在挂到 /data 的数据卷中。迁到另一块磁盘时，需要在宿主机更改挂载位置。",
         "unmanaged": "迁移要由托盘或无桌面服务（python -m peach.server）停止并重新启动 Peach，当前服务是直接启动的。请改用其中一种方式启动后再迁移；也可以退出 Peach，手动移动数据目录，再将 PEACH_DATA_ROOT 设为新位置",
         "outsideRoot": "部分数据设置在数据目录之外，请退出 Peach 后手动迁移",
         "linked": "部分数据使用了目录链接，请退出 Peach 后手动迁移"
@@ -4422,7 +4474,7 @@
     },
     "settingsFile": {
       "comment": {
-        "header": "Peach 设置文件。优先级：环境变量 > 本文件 > 程序默认值；手动修改后重启服务生效。\n本文件保存在 Peach 数据目录中；该目录由 PEACH_DATA_ROOT 或项目旁的 peach-data 决定。\nDocker：本文件位于 /data/config.toml；将 /data 放在数据卷中，重建容器时保留该卷。\nDocker 中的 /media 是容器内的媒体目录，宿主机目录由 Compose 挂载到这里。\nDocker 部署说明：https://github.com/peach-mitao/peach/blob/master/docs/DOCKER.md\n生成入口：peach init（Peach 数据目录：{{dataRoot}}）",
+        "header": "Peach 设置文件。优先级：环境变量 > 本文件 > 程序默认值；手动修改后重启服务生效。\n本文件保存在 Peach 数据目录中；该目录由 PEACH_DATA_ROOT 或项目旁的 peach-data 决定。\nDocker：本文件位于 /data/config.toml；将 /data 放在数据卷中，重建容器时保留该卷。\nDocker 中的 /media 是容器内的媒体目录，宿主机目录由 Compose 挂载到这里。\nDocker 部署说明：https://github.com/peach-mitao/peach/blob/master/docs/zh-CN/deploy/DOCKER.md\n生成入口：peach init（Peach 数据目录：{{dataRoot}}）",
         "directories": "Peach 数据目录下的子目录，例如 database、logs；省略时使用同名目录。\n也可填写绝对路径。Docker 中相对目录位于 /data 下；其他目录需要单独挂载并保留数据。",
         "locations": "通常在网页的媒体目录中填写实际目录即可；Peach 保存时自动维护本表和 [media.mounts]。\n以下说明供手动编辑配置参考；已有影片按本表查找文件，改成不匹配的值会使影片无法读取。\nlocal、115、pikpak 等键表示媒体来源；值是数据库中影片路径的目录前缀。\nPeach 数据库在所有系统上都保存 Windows 格式的路径，例如 R:\\media\\a.mp4。\n因此 Docker / Linux / macOS 也使用本表；R:\\media 无需在这些系统上实际存在。\n例：本表 local = 'R:\\media'，[media.mounts] local = '/media'。\nPeach 会把数据库中的 R:\\media\\a.mp4 转换为 /media/a.mp4，再读取文件。\n本表必须匹配数据库中的路径；Docker / Linux / macOS 搬动实际目录时保留本表，修改 [media.mounts]。\nWindows 示例：local = ['D:\\Videos', 'E:\\Movies']，直接使用本机媒体目录。",
         "libraries": "[media.locations] 中的目录前缀 -> 界面显示的媒体库名称；不写时取目录名。\n名称与路径表是身份配置的兼容投影；媒体库归属以 library_catalog 和 storage_roots 为准。",
@@ -4431,7 +4483,7 @@
         "mounts": "与 [media.locations] 使用相同的媒体来源键；值是 Peach 实际读取文件的目录。\nDocker 填容器内路径，例如 local = '/media'；宿主机目录在 Compose 的 volumes 中配置。\nLinux / macOS 也使用本机绝对路径，例如 /mnt/media 或 /Volumes/Media。\n一个来源有多个目录时，两表都写数组，目录数量和顺序必须相同。\nDocker / Linux / macOS 必须提供实际目录，否则无法读取该来源的媒体文件；媒体记录仍保留。\nWindows 直接读取 [media.locations] 中的目录，无需填写本表。",
         "server": "Docker 服务固定监听 0.0.0.0:8900；宿主机访问地址与端口由 Compose 配置。\n此处 host、port 用于直接运行 peach serve；Docker 入口参数优先。\nmdns_name 在局域网里必须唯一：两台机器同名会互相抢占。\nreview_writer_origin 是允许修改数据库的设备的地址；只读设备通过它获取待确认资料。\n留空表示本机不显示另一台设备的待确认资料。",
         "replication": "两台电脑之间的数据库复制设置（ADR-0017）；只有一台允许修改数据库，另一台只读。\n单机与独立 Docker 部署保持 enabled = false。\n关闭时不启动同步观察器、不探测 SMB；桌面托盘不显示 Ledger 菜单项。\nshared_root 是两台电脑交换数据库副本的目录；留空时使用 Peach 数据目录旁的 peach-sync。\nsmb_* 用于连接另一台电脑的共享目录；留空时不连接共享目录。",
-        "tunnel": "Cloudflare Tunnel 默认关闭；打开前必须先设置访问密码。\nbinary 留空时按内置包、PEACH_CLOUDFLARED 和 PATH 的顺序寻找 cloudflared。\nmode = \"quick\" 是随机地址的临时链接；\"named\" 用自建命名隧道，只在源码开发\n环境可用，需要 hostname（Cloudflare 后台绑定的公开主机名）和 token（隧道令牌）。\ntoken 是凭据：这个文件是它唯一的存放处，不要复制到别处，也不要提交进 Git。"
+        "tunnel": "Cloudflare Tunnel 默认关闭；打开前必须先设置访问密码。\n按环境变量 PEACH_CLOUDFLARED、binary、内置包、PATH 的顺序寻找 cloudflared；\n设了环境变量时不读 binary。\nmode = \"quick\" 是随机地址的临时链接；\"named\" 用自建命名隧道，只在源码开发\n环境可用，需要 hostname（Cloudflare 后台绑定的公开主机名）和 token（隧道令牌）。\ntoken 是凭据：这个文件是它唯一的存放处，不要复制到别处，也不要提交进 Git。"
       }
     },
     "mountReachability": {
@@ -4737,7 +4789,7 @@
     "downloadPostprocess": {
       "waiting": "等待识别正片并整理",
       "noTemplate": "未配置整理模板",
-      "keepTorrentFiles": "保留 qBittorrent 文件的原路径，以便继续做种",
+      "keepTorrentFiles": "保留下载文件的原路径，以便客户端继续做种",
       "noVerifiedRename": "{{location}} 缺少官方核验改名通道",
       "nothingToOrganize": "无需整理",
       "recognizing": "正在识别正片",
@@ -5077,6 +5129,9 @@
     },
     "uninstallFailed": "卸载未能启动：{{error}}",
     "sparkle": {
+      "tasksBusy": "任务仍在保存进度，安装已推迟。请稍后重试。",
+      "untrustedFeed": "更新清单未通过签名校验。",
+      "downloadFailed": "更新包下载或签名校验失败。",
       "noMigrationHead": "本机不能迁移账本：{{reason}}；更新源未给出新版本的迁移号，请先在写入端更新并同步",
       "needsMigration": "本机不能迁移账本：{{reason}}；请先在写入端更新并同步",
       "checkFailed": "未能核对账本迁移：{{error}}",
@@ -5143,8 +5198,8 @@
         "mdnsName": {
           "label": "局域网访问地址",
           "help": "选了「同一局域网的设备」之后，其他设备在浏览器里输入这个地址就能打开 Peach。",
-          "standaloneHelp": "其他设备打开这个地址时要加上上面的端口，例如 http://peach.local:8900。",
-          "standaloneWindowsHelp": "其他设备打开这个地址时要加上上面的端口，例如 http://peach.local:8900。如果 Windows 防火墙弹出提示，请允许 Peach 在专用网络上通信。"
+          "standaloneHelp": "其他设备访问时需带上 Peach 的服务端口，例如 http://peach.local:8900。",
+          "standaloneWindowsHelp": "其他设备访问时需带上 Peach 的服务端口，例如 http://peach.local:8900。若 Windows 防火墙弹出提示，请允许 Peach 在专用网络上通信。"
         }
       },
       "posixMediaNote": "填写这台设备实际读取媒体的文件夹；Docker 部署填写容器内目录，例如 /media。",
@@ -5180,7 +5235,7 @@
       "excerpt": "在「Peach 配置 → 网络与访问 → Peach 代理」选择跟随系统、直接连接或自定义代理，并从运行 Peach 的设备检查连接。来源可单独设为直连，在「来源与订阅」检查该来源的连接方式和登录状态。自定义代理地址必须能从运行 Peach 的设备访问。遇到来源限流，等待冷却后再重试未完成项。"
     },
     "install": {
-      "excerpt": "在 compose.yaml 同目录配置 .env。把 PEACH_MEDIA_ROOT 指向宿主机的媒体目录。如果要从同一局域网的其它设备访问，把 PEACH_BIND 设为 NAS 的局域网 IP。运行 docker compose up -d，再用浏览器打开宿主机地址的 8900 端口。Peach 默认使用持久卷保存 /data，媒体单独挂到 /media。"
+      "excerpt": "在 NAS 的容器管理器中导入 Peach 的 compose.yaml，设置 PEACH_MEDIA_ROOT 为宿主机的媒体目录，设置 PEACH_BIND 为 NAS 的局域网 IP，然后启动项目。用浏览器打开 NAS 地址的 8900 端口完成设置。/data 数据卷与 /media 媒体挂载分别保留。"
     },
     "install_overview": {
       "excerpt": "- **Windows**：从发布页选择 x64 安装包或免安装 ZIP。\n- **macOS**：按芯片选择 Apple Silicon 或 Intel 版 DMG。\n- **NAS 和 VPS**：使用 Docker Compose。"

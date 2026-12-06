@@ -2,7 +2,7 @@
  * 下排读数与这一屏的排序、版式和换一批）。三种视图（名册、作品、照片）共用这一块，下排按视图换内容。
  *
  * 状态全在壳里：这一页的筛选、当前视图、排序与读数都当 props 递进来，点下去的动作回壳，壳在发
- * 请求之前先推一份新的按下态，所以 `aria-pressed` 与滑动玻璃当场就到位，不等这一趟取数。
+ * 请求之前先推一份新的按下态，所以 选中态与滑动玻璃当场就到位，不等这一趟取数。
  *
  * 两排「你在哪儿」各有一块滑动玻璃（视图键那块是圆的），由 `use-view-glide.ts` 挪；它们是浮层根上
  * 的常驻节点，换筛选、换视图都只挪不重建。源文件那两枚键仍由遗留层拼（照片详情里复用的是同一对），
@@ -21,6 +21,7 @@ import { GlassSegmentGroup } from '../components/glass-segments';
 import { spriteGlyph } from '../components/sprite-glyph';
 import { SortKeys } from '../components/sort-controls';
 import { useViewGlide } from '../components/use-view-glide';
+import { radioGroupKeys, radioKey } from '../components/radio-keys';
 import { CatalogDisplayControls } from '../catalog-grid/catalog-view-toggle';
 import { sourceIcon } from '../follow-feed/follow-marks';
 import {
@@ -56,12 +57,12 @@ export function EntityFilterPage(props: EntityFilterProps) {
   const scroll = useRef<HTMLDivElement>(null);
   const tagRow = useRef<HTMLDivElement>(null);
   const bottomRow = useRef<HTMLDivElement>(null);
-  const stateGlide = useViewGlide(statePane, stateRow, '[data-entity-state][aria-pressed="true"]', `${view}:${stateNow}`);
-  const mediaGlide = useViewGlide(mediaPane, mediaRow, '[data-media-view][aria-pressed="true"]', `${view}:${!!views}`);
+  const stateGlide = useViewGlide(statePane, stateRow, '[data-entity-state][aria-checked="true"]', `${view}:${stateNow}`);
+  const mediaGlide = useViewGlide(mediaPane, mediaRow, '[data-media-view][aria-checked="true"]', `${view}:${!!views}`);
   const onlinePane = useRef<HTMLSpanElement>(null);
   const onlineRow = useRef<HTMLDivElement>(null);
   const onlineMedia = online?.mediaCounts ? online : null;
-  const onlineGlide = useViewGlide(onlinePane, onlineRow, '[data-media-view][aria-pressed="true"]',
+  const onlineGlide = useViewGlide(onlinePane, onlineRow, '[data-media-view][aria-checked="true"]',
     `${view}:${online?.media}:${!!onlineMedia}`);
 
   /* 标签那一格是 `overflow-x:auto` 加隐藏滚动条：能滚，但鼠标没有一个够得着的入口，所以登记全站
@@ -99,11 +100,12 @@ export function EntityFilterPage(props: EntityFilterProps) {
             </>
           ) : null}
           <div ref={scroll} data-entity-scroll="">
-            <div ref={stateRow} role="group" aria-label={online ? t('catalog:shared.status') : t('catalog:entityFilter.watchStatus')} data-entity-states=""
-              hidden={!filtered} onPointerLeave={stateGlide.leave}>
-              {stateOptions.map((option) => (
+            <div ref={stateRow} role="radiogroup" aria-label={online ? t('catalog:shared.status') : t('catalog:entityFilter.watchStatus')} data-entity-states=""
+              hidden={!filtered} onPointerLeave={stateGlide.leave} onKeyDown={radioGroupKeys}>
+              {stateOptions.map((option, index) => (
                 <button key={option.k} type="button" data-entity-state={option.k} data-entity-press=""
-                  aria-pressed={stateNow === option.k} onPointerEnter={stateGlide.hover}
+                  {...radioKey(stateNow === option.k, index === 0 && !stateOptions.some(other => other.k === stateNow))}
+                  onPointerEnter={stateGlide.hover}
                   onClick={() => {
                     if (stateNow === option.k) return;
                     if (online) actions.onlineStatus(option.k); else actions.setState(option.k);
@@ -135,13 +137,13 @@ function OnlineMediaKeys({ head, row, glide, onMedia }: {
   onMedia(media: 'videos' | 'images'): void;
 }) {
   return (
-    <div ref={row} role="group" aria-label={t('catalog:entityFilter.onlineMediaType')} data-entity-media="" data-online-media=""
-      onPointerLeave={glide.leave}>
+    <div ref={row} role="radiogroup" aria-label={t('catalog:entityFilter.onlineMediaType')} data-entity-media="" data-online-media=""
+      onPointerLeave={glide.leave} onKeyDown={radioGroupKeys}>
       {ONLINE_MEDIA.map(([value, text, symbol, kind]) => {
         const title = `${text} ${Math.max(0, head.mediaCounts?.[value] || 0).toLocaleString()}`;
         return (
           <button key={value} type="button" data-media-view={value} data-media-icon={kind}
-            aria-pressed={head.media === value} aria-label={title} title={title} onPointerEnter={glide.hover}
+            {...radioKey(head.media === value)} aria-label={title} title={title} onPointerEnter={glide.hover}
             onClick={() => { if (head.media !== value) onMedia(value) }} dangerouslySetInnerHTML={{ __html: icon(symbol) }} />
         );
       })}
@@ -150,7 +152,7 @@ function OnlineMediaKeys({ head, row, glide, onMedia }: {
 }
 
 function OnlineSourceFilter({ head, onSelect, label }: { head: EntityOnlineHead; label: string; orderKey: string; onSelect(id: string): void }) {
-  return <FilterDropdown id="entity-online-source" label={label}
+  return <FilterDropdown single id="entity-online-source" label={label}
     choices={head.providers.map(([id, label]) => ({ id, label, selected: head.provider === id,
       leading: <span aria-hidden className="size-4 shrink-0 [&>img]:size-full"
         dangerouslySetInnerHTML={{ __html: sourceIcon(id) }} /> }))}
@@ -172,12 +174,12 @@ function ViewKeys({ keys, view, row, glide, onView }: {
   if (keys.photos) buttons.push({ value: 'photos', text: t('catalog:entityFilter.photos'), count: keys.photos.count, symbol: 'pics', kind: 'image' });
   if (keys.online) buttons.push({ value: 'online', text: t('catalog:shared.online'), count: keys.online.count, symbol: 'rss', kind: 'online' });
   return (
-    <div ref={row} role="group" aria-label={keys.label} data-entity-media="" onPointerLeave={glide.leave}>
-      {buttons.map(({ value, text, count, symbol, kind }) => {
+    <div ref={row} role="radiogroup" aria-label={keys.label} data-entity-media="" onPointerLeave={glide.leave} onKeyDown={radioGroupKeys}>
+      {buttons.map(({ value, text, count, symbol, kind }, index) => {
         const title = `${text} ${Math.max(0, count || 0).toLocaleString()}`;
         return (
           <button key={value} type="button" data-media-view={value} data-media-icon={kind}
-            aria-pressed={view === value} aria-label={title} title={title} onPointerEnter={glide.hover}
+            {...radioKey(view === value, index === 0 && !buttons.some(button => button.value === view))} aria-label={title} title={title} onPointerEnter={glide.hover}
             onClick={() => onView(value)} dangerouslySetInnerHTML={{ __html: icon(symbol) }} />
         );
       })}

@@ -121,8 +121,8 @@ describe('标签身份', () => {
     const fetcher = serve(() => ({ ok: true, item: saved }), { '/api/suggest?': { groups: [] } });
     const { host, actions: given } = await show(item(1, { mutation_revision: 7 }));
     await click(host.querySelector('[data-item-edit-open]'));
-    const dialog = document.querySelector<HTMLDialogElement>('dialog[data-item-edit-dialog]')!;
-    expect(dialog.open).toBe(true);
+    const dialog = document.querySelector<HTMLElement>('[data-item-edit-dialog]')!;
+    expect(dialog.isConnected).toBe(true);
     await click(dialog.querySelector('[data-item-edit] [data-remove-tag="剧情"]'));
     await click(dialog.querySelector('#tagPlus'));
     await type(dialog.querySelector('#tagPickSearch') as HTMLInputElement, '新标签');
@@ -150,7 +150,7 @@ describe('标签身份', () => {
     } });
     const { host } = await show(item(1));
     await click(host.querySelector('[data-item-edit-open]'));
-    const dialog = document.querySelector<HTMLDialogElement>('dialog[data-item-edit-dialog]')!;
+    const dialog = document.querySelector<HTMLElement>('[data-item-edit-dialog]')!;
     const row = dialog.querySelector('[data-edit-row="studio"]')!;
     const input = () => row.querySelector<HTMLInputElement>('input[role="combobox"]')!;
     const press = (key: string) => act(async () => {
@@ -198,7 +198,7 @@ describe('标签身份', () => {
       field_sources: { studio: { owner: 'review', source: 'studio-name-variant' } },
     }));
     await click(host.querySelector('[data-item-edit-open]'));
-    const dialog = document.querySelector<HTMLDialogElement>('dialog[data-item-edit-dialog]')!;
+    const dialog = document.querySelector<HTMLElement>('[data-item-edit-dialog]')!;
     expect(dialog.querySelector('[data-cover-preview] img')?.getAttribute('src')).toContain('front=1');
     expect(dialog.querySelector('[data-edit-row="performers"] img')?.getAttribute('src'))
       .toBe('/entity-image?kind=performer&id=2&thumb=1&v=avatar-1');
@@ -207,7 +207,7 @@ describe('标签身份', () => {
       .toBe('已核对厂牌的不同写法，并统一名称');
     await click(dialog.querySelector('[data-cover-crop]'));
     await settle();
-    expect(dialog.querySelector('[data-modal-kind="cover-crop"] [role="dialog"]')).toBeTruthy();
+    expect(document.querySelector('[data-modal-kind="cover-crop"] [role="dialog"]')).toBeTruthy();
   });
 
   it('重新采集资料：只给有番号的片，点名这一部交给处理任务，另一趟在跑时说清没排上', async () => {
@@ -234,7 +234,7 @@ describe('标签身份', () => {
       code: { owner: '', source: '' },
     } }));
     await click(host.querySelector('[data-item-edit-open]'));
-    const dialog = document.querySelector<HTMLDialogElement>('dialog[data-item-edit-dialog]')!;
+    const dialog = document.querySelector<HTMLElement>('[data-item-edit-dialog]')!;
     const note = (key: string) => dialog.querySelector(`[data-edit-row="${key}"] [data-edit-control] [data-edit-source]`);
     expect(note('title')?.textContent).toBe('JavDB');
     expect(note('title')?.querySelector('img')?.getAttribute('src')).toBe('/site-mark?source=javdb');
@@ -246,18 +246,24 @@ describe('标签身份', () => {
   it('编辑资料点空处：没改动就关，改了一半不关', async () => {
     serve();
     const { host } = await show(item(1));
-    const backdrop = (dialog: HTMLDialogElement) => act(async () => { dialog.dispatchEvent(new MouseEvent('click', { bubbles: true })) });
+    /* 点在遮罩上：React Aria 按 pointerdown 加 pointerup 落在弹层外判定。 */
+    const backdrop = (dialog: HTMLElement) => act(async () => {
+      const overlay = dialog.closest('[data-modal-motion]')!;
+      for (const type of ['pointerdown', 'pointerup', 'click'] as const) {
+        overlay.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerId: 1, pointerType: 'mouse' }));
+      }
+    });
     await click(host.querySelector('[data-item-edit-open]'));
-    let dialog = document.querySelector<HTMLDialogElement>('dialog[data-item-edit-dialog]')!;
+    let dialog = document.querySelector<HTMLElement>('[data-item-edit-dialog]')!;
     await backdrop(dialog);
     await settle();
-    expect(document.querySelector('dialog[data-item-edit-dialog]')).toBeNull();
+    expect(document.querySelector('[data-item-edit-dialog]')).toBeNull();
     await click(host.querySelector('[data-item-edit-open]'));
-    dialog = document.querySelector<HTMLDialogElement>('dialog[data-item-edit-dialog]')!;
+    dialog = document.querySelector<HTMLElement>('[data-item-edit-dialog]')!;
     await type(dialog.querySelector('[data-edit-row="title"] input') as HTMLInputElement, '新标题');
     await backdrop(dialog);
     await settle();
-    expect(dialog.open).toBe(true);
+    expect(dialog.isConnected).toBe(true);
   });
 });
 
@@ -721,7 +727,7 @@ describe('侧栏怎么读', () => {
     expect(glyph(playlist.host.querySelector('[data-edit-playlist]'))).toBe('#i-playlist');
   });
 
-  it('版次队列每一行带版次徽章，按版次上色', async () => {
+  it('版次队列每一行把版次和规格拆成各自的徽章，版次按版次上色', async () => {
     serve();
     queryClient.setQueryData(queueKey({ kind: 'editions', seedId: 1 }), queue('editions', [1, 2], {
       items: [
@@ -732,7 +738,7 @@ describe('侧栏怎么读', () => {
     }));
     const { host } = await show(item(1), { queue: { kind: 'editions', seedId: 1 } });
     expect([...host.querySelectorAll('[data-queue-edition]')].map((badge) => [badge.textContent, badge.className])).toEqual([
-      ['中字 · 1080p', 'javedition subtitle'], ['无码', 'javedition uncensored'],
+      ['中字', 'javedition subtitle'], ['1080p', 'javedition censored'], ['无码', 'javedition uncensored'],
     ]);
   });
 
@@ -755,7 +761,7 @@ describe('侧栏怎么读', () => {
     const candidates = [{ k: '巨乳', n: 3 }, { k: '中出', n: 2 }];
     const { host: page } = await show(item(1), { helpers: helpers({ tagCandidates: () => candidates }) });
     await click(page.querySelector('[data-item-edit-open]'));
-    const host = document.querySelector<HTMLDialogElement>('dialog[data-item-edit-dialog]')!;
+    const host = document.querySelector<HTMLElement>('[data-item-edit-dialog]')!;
     const picker = host.querySelector<HTMLElement>('#tagPicker')!;
     const input = host.querySelector<HTMLInputElement>('#tagPickSearch')!;
     const names = () => [...picker.querySelectorAll('[data-pick]')].map((pick) => pick.getAttribute('data-pick'));

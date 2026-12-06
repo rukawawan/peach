@@ -10,8 +10,8 @@ A local-first video metadata scraper and media manager.
 [![CI pipelines](https://img.shields.io/github/actions/workflow/status/peach-mitao/peach/test.yml?branch=master&label=CI&logo=githubactions&logoColor=white)](https://github.com/peach-mitao/peach/actions/workflows/test.yml)
 [![License](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue?logo=gnu&logoColor=white)](LICENSE)
 [![Translation status](https://hosted.weblate.org/widget/peach/svg-badge.svg)](https://hosted.weblate.org/engage/peach/)
-[![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](docs/TESTING_DESKTOP.md)
-[![macOS DMG](https://img.shields.io/badge/macOS-DMG-555555?logo=apple&logoColor=white)](docs/OPERATIONS.md#macos-独立测试包)
+[![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](docs/deploy/INSTALL_WINDOWS.md)
+[![macOS DMG](https://img.shields.io/badge/macOS-DMG-555555?logo=apple&logoColor=white)](docs/deploy/INSTALL_MACOS.md)
 [![Age restrictions](https://img.shields.io/badge/age-18%2B-555555)](#license)
 
 ## Screenshots
@@ -44,32 +44,34 @@ Movie demo data; see [asset credits and licenses](https://peach.video/en/credits
 ## Features
 
 - **Metadata scraping**: recognize video codes, read NFO files and fill titles, performers, studios and covers from multiple sources while keeping your edits.
-- **Local and cloud libraries**: browse local drives, SMB, mounted cloud storage and PikPak libraries together.
-- **Playback and history**: web and external players, subtitles, playback speed, rotation, resume and timeline previews.
+- **Local and cloud libraries**: browse local drives, SMB, mounted cloud storage and PikPak libraries together, or browse by folder to search, rename and move files.
+- **Playback and history**: web and external players, subtitles, playback speed, rotation, resume, picture-in-picture and timeline previews.
 - **Follows and discovery**: track performer and creator updates, discover titles and manage a want list.
 - **Cloud and local download**: search by video code or submit a magnet link to 115, PikPak or qBittorrent, then organize completed downloads into your library.
-- **Library management**: manage tags, duplicates, versions and parts; permanently delete videos by performer while keeping profiles and photos. Metadata and watch history are stored locally.
+- **Library management**: create performers, studios, series and tags and file videos under them in bulk; manage duplicates, versions and parts; permanently delete videos by performer while keeping profiles and photos. Metadata and watch history are stored locally.
+- **AI Assistant**: connect your own AI service account (Claude, OpenAI, DeepSeek, OpenCode or a compatible endpoint) to search your library in natural language, translate titles and descriptions, get tag suggestions to confirm, and ask how to use Peach in the same chat.
 - **Task center**: pause, resume or cancel local background tasks and view their CPU, GPU and download activity where available.
 
 ## Download and use
 
 | Method | Get started |
 | --- | --- |
-| Windows x64 | [Installer](https://github.com/peach-mitao/peach/releases/download/v0.63.0/Peach-0.63.0-windows-x64-setup.exe) · [Portable](https://github.com/peach-mitao/peach/releases/download/v0.63.0/Peach-0.63.0-windows-x64.zip) |
-| macOS | [Apple Silicon / ARM64](https://github.com/peach-mitao/peach/releases/download/v0.63.0/Peach-0.63.0-macos-arm64.dmg) · [Intel / x86_64](https://github.com/peach-mitao/peach/releases/download/v0.63.0/Peach-0.63.0-macos-x86_64.dmg) |
-| Docker / NAS | [Deployment guide](docs/DOCKER.md) |
-| Source | [Setup instructions](docs/OPERATIONS.md#从源码运行windowsmacos); requires Git, uv and Python 3.14+ |
+| Windows x64 | [Installer](https://github.com/peach-mitao/peach/releases/download/v0.64.0/Peach-0.64.0-windows-x64-setup.exe) · [Portable](https://github.com/peach-mitao/peach/releases/download/v0.64.0/Peach-0.64.0-windows-x64.zip) |
+| macOS | [Apple Silicon / ARM64](https://github.com/peach-mitao/peach/releases/download/v0.64.0/Peach-0.64.0-macos-arm64.dmg) · [Intel / x86_64](https://github.com/peach-mitao/peach/releases/download/v0.64.0/Peach-0.64.0-macos-x86_64.dmg) |
+| Docker / NAS | [Deployment guide](docs/deploy/DOCKER.md) |
+| Source | [Setup instructions](docs/deploy/INSTALL_SOURCE.md); requires Git, uv and Python 3.14+ |
 
-Choose your media folders after installation, then scan to start browsing and playing. Windows test packages lack code signing. macOS test packages use ad-hoc signatures and lack Apple notarization. Verify the download before opening it. See the [Windows guide](docs/TESTING_DESKTOP.md) and [macOS guide](docs/OPERATIONS.md#macos-独立测试包).
+Choose your media folders after installation, then scan to start browsing and playing. Windows test packages lack code signing. macOS test packages use ad-hoc signatures and lack Apple notarization. Verify the download before opening it. See the [Windows guide](docs/deploy/INSTALL_WINDOWS.md) and [macOS guide](docs/deploy/INSTALL_MACOS.md).
 
 ## Documentation
 
 - [Help guide](https://peach.video/en/help/) covers installation, network access, storage, cloud drives, and troubleshooting.
-- [Setup and configuration](docs/OPERATIONS.md) covers first run, access, backups, and upgrades.
-- [Media sources](docs/SOURCING.md), [local downloads](docs/LOCAL_DOWNLOAD.md), and [external players](docs/EXTERNAL_PLAYERS.md) cover individual features.
-- [Diagnostics and data sharing](docs/DIAGNOSTICS.md) explains what to collect for a report. See the [changelog](CHANGELOG.md) for version changes.
+- The [documentation map](docs/README.md) lists every document in the repository by reader.
+- [Everyday use and maintenance](docs/deploy/OPERATIONS.md) covers first-time setup, scanning, playback, backups, and upgrades. The [configuration reference](docs/deploy/CONFIGURATION.md) and [network access](docs/deploy/NETWORK_ACCESS.md) describe settings and ways to reach Peach.
+- [Supported sources](docs/guide/SOURCES.md), [local downloads](docs/guide/LOCAL_DOWNLOAD.md), [AI Assistant](docs/guide/AI.md), and [external players](docs/guide/EXTERNAL_PLAYERS.md) cover individual features.
+- [Troubleshooting](docs/guide/TROUBLESHOOTING.md) and [diagnostics and data sharing](docs/guide/DIAGNOSTICS.md) explain what to do when something goes wrong and what to collect for a report. See the [changelog](CHANGELOG.md) for version changes.
 
-Development: [Contributing](CONTRIBUTING.md) · [Development guide](AGENTS.md) · [Testing](docs/TESTING.md)
+Development: [Contributing](CONTRIBUTING.md) · [Getting started with development](docs/dev/DEVELOPING.md) · [Testing](docs/dev/TESTING.md)
 
 ## Reporting problems
 
@@ -77,11 +79,17 @@ Development: [Contributing](CONTRIBUTING.md) · [Development guide](AGENTS.md) �
 
 ## Translation
 
-Peach is translated on [Hosted Weblate](https://hosted.weblate.org/engage/peach/). The current English is an AI draft, so suggestions and votes are welcome. See [Contributing](CONTRIBUTING.md#翻译) for the details.
+Peach is translated on [Hosted Weblate](https://hosted.weblate.org/engage/peach/). The current English is an AI draft, so suggestions and votes are welcome. See [Contributing](CONTRIBUTING.md#translation) for the details.
 
 ## Related projects
 
-Thanks to [amane](https://github.com/sqzw-x/amane), [Gfriends](https://github.com/gfriends/gfriends) and [CloudDrive2](https://www.clouddrive2.com/). See the [reuse inventory](docs/REUSE.md) for full credits.
+Peach works directly with these projects:
+
+- [amane](https://github.com/sqzw-x/amane): scrapes studio and mirror sites, running as a separate subprocess
+- [Gfriends](https://github.com/gfriends/gfriends): performer avatar candidates
+- [CloudDrive2](https://www.clouddrive2.com/): cloud drive mounts and cloud downloads
+
+Peach also learned from similar projects such as [MDCx](https://github.com/sqzw-x/mdcx), [Javinizer-Go](https://github.com/javinizer/javinizer-go), [MetaTube](https://github.com/metatube-community/metatube-sdk-go) and [OpenAver](https://github.com/slive777/OpenAver). Thanks to their authors. See the [third-party notices](THIRD_PARTY_NOTICES.md) for every third-party component, referenced project and license.
 
 ## Star History
 

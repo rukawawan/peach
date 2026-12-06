@@ -85,7 +85,7 @@ class PeachSettings:
     page_path: Path = PROJECT_ROOT / "web" / "index.html"
     vendor_path: Path = PROJECT_ROOT / "web" / "vendor"
     #: 界面标注工具的本机构建产物，由 `/dev/agentation.js` 提供。落在 `build/` 而不是 `web/`：
-    #: 打包带走整个 `web/`，这份第三方工具不能跟着进独立包（docs/FRONTEND.md「界面标注」）。
+    #: 打包带走整个 `web/`，这份第三方工具不能跟着进独立包（docs/zh-CN/dev/FRONTEND.md「界面标注」）。
     agentation_path: Path = PROJECT_ROOT / "build" / "agentation" / "peach-agentation.js"
     token: str = ""
     #: 口令取自口令文件时是那份文件；被 `--token`、`PEACH_TOKEN` 覆盖或没有口令时是 None，
@@ -104,7 +104,7 @@ class PeachSettings:
     #: 从设置文件读出后注入，`create_app()` 自己构造的设置一律是关闭加空路径。
     tunnel_enabled: bool = False
     tunnel_binary: str = ""
-    #: 公网入口的形态。`named` 走用户自建的命名隧道，只在源码开发环境成立；
+    #: 公网入口的形态。`named` 走用户自建的命名隧道，可用于源码与 Docker 部署；
     #: 令牌从设置文件注入，进程内只用于拼启动参数，不写日志也不回给页面。
     tunnel_mode: str = "quick"
     tunnel_token: str = ""

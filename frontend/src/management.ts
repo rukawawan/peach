@@ -2,7 +2,7 @@ import { islandButton, islandGlyph, islandSelect } from './island-skeleton';
 import { FIELDSET_BODY, FIELDSET_FOOT, fieldsetClass, type FieldsetLayout } from './react/components/fieldset-layout';
 import { CLEANUP_TOOLS } from './cleanup-tools';
 import { CLEANUP_ENTRY, CLEANUP_ENTRY_GRID } from './react/data-cleanup/cleanup-entry';
-import { PLAIN_STAT_STRIP, plainStatClass } from './react/components/stat-card';
+import { STAT_STRIP_FIVE, statSkeletonHtml } from './react/components/stat-card';
 import { t } from './i18n';
 
 /* 「扫描与采集」「媒体修复」两张卡的正文。卡片本体由 React 画，骨架与遗留层的取数占位
@@ -47,12 +47,12 @@ export function repairCardSkeletonHtml(): string {
 /** 首页骨架与最终页面共用工具顺序；完整表单、结果和清单在二级页加载。 */
 export function cleanupSkeletonHtml(): string {
   const entry = (label: string, glyph: string, summary: string, detail = '') => `<div class="${CLEANUP_ENTRY.face}"><span class="${CLEANUP_ENTRY.icon}">${islandGlyph(glyph, 'size-5')}</span><span class="${CLEANUP_ENTRY.body}"><span class="${CLEANUP_ENTRY.title}">${label}</span><span class="${CLEANUP_ENTRY.summary}">${summary}</span>${detail ? `<span class="${CLEANUP_ENTRY.detail}">${detail}</span>` : ''}</span>${islandGlyph('chevron-right', CLEANUP_ENTRY.arrow)}</div>`;
-  const stat = (label: string, glyph: string) => `<div class="${plainStatClass()}"><span class="flex min-w-0 items-center gap-2 text-body-medium text-text-secondary"><i class="flex size-8 shrink-0 items-center justify-center rounded-md bg-background-primary-default text-text-primary">${islandGlyph(glyph, 'size-4')}</i><span>${label}</span></span><strong class="block text-title-1-medium tabular-nums text-text-primary">${bar}</strong><span class="block min-h-4 text-caption-1-regular text-text-tertiary">${bar}</span></div>`;
+  const stat = (label: string) => statSkeletonHtml(label, () => bar);
   const heading = (label: string) => `<h2 class="text-title-2-medium! m-0! text-text-primary">${label}</h2>`;
   const tools = (deletion: boolean) => CLEANUP_TOOLS.filter(tool => (tool.key === 'batch-delete') === deletion)
     .map(tool => entry(tool.title, tool.icon, tool.description)).join('');
   return `<div class="peach-react" data-skeleton="cleanup" aria-busy="true" role="status" aria-label="${t('manage:manageSkeleton.loadingLibraryTools')}"><div aria-hidden="true" inert class="mx-auto flex w-full max-w-board flex-col gap-8">
-    <section class="flex flex-col gap-4">${heading(t('cleanup:overview.needsAttention'))}<div class="${PLAIN_STAT_STRIP}">${[[t('manage:managePages.review'), 'square-check-big'], [t('manage:managePages.duplicates'), 'file-stack'], [t('manage:managePages.junkFiles'), 'file-archive'], [t('manage:managePages.qualityGoals'), 'sparkles'], [t('manage:managePages.trash'), 'trash']].map(([label, glyph]) => stat(label!, glyph!)).join('')}</div></section>
+    <section class="flex flex-col gap-4">${heading(t('cleanup:overview.needsAttention'))}<div class="${STAT_STRIP_FIVE}">${[t('manage:managePages.review'), t('manage:managePages.duplicates'), t('manage:managePages.junkFiles'), t('manage:managePages.qualityGoals'), t('manage:managePages.trash')].map(stat).join('')}</div></section>
     <div id="libraryProcessing" class="scroll-mt-20">${scanCardSkeletonHtml()}</div>
     <section class="flex flex-col gap-4">${heading(t('cleanup:overview.maintenanceSection'))}<div class="${CLEANUP_ENTRY_GRID}">${tools(false)}</div></section>
     <section class="flex flex-col gap-4">${heading(t('cleanup:overview.deletionSection'))}<div class="${CLEANUP_ENTRY_GRID}">${tools(true)}</div></section>

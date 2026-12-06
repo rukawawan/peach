@@ -14,7 +14,6 @@
 import { memo, useCallback, useEffect, useRef, useState, type ComponentPropsWithoutRef, type MouseEvent } from 'react';
 import { hasSelectionModifier } from '../../selection';
 import { esc, fmtDur, icon, entityPath } from '@peach/legacy/core';
-import { spinnerHtml } from '@peach/legacy/ui';
 import { tagLabel } from '@peach/legacy/tags';
 import { CardDate, CardTags, WhoLabel } from '../components/card-meta';
 import { RecommendationReason } from '../components/recommendation-reason';
@@ -30,8 +29,11 @@ import {
   learnFollowDims, sourceMark,
 } from './follow-marks';
 import { t } from '../../i18n';
-import { RiBookmarkLine, RiCheckboxLine, RiEyeLine, RiEyeOffLine, RiPlayLine, RiRestartLine } from '@remixicon/react';
+import { RiBookmarkLine, RiEyeLine, RiEyeOffLine, RiRestartLine } from '@remixicon/react';
+import { OpenDetailsIcon, SelectItemsIcon } from '../components/action-icons';
 import { useWorkContextMenu, type WorkContextOperation } from '../components/work-context-menu';
+import { ActionSpinner } from '../components/action-spinner';
+import { Note } from '../components/note';
 
 /** 时长只在是真时长时写：来源没给、给了 0 或给了一个明显是占位的数，都不出这一格。 */
 const realDuration = (value: unknown) => Number(value) > 0;
@@ -151,7 +153,7 @@ function FollowCardView(props: FollowCardProps) {
   const badges = followBadges(group, item);
   const saved = item.status === 'saved';
   const operations: WorkContextOperation[] = [
-    { id: 'open', label: t('catalog:mediaActions.open'), icon: RiPlayLine, run: () => actions.openDetail(item.id) },
+    { id: 'open', label: t('catalog:mediaActions.open'), icon: OpenDetailsIcon, run: () => actions.openDetail(item.id) },
   ];
   if (props.onSave) operations.push({ id: 'save', label: t(saved ? 'follow:shared.saved' : 'follow:followDetail.saveToDatabase'),
     icon: RiBookmarkLine, disabled: saved || !!busy, run: () => props.onSave?.(item.id) });
@@ -165,7 +167,7 @@ function FollowCardView(props: FollowCardProps) {
       icon: RiRestartLine, disabled: !!busy, run: () => props.onStatus?.(item.id, 'new') });
   }
   if (actions.toggleSelection) operations.push({ id: 'select', label: t(selected ? 'catalog:mediaActions.deselect' : 'catalog:mediaActions.select'),
-    icon: RiCheckboxLine, run: () => actions.toggleSelection?.(item.id, false) });
+    icon: SelectItemsIcon, run: () => actions.toggleSelection?.(item.id, false) });
   const menuContext = { key: item.id, operations };
 
   const click = (event: MouseEvent<HTMLElement>) => {
@@ -228,23 +230,27 @@ function FollowCardView(props: FollowCardProps) {
               <button type="button" data-follow-save={item.id} title={saved ? t('follow:shared.saved') : t('follow:followDetail.saveToDatabase')}
                 aria-label={saved ? t('follow:shared.saved') : t('follow:followDetail.saveToDatabase')} disabled={saved}
                 aria-busy={busy === 'save' || undefined} aria-disabled={Boolean(busy) || undefined}
-                onClick={(event) => act(event, () => props.onSave?.(item.id))}
-                dangerouslySetInnerHTML={{ __html: busy === 'save' ? spinnerHtml() : icon(saved ? 'check' : 'bookmark-plus') }} />
+                onClick={(event) => act(event, () => props.onSave?.(item.id))}>
+                {busy === 'save' ? <ActionSpinner /> : <span className="contents" dangerouslySetInnerHTML={{ __html: icon(saved ? 'check' : 'bookmark-plus') }} />}
+              </button>
               <button type="button" data-follow-status={item.id} data-to="seen" title={t('follow:followDetail.markSeen')} aria-label={t('follow:followDetail.markSeen')}
                 disabled={item.status === 'seen'} aria-busy={busy === 'seen' || undefined}
                 aria-disabled={Boolean(busy) || undefined}
-                onClick={(event) => act(event, () => props.onStatus?.(item.id, 'seen'))}
-                dangerouslySetInnerHTML={{ __html: busy === 'seen' ? spinnerHtml() : icon('eye') }} />
+                onClick={(event) => act(event, () => props.onStatus?.(item.id, 'seen'))}>
+                {busy === 'seen' ? <ActionSpinner /> : <span className="contents" dangerouslySetInnerHTML={{ __html: icon('eye') }} />}
+              </button>
               <button type="button" data-follow-status={item.id} data-to="ignored" title={t('follow:shared.ignore')} aria-label={t('follow:shared.ignore')}
                 disabled={item.status === 'ignored'} aria-busy={busy === 'ignored' || undefined}
                 aria-disabled={Boolean(busy) || undefined}
-                onClick={(event) => act(event, () => props.onStatus?.(item.id, 'ignored'))}
-                dangerouslySetInnerHTML={{ __html: busy === 'ignored' ? spinnerHtml() : icon('eye-off') }} />
+                onClick={(event) => act(event, () => props.onStatus?.(item.id, 'ignored'))}>
+                {busy === 'ignored' ? <ActionSpinner /> : <span className="contents" dangerouslySetInnerHTML={{ __html: icon('eye-off') }} />}
+              </button>
               {item.status === 'seen' || item.status === 'ignored' ? (
                 <button type="button" data-follow-status={item.id} data-to="new" title={t('follow:followDetail.markUnseen')} aria-label={t('follow:followDetail.markUnseen')}
                   aria-busy={busy === 'new' || undefined} aria-disabled={Boolean(busy) || undefined}
-                  onClick={(event) => act(event, () => props.onStatus?.(item.id, 'new'))}
-                  dangerouslySetInnerHTML={{ __html: busy === 'new' ? spinnerHtml() : icon('rotate-ccw') }} />
+                  onClick={(event) => act(event, () => props.onStatus?.(item.id, 'new'))}>
+                  {busy === 'new' ? <ActionSpinner /> : <span className="contents" dangerouslySetInnerHTML={{ __html: icon('rotate-ccw') }} />}
+                </button>
               ) : null}
             </div> : null}
           </div> : null}
@@ -276,10 +282,10 @@ function FollowCardView(props: FollowCardProps) {
             ? props.reason ? <RecommendationReason reasons={props.reason.reasons} tags={props.reason.tags.map(tag => tagLabel(tag))} /> : null
             : <CardTags data-follow-labels="" tags={tags} label={tagLabel} readOnly
               attrs={(tag) => ({ 'data-tag-cat': `r34-${item.tag_types?.[tag] || 'unknown'}`, 'data-follow-tag': tag })} />}
-          {issue ? <span data-follow-issue="">{issue}</span> : null}
+          {issue ? <div data-follow-issue=""><Note tone="warning">{issue}</Note></div> : null}
         </div>
       </div>
-      <span data-follow-state="" aria-live="polite">{failure}</span>
+      <div data-follow-state="" aria-live="polite">{failure ? <Note tone="error">{failure}</Note> : null}</div>
     </article>
   );
 }

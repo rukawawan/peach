@@ -748,7 +748,7 @@ class TestPlanningTests(unittest.TestCase):
             # 共享测试设施导入的模块影响所有用例。
             self.assertEqual(scopes('src/peach/shared.py'), ('full',))
         self.assertEqual(scopes('tests/test_ledger_revision.py'), ('core',))
-        self.assertEqual(scopes('.gitlab-ci.yml'), ('tooling', 'packaging'))
+        self.assertEqual(scopes('MANIFEST.in'), ('tooling', 'packaging'))
         self.assertEqual(scopes('src/peach/not_a_module.py'), ('full',))
 
     def test_relative_and_absolute_imports_name_the_peach_module(self):
@@ -1198,8 +1198,8 @@ class GateAndFlakyRerunTests(unittest.TestCase):
                   'DOCS = ROOT / "docs"\n'
                   '(worker / "README.zh-CN.md").write_text("fixture")\n'
                   '(ROOT / "README.md").write_text("fixture")\n'
-                  '(DOCS / "TESTING.md").read_text()\n')
-        self.assertEqual(runner.repository_paths_read_by(source), ('docs/TESTING.md',))
+                  '(DOCS / "TRADEMARKS.md").read_text()\n')
+        self.assertEqual(runner.repository_paths_read_by(source), ('docs/TRADEMARKS.md',))
 
     def test_focus_accepts_vitest_files_and_hands_them_to_the_island_suite(self):
         from scripts import test_focus

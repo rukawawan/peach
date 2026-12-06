@@ -419,7 +419,7 @@ describe('筛选分组', async () => {
     await click(chipOf(scroll, 'provider', 'kemono'));
     expect(host.selectFollowProvider).toHaveBeenCalledWith('kemono');
     expect(host.toggleChip).not.toHaveBeenCalled();
-    const max = scroll.querySelector<HTMLInputElement>('#durMax')!;
+    const max = scroll.querySelectorAll<HTMLInputElement>('#durationRange input[type="range"]')[1]!;
     act(() => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(max, '60');
       max.dispatchEvent(new Event('input', { bubbles: true }));
@@ -440,7 +440,7 @@ describe('筛选分组', async () => {
     expect(number('Min').value).toBe('20');
     expect(number('Max').value).toBe('');
     expect(number('Max').placeholder).toBe('不限');
-    const max = scroll.querySelector<HTMLInputElement>('#durMax')!;
+    const max = scroll.querySelectorAll<HTMLInputElement>('#durationRange input[type="range"]')[1]!;
     act(() => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(max, '60');
       max.dispatchEvent(new Event('input', { bubbles: true }));

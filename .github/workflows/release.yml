@@ -93,6 +93,9 @@ jobs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # 旧版客户端兼容核对要读每个已发布版本标签里的源码（ADR-0120）；默认的浅检出不带标签。
+          fetch-depth: 0
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: '3.14'
@@ -188,6 +191,14 @@ jobs:
           Copy-Item scripts/smoke_split_update.py release/smoke_split_update.py
           python scripts/changelog.py --notes '${{ steps.version.outputs.version }}' --to release/RELEASE_NOTES.md
           if ($LASTEXITCODE -ne 0) { throw 'CHANGELOG.md 缺这一版的一节，不发没有说明的版本' }
+      # 已装版本的更新代码改不了：用支持范围内每个版本标签里的代码原样读这一版的真实制品，
+      # 有一个版本装不上就不交出候选制品（ADR-0120）。取不到版本标签时同样失败，不跳过。
+      - name: 核对支持范围内的旧版客户端能升级到这一版
+        if: github.repository_owner != 'rukawawan'
+        shell: pwsh
+        run: |
+          & ./.venv/Scripts/python.exe scripts/update_compat.py --packages release --version '${{ steps.version.outputs.version }}'
+          if ($LASTEXITCODE -ne 0) { throw '支持范围内的旧版客户端装不上这一版' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: desktop-candidate
@@ -201,8 +212,8 @@ jobs:
     if: github.repository_owner != 'rukawawan'
     runs-on: windows-latest
     timeout-minutes: 25
-    # 验收脚本核对随包 amane 运行时要读发行锁与桥脚本；与 scripts/ci_windows.ps1 一样，验收宿主
-    # 从同一检出加载辅助模块，被测应用启动时清除 PYTHONPATH。
+    # 验收脚本核对随包 amane 运行时要读发行锁与桥脚本；验收宿主从同一检出加载辅助模块，
+    # 被测应用启动时清除 PYTHONPATH。
     env:
       PYTHONPATH: ${{ github.workspace }}\source\scripts
     steps:
@@ -350,7 +361,20 @@ jobs:
           .venv/bin/python scripts/fetch_cloudflared_macos.py --arch '${{ matrix.arch }}' --destination "build/media-macos/${{ matrix.arch }}/cloudflared"
           .venv/bin/python scripts/fetch_sparkle_macos.py --destination "build/media-macos/${{ matrix.arch }}/sparkle"
       - name: 构建独立应用与拖放安装镜像
-        run: .venv/bin/python scripts/build_macos_standalone.py --target-arch '${{ matrix.arch }}' --destination release
+        run: .venv/bin/python scripts/build_macos_standalone.py --target-arch '${{ matrix.arch }}' --destination release --require-reporting
+      # 包内媒体工具在不带 Homebrew 的 PATH 下实际跑一遍探测、抽帧、转码、AV1 与缺索引修复，并核对它们
+      # 只链接系统库、架构和清单摘要相符。脚本要导入应用模块，所以放在带构建环境的这个作业里。
+      - name: 验收镜像内的媒体工具
+        shell: bash
+        run: |
+          set -euo pipefail
+          image=(release/*-macos-${{ matrix.arch }}.dmg)
+          test "${#image[@]}" -eq 1
+          mount="$RUNNER_TEMP/Peach-media"
+          mkdir -p "$mount"
+          hdiutil attach "${image[0]}" -readonly -nobrowse -mountpoint "$mount"
+          trap 'hdiutil detach "$mount"' EXIT
+          .venv/bin/python scripts/smoke_macos_media.py "$mount/Peach.app" --arch '${{ matrix.arch }}'
       - name: 上传 macOS 构建的浏览器 source maps
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
@@ -469,7 +493,7 @@ jobs:
           if [ -f SHA256SUMS.txt.sig ]; then files+=(SHA256SUMS.txt.sig); fi
           gh release create "$GITHUB_REF_NAME" "${files[@]}" --verify-tag --prerelease --title "$GITHUB_REF_NAME" --notes-file RELEASE_NOTES.md
 
-  # Sparkle 更新源（ADR-0130）：Release 公开之后才写 appcast，下载地址指向同一 Release 的 DMG。
+  # Sparkle 更新源（ADR-0130）：完整 DMG 与增量包均从同一 GitHub Release 下载。
   # 私钥只在这一个仅标签运行的作业里经标准输入交给官方工具；仓库变量未开启时整个作业跳过。
   sparkle-appcast:
     name: macOS 更新源（Sparkle appcast）
@@ -479,7 +503,7 @@ jobs:
     timeout-minutes: 20
     environment: release
     permissions:
-      contents: read
+      contents: write
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -520,27 +544,31 @@ jobs:
             # 带上本次运行号绕过公开入口的缓存：取到最新一份，首发时的 404 也不会缓存在裸地址上。
             status="$(curl -sS -o "$feed" -w '%{http_code}' "$PEACH_R2_PUBLIC_BASE/sparkle/macos-$arch.xml?run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT")"
             case "$status" in
-              200) ;;
+              200)
+                printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | .venv/bin/python scripts/sparkle_appcast.py verify-history --appcast "$feed"
+                ;;
               404) rm -f "$feed" ;;
               *) echo "现有 appcast 未取得：HTTP $status"; exit 1 ;;
             esac
             printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | build/sparkle/bin/generate_appcast --ed-key-file - \
               --download-url-prefix "$prefix" --maximum-versions 5 -o "$feed" "$folder"
             .venv/bin/python scripts/sparkle_appcast.py annotate --appcast "$feed" --version "$version"
-            signature="$(.venv/bin/python scripts/sparkle_appcast.py verify --appcast "$feed" --version "$version" \
-              --dmg "$folder/Peach-$version-macos-$arch.dmg" --url-prefix "$prefix" | .venv/bin/python -c 'import json,sys; print(json.load(sys.stdin)["signature"])')"
-            printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | build/sparkle/bin/sign_update --ed-key-file - \
-              --verify "$folder/Peach-$version-macos-$arch.dmg" "$signature"
             if delta="$(printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | .venv/bin/python scripts/macos_update_delta.py \
               --appcast "$feed" --dmg "$folder/Peach-$version-macos-$arch.dmg" --tools build/sparkle/bin \
-              --version "$version" --arch "$arch" --delta-url-prefix "$PEACH_R2_PUBLIC_BASE/sparkle/deltas/")"; then
+              --version "$version" --arch "$arch" --delta-url-prefix "$prefix")"; then
               if [ -n "$delta" ]; then deltas+=(--delta "$delta"); fi
             else
               echo "::warning::macOS $arch 增量包未通过校验，本版使用完整磁盘映像"
             fi
+            signature="$(.venv/bin/python scripts/sparkle_appcast.py verify --appcast "$feed" --version "$version" \
+              --dmg "$folder/Peach-$version-macos-$arch.dmg" --url-prefix "$prefix" | .venv/bin/python -c 'import json,sys; print(json.load(sys.stdin)["signature"])')"
+            printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | build/sparkle/bin/sign_update --ed-key-file - \
+              --verify "$folder/Peach-$version-macos-$arch.dmg" "$signature"
             feeds+=("$feed")
           done
-          .venv/bin/python scripts/sparkle_appcast.py publish "${feeds[@]}" "${deltas[@]}"
+          printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | .venv/bin/python scripts/sparkle_appcast.py publish \
+            --github-repo "$GH_REPO" --github-tag "$GITHUB_REF_NAME" \
+            "${feeds[@]}" "${deltas[@]}"
 
   # 下载镜像：连不上 GitHub 的客户端从 `downloads.peach.video/releases.json` 取更新（`release_updates`）。
   # 转存的是已公开 Release 的同一份制品与签过名的摘要；镜像只留最新三个版本，更老的目录由脚本删除。
@@ -625,6 +653,7 @@ jobs:
             PEACH_LIBRARY_SENTRY_DSN
             POSTHOG_PROJECT_TOKEN
             POSTHOG_HOST
+            PEACH_REQUIRE_REPORTING=1
           # ghcr 包页显示 description；带上这一版的发行说明链接，镜像页能直接点到更新内容。
           labels: |
             org.opencontainers.image.version=${{ steps.version.outputs.version }}
@@ -635,6 +664,11 @@ jobs:
           cache-to: type=gha,mode=max,scope=docker-${{ matrix.arch }}
       - name: 验收临时容器
         run: python3 scripts/smoke_docker.py longmeidao/peach:candidate-${{ matrix.arch }}
+      - name: 核对镜像内的上报配置与分发标记
+        run: >-
+          docker run --rm --entrypoint python longmeidao/peach:candidate-${{ matrix.arch }} -c
+          "from peach import library_sharing, remote_reporting, reporting_identity;
+          assert remote_reporting.dsn() and library_sharing.target() and reporting_identity.distribution() == 'docker'"
       - name: 保存已验收镜像与摘要
         run: |
           python scripts/github_release_candidate.py image-record --version '${{ steps.version.outputs.version }}' --arch ${{ matrix.arch }} --destination docker-image-${{ matrix.arch }}.json
@@ -774,7 +808,7 @@ jobs:
             row docker-publish 'Docker Hub / GHCR' '版本号、edge、latest 的架构与摘要已回读'
             row r2-mirror 'R2 备用下载' '制品与公开索引已回读'
             row sparkle-appcast 'macOS 更新源' '两个架构的公开 appcast 已回读'
-            row gitgud-backup '[GitGud 备份](https://github.com/peach-mitao/peach/actions/workflows/gitgud-mirror.yml)' '已触发，备份结果见独立工作流'
+            row gitgud-backup '[GitGud backup](https://github.com/peach-mitao/peach/actions/workflows/gitgud-mirror.yml)' '已触发，备份结果见独立工作流'
             row project-board '[项目看板](https://github.com/peach-mitao/peach/actions/workflows/project-board.yml)' '已触发，同步结果见独立工作流'
             if demo_source="$(curl --fail --silent --show-error --max-time 15 \
               'https://demo.peach.video/_demo/frontend-source.json')" &&

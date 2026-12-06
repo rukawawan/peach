@@ -71,16 +71,75 @@ def _mutex(root: Path) -> FileLock:
         return lock
 
 
+#: Windows 上别的进程（杀毒、同步盘、正在替换它的写入者）短暂开着文件时，读取报共享冲突；
+#: 等这么久再判定读不出来。
+READ_RETRY_SECONDS = 1.0
+
+
+def _shown(path: Path) -> str:
+    """报错里给人看的位置：相对数据目录（`state/update-tasks/...`），用户照着就能找到那个文件。"""
+    for folder in path.parents:
+        if folder.name == "update-tasks":
+            return str(path.relative_to(folder.parent.parent))
+    return str(path)
+
+
 def _read(path: Path) -> dict:
-    try:
-        value = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return {}
-    except (OSError, ValueError) as exc:
-        raise UpdateBusy("errors.updateTasks.stateUnreadable") from exc
+    """读一份状态文件；不存在算空。读不出来或不是对象时报出是哪个文件、什么错误。"""
+    deadline = time.monotonic() + READ_RETRY_SECONDS
+    while True:
+        try:
+            value = json.loads(path.read_text(encoding="utf-8"))
+            break
+        except FileNotFoundError:
+            return {}
+        except PermissionError as exc:
+            if time.monotonic() < deadline:
+                time.sleep(.05)
+                continue
+            failure = exc
+        except (OSError, ValueError) as exc:
+            failure = exc
+        LOGGER.warning('task protection state unreadable: %s (%r)', path, failure)
+        raise UpdateBusy("errors.updateTasks.stateUnreadable",
+                         {"file": _shown(path), "error": type(failure).__name__}) from failure
     if not isinstance(value, dict):
-        raise UpdateBusy("errors.updateTasks.stateInvalid")
+        LOGGER.warning('task protection state is not an object: %s', path)
+        raise UpdateBusy("errors.updateTasks.stateInvalid", {"file": _shown(path)})
     return value
+
+
+def _read_record(path: Path) -> dict | None:
+    """读一份进程登记（`active/`、`paused/`）；挪走了读不出来的残骸时返回 `None`。
+
+    登记只经原子替换写一次，活着的登记总读得出来；重试后仍读不出来的是崩溃或断电留下的残骸，
+    挪进 `unreadable/` 留作诊断，当作没有这条登记，不再挡住之后每一次安装。挪不走就照旧报错。
+    调用方须持闸门锁。
+    """
+    try:
+        return _read(path)
+    except UpdateBusy as busy:
+        target = path.parent.parent / "unreadable" / f"{time.strftime('%Y%m%d-%H%M%S')}-{path.parent.name}-{path.name}"
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(path, target)
+        except OSError:
+            raise busy from None
+        LOGGER.warning('moved unreadable task registration %s to %s', path, target)
+        return None
+
+
+def _sweep_partial_writes(folder: Path) -> None:
+    """清掉 `active/` 里原子写留下的临时文件（`.<名>.<随机>.tmp.json`）。
+
+    写 `active/` 的人都持着闸门锁，所以持锁时看见的临时文件一定是写到一半被结束的进程留下的；
+    它的名字也以 `.json` 结尾，不清掉会被当成登记读，空文件就永远读不出来。调用方须持闸门锁。
+    """
+    for path in folder.glob(".*.tmp.json"):
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            LOGGER.warning('could not remove partial task registration %s', path, exc_info=True)
 
 
 def _busy(data: dict, code: str) -> UpdateBusy:
@@ -170,7 +229,11 @@ def reserve(db: Path, *, owner: int | None = None, busy: str | None = None) -> s
             "pid": owner if owner is not None else os.getpid(), "token": token,
             **({"busy_code": busy} if busy else {})}, ensure_ascii=False))
         from .job_recovery import request_pause
-        request_pause(db)
+        try:
+            request_pause(db)
+        except Exception:
+            release(db, token)
+            raise
         return token
 
 
@@ -221,10 +284,13 @@ def _running(db: Path, *, own_files=(), own_runs=(), task_rows: bool = True) -> 
     own = {Path(path).name for path in own_files}
     with _mutex(root):
         labels = []
+        _sweep_partial_writes(root / "active")
         for path in (root / "active").glob("*.json"):
-            if path.name in own:
+            if path.name in own or path.name.startswith("."):
                 continue
-            data = _read(path)
+            data = _read_record(path)
+            if data is None:
+                continue
             if _alive(data):
                 labels.append(str(data.get("label") or interface_text.text("server:labels.updateTasks.unnamedTask")))
             else:
@@ -245,7 +311,7 @@ def _running(db: Path, *, own_files=(), own_runs=(), task_rows: bool = True) -> 
                 pid = int(path.read_text(encoding="ascii").strip())
             except (OSError, ValueError):
                 raise UpdateBusy("errors.updateTasks.batchStateUnknown") from None
-            paused = _read(root / 'paused' / f'{pid}.json')
+            paused = _read_record(root / 'paused' / f'{pid}.json')
             if process_alive(pid) and not paused:
                 labels.append(path.stem)
         library_lock = root.parent / 'library-processing.json.lock'

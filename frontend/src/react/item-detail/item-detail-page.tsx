@@ -1,3 +1,5 @@
+import { cx } from '@/utils/cx';
+import { Textarea } from '@/components/base/textarea/textarea';
 /* 作品详情（ADR-0031）：舞台里那一整块——播放区、右侧队列、侧栏与下方的「接着看」。
  *
  * 舞台（`<dialog id="stage">`）、它的进出场、小窗与 Video.js 都归舞台岛（`../stage/`），关注详情
@@ -9,20 +11,23 @@
  * 把服务端回的那几个字段换进 `['item', id]`，目录网格缓存里的同一张卡一起换，不重读列表。 */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { VisuallyHidden } from 'react-aria-components';
+import { Focusable, VisuallyHidden } from 'react-aria-components';
 import { fmtDur, fmtSize, icon, requestErrorMessage } from '@peach/legacy/core';
 import { appSettingsStore } from '@peach/appearance';
 import {
   coverUrl, mixLabel, performerLabel, queueAvatarHtml, queueThumbHtml,
 } from '@peach/card-art';
-import { confirmModal, spinnerHtml } from '@peach/legacy/ui';
+import { confirmModal } from '@peach/legacy/ui';
 
 import { apiGet, apiSend } from '../../api';
 import { codedText } from '../../core/server-text';
-import { EDITION_TONE } from '../../core/jav-title';
+import { EDITION_TONE, javTitleParts } from '../../core/jav-title';
+import { entityDisplayName } from '../../core/entity-names';
+import { WhoLabel } from '../components/card-meta';
 import { Button } from '@/components/base/buttons/button';
 import { Note } from '../components/note';
-import { RiPlayLine, RiSubtractLine } from '@remixicon/react';
+import { RiSubtractLine } from '@remixicon/react';
+import { OpenDetailsIcon } from '../components/action-icons';
 import { CastPopover } from '../components/cast-popover';
 import type { WorkContextOperation } from '../components/work-context-menu';
 import { CatalogGridPage } from '../catalog-grid/catalog-grid-page';
@@ -43,7 +48,7 @@ import { IdentityCell, IdentitySeries } from '../components/identity-cell';
 import { MediaCarousel } from '../components/media-carousel';
 import { CatalogPicture } from './catalog-picture';
 import { LibraryAIPanel } from './library-ai-panel';
-import { ModalClose } from '../components/modal-frame';
+import { StageClose } from '../components/modal-frame';
 import { fetchJavDetail, javDetailKey } from '../jav-detail/jav-detail';
 import { busyProps } from '../settings/use-action';
 import { LIBRARY_PROCESSING_URL } from '../library-processing/library-processing';
@@ -55,7 +60,7 @@ import { LibraryCompletionPrompt, missingPreviewIds } from '../library-processin
 import {
   CAST_SHOWN, FEEDBACK_URL, PLAYLIST_URL, PREFERENCE_URL, QUALITY_GOAL_URL,
   RELATED_URL, WATCH_LATER_URL, chooseItem, clampRating, detailTags, feedbackReceipt, fetchItem, fetchQueue,
-  identityGroups, isVanished, itemKey, mediaGate, nextRating, editionLabel, partLabel, partLabelHtml, playlistQueue,
+  identityGroups, isVanished, itemKey, mediaGate, nextRating, editionChips, partLabel, partLabelHtml, playlistQueue,
   queueCopy, queueKey, queueNext, ratingStars, ratingText, realWatched, relatedKey, sameOrder,
   withPartLabel,
   type DetailEntityRef, type DetailItem, type DetailQueue, type ItemDetailActions,
@@ -63,6 +68,8 @@ import {
 } from './item-detail';
 import { ItemCoverCrop, ItemEditButton, applySavedItem } from './item-edit';
 import { t } from '../../i18n';
+import { ActionSpinner } from '../components/action-spinner';
+import { Tooltip, TooltipTrigger } from '@/components/base/tooltip/tooltip';
 
 /** 字形原样取壳那一份 `icon()`：骨架与遗留详情画的就是它，换成别的字形接管那一拍会跳。 */
 const Glyph = ({ name }: { name: string }) => (
@@ -95,7 +102,7 @@ export function ItemDetailPage(props: ItemDetailProps) {
     if (error) return (
       <div data-stage-grid="" data-item-detail="">
         <div data-detail-failure="">
-          <CloseStage onClose={actions.close} />
+          <StageClose onClose={actions.close} />
           <DetailFailure detail={requestErrorMessage(error)} busy={result.isFetching || queueResult.isFetching}
             onRetry={() => { if (queueResult.error) void queueResult.refetch(); if (result.error) void result.refetch() }} />
         </div>
@@ -104,7 +111,7 @@ export function ItemDetailPage(props: ItemDetailProps) {
     return (
       <div data-stage-grid="" data-item-detail="">
         <div data-stage-media="" data-item-media="none">
-          <CloseStage onClose={actions.close} />
+          <StageClose onClose={actions.close} />
           <div data-item-placeholder="" />
         </div>
       </div>
@@ -112,11 +119,6 @@ export function ItemDetailPage(props: ItemDetailProps) {
   }
   return <Detail key={result.data.id} {...props} item={withPartLabel(result.data, queue)} queue={queue} />;
 }
-
-/** 关闭键。`id` 留着：Escape、点浮窗外面与壳的兜底都按 `#closeStage` 找它再点一下。 */
-const CloseStage = ({ onClose }: { onClose(): void }) => (
-  <ModalClose data-stage-close="" id="closeStage" title={t('catalog:shared.close')} onClick={onClose} />
-);
 
 function Detail(props: ItemDetailProps & { item: DetailItem; queue: DetailQueue | null }) {
   const { item, queue, actions, helpers } = props;
@@ -205,7 +207,7 @@ function MediaFrame({ item, gate, helpers, actions, autoplay, onEnded }: {
   return (
     <div ref={frameRef} data-stage-media="" data-item-media={gate || 'video'} data-item-gallery={hasPictures ? '' : undefined}
       data-item-picture={image !== -2 ? '' : undefined}>
-      <CloseStage onClose={actions.close} />
+      <StageClose onClose={actions.close} />
       <div data-player-toolbar="">
         <span data-player-stats-slot="" />
         {hasPictures ? <button type="button" data-jav-preview-toggle="" aria-pressed={image !== -2}
@@ -232,14 +234,14 @@ function MediaFrame({ item, gate, helpers, actions, autoplay, onEnded }: {
           <div role="status" data-item-gate="disc">
             <b>{t('catalog:detailGate.isoDisc')}</b>
             <span>{t('catalog:detailGate.isoHint')}</span>
-            <ExternalPlayback key={item.id} id={item.id} onOpened={() => actions.toast(t('catalog:detailGate.externalPlayerRequested'))} />
+            <ExternalPlayback key={item.id} id={item.id} networkOnly={item.network_playback_only} onOpened={() => actions.toast(t('catalog:detailGate.externalPlayerRequested'))} />
           </div>
         ) : gate === 'online' ? (
           <div id="onlineGate" role="status" data-item-gate="online">
             <Html html={badge} />
             <b>{t('catalog:shared.onlineVideo')}</b>
             <span>{t('catalog:detailGate.onlineUnresolved')}</span>
-            <button className="chip" id="openSavedFollow" type="button" onClick={actions.openSavedFollow}>{t('catalog:detailGate.openSavedFollow')}</button>
+            <Button size="small" variant="secondary" id="openSavedFollow" onClick={actions.openSavedFollow}>{t('catalog:detailGate.openSavedFollow')}</Button>
           </div>
         ) : gate === 'metered' && !started ? (
           <button id="gate" type="button" data-item-gate="metered" onClick={() => setStarted('clicked')}>
@@ -278,9 +280,10 @@ function OfflineGate({ item, badge, helpers, actions }: {
       <Html html={badge} />
       <b>{t('catalog:detailGate.directoryUnavailable')}</b>
       <span>{helpers.offlineReason(source)}</span>
-      <button className="chip" id="offlineRetry" type="button" disabled={checking} onClick={() => void retry()}>
+      <Button size="small" variant="secondary" id="offlineRetry" leadingIcon={checking ? ActionSpinner : undefined}
+        {...busyProps(checking)} onClick={() => { if (!checking) void retry() }}>
         {still ? t('catalog:detailGate.stillUnavailable') : t('catalog:detailGate.refreshStatus')}
-      </button>
+      </Button>
       {problem ? <Note tone="error" className="w-full max-w-md" title={
         <span data-copy-key="catalog.detailGate.sourceStatusFailed">{t('catalog:detailGate.sourceStatusFailed')}</span>
       }>{problem}</Note> : null}
@@ -326,14 +329,23 @@ function Queue({ queue, itemId, helpers, actions }: {
         'data-reordering': drag.picked ? '' : undefined, onClickCapture: drag.clickCapture,
       } : undefined}>
       {queue.items.map((row) => {
-        const edition = queue.kind === 'editions' && row.edition_label
-          ? <i className={`javedition ${EDITION_TONE[row.edition ?? ''] || 'censored'}`} data-queue-edition="">{editionLabel(row)}</i> : null;
+        // 版本字样放第二行、拆成几枚，第一行整行留给番号与标题；第二行接着是署名，写法同「接着看」卡。
+        const chips = queue.kind === 'editions' ? editionChips(row).map((chip) => (
+          <i key={chip.text} className={cx('javedition', chip.edition ? EDITION_TONE[row.edition ?? ''] || 'censored' : 'censored')}
+            data-queue-edition="">{chip.text}</i>)) : [];
+        const named = javTitleParts(row);
+        const heading = named.code ? [named.code, named.title].filter(Boolean).join(' ') : '';
+        const performer = (row.performers || [])[0];
+        // 署名的取法同 `mixLabel`：JAV 先取女优，其余先取创作者，再退回女优。
+        const credit = row.is_jav && performer ? entityDisplayName('performer', performer)
+          : row.creator ? entityDisplayName('creator', row.creator) : performer ? entityDisplayName('performer', performer) : '';
+        const part = queue.kind === 'parts' || (queue.kind === 'editions' && row.part_label) ? partLabel(row) : '';
         // 已消失的条目照旧列在播放列表里、能移出，但文件不在盘上，这一行不能点开去播放。
         const gone = queue.kind === 'playlist' && isVanished(row);
         const open = () => actions.openQueueItem(ref, row.id);
         const remove = () => reorder.remove(row.id);
         const operations: WorkContextOperation[] = [];
-        if (!gone) operations.push({ id: 'open', label: t('catalog:mediaActions.open'), icon: RiPlayLine, run: open });
+        if (!gone) operations.push({ id: 'open', label: t('catalog:mediaActions.open'), icon: OpenDetailsIcon, run: open });
         if (queue.kind === 'playlist') operations.push({ id: 'remove', label: t('catalog:detailQueue.removeFromPlaylist'),
           icon: RiSubtractLine, run: remove });
         const key = String(row.id);
@@ -363,10 +375,17 @@ function Queue({ queue, itemId, helpers, actions }: {
                   onClick={remove}><Glyph name="x" /></button>
               </span>
             ) : null}>
-            <span data-queue-head="">{edition}<b className="text-body-medium" data-middle-truncate="">{helpers.displayName(row)}</b></span>
-            <span data-truncate-end="">{gone ? t('catalog:detailQueue.gone')
-              : queue.kind === 'parts' || (queue.kind === 'editions' && row.part_label)
-                ? partLabel(row) : mixLabel(row, helpers.tagLabel)}</span>
+            {/* 有番号时第一行是「番号 标题」、从尾部省略，番号总是完整；没有番号的文件名照旧从中间省略。 */}
+            <span data-queue-head="">{heading
+              ? <b className="text-body-medium" data-queue-title="" title={heading}>{heading}</b>
+              : <b className="text-body-medium" data-middle-truncate="">{helpers.displayName(row)}</b>}</span>
+            <span data-queue-meta="">
+              {chips}
+              {part ? <i className="javedition censored" data-queue-edition="">{part}</i> : null}
+              {gone ? <span data-truncate-end="">{t('catalog:detailQueue.gone')}</span>
+                : credit ? <span data-queue-who=""><WhoLabel name={credit} /></span>
+                  : part ? null : <span data-truncate-end="">{mixLabel(row, helpers.tagLabel)}</span>}
+            </span>
           </MixQueueRow>
         );
       })}
@@ -475,7 +494,7 @@ function Side({ item, queue, write, helpers, actions }: {
           ) : null}
         </div>
         {(item.medium || 'video') === 'video' && !online && !String(item.name || '').toLowerCase().endsWith('.iso')
-          ? <ExternalPlayback key={item.id} id={item.id} onOpened={() => actions.toast(t('catalog:detailGate.externalPlayerRequested'))} /> : null}
+          ? <ExternalPlayback key={item.id} id={item.id} networkOnly={item.network_playback_only} onOpened={() => actions.toast(t('catalog:detailGate.externalPlayerRequested'))} /> : null}
         <Identity item={item} helpers={helpers} actions={actions} />
         <Tags item={item} helpers={helpers} actions={actions} />
         <LibraryCompletionPrompt assetIds={missingPreviewIds([item], helpers.javImage())}
@@ -495,9 +514,16 @@ function Side({ item, queue, write, helpers, actions }: {
             aria-pressed={!!item.watch_later} {...busy('later')} onClick={write.later}><Glyph name={item.watch_later ? 'check' : 'bookmark-plus'} /></button>
           <button type="button" id="addPlaylist" data-fb="playlist" aria-label={t('catalog:detailFeedback.addToPlaylist')} title={t('catalog:detailFeedback.addToPlaylist')}
             onClick={() => actions.addToPlaylist(item)}><Glyph name="playlist" /></button>
-          <button type="button" id="betterVersion" data-fb="quality" aria-label={t('catalog:detailFeedback.betterVersion')}
-            title={item.better_version ? (item.better_version_reason || t('catalog:detailFeedback.betterVersionMarked')) : t('catalog:detailFeedback.betterVersionTip')}
-            aria-pressed={!!item.better_version} {...busy('quality')} onClick={write.quality}><Glyph name="sparkles" /></button>
+          {/* 标了「有更好版本」时，原因是这枚键唯一的说明：用悬停与聚焦都看得到的提示，不只放在 title 里。 */}
+          <TooltipTrigger>
+            <Focusable>
+              <button type="button" id="betterVersion" data-fb="quality" aria-label={t('catalog:detailFeedback.betterVersion')}
+                aria-pressed={!!item.better_version} {...busy('quality')} onClick={write.quality}><Glyph name="sparkles" /></button>
+            </Focusable>
+            <Tooltip size="md">{item.better_version
+              ? (item.better_version_reason || t('catalog:detailFeedback.betterVersionMarked'))
+              : t('catalog:detailFeedback.betterVersionTip')}</Tooltip>
+          </TooltipTrigger>
         </div>
         <Preference item={item} open={reasonOpen} write={write} />
         {!online ? <DetailFileActions item={item} toast={(message) => actions.toast(message)}
@@ -576,8 +602,10 @@ function SourceTools({ id, code, actions, onStatus }: {
   return (
     <>
       <button type="button" data-reveal={id} title={t('catalog:detailSource.revealTip')} aria-label={t('catalog:detailSource.reveal')}
-        {...(busy === 'reveal' ? { 'aria-busy': true, 'aria-disabled': true } : {})} onClick={() => void reveal()}
-        dangerouslySetInnerHTML={{ __html: busy === 'reveal' ? spinnerHtml(t('catalog:detailSource.locating')) : icon('folder-open') }} />
+        {...(busy === 'reveal' ? { 'aria-busy': true, 'aria-disabled': true } : {})} onClick={() => void reveal()}>
+        {busy === 'reveal' ? <ActionSpinner label={t('catalog:detailSource.locating')} />
+          : <span className="contents" dangerouslySetInnerHTML={{ __html: icon('folder-open') }} />}
+      </button>
       <button type="button" data-sync={id} title={t('catalog:detailSource.syncDeletionsTip')} aria-label={t('catalog:detailSource.syncDeletions')}
         {...(busy === 'sync' ? { 'aria-busy': true, 'aria-disabled': true } : {})} onClick={() => void sync()}>
         <Glyph name="folder-sync" />
@@ -676,6 +704,11 @@ function Trace({ item }: { item: DetailItem }) {
   );
 }
 
+/** 提交喜爱理由时键上的转圈：键名固定是「提交喜爱理由」，进行中的那一句交给转圈自己念。 */
+function PreferenceSpinner({ className }: { className?: string }) {
+  return <ActionSpinner className={className} label={t('catalog:detailFeedback.submittingReason')} />;
+}
+
 function Preference({ item, open, write }: { item: DetailItem; open: boolean; write: DetailWrite }) {
   const [reason, setReason] = useState(item.like_reason || '');
   const field = useRef<HTMLTextAreaElement>(null);
@@ -685,13 +718,15 @@ function Preference({ item, open, write }: { item: DetailItem; open: boolean; wr
   const saving = write.busy.has('preference');
   return (
     <div id="preferencePanel" data-item-preference="" hidden={!open}>
-      <textarea ref={field} id="likeReason" maxLength={2000} placeholder={t('catalog:detailFeedback.likeReasonPlaceholder')} value={reason}
-        onChange={(event) => setReason(event.target.value)} />
+      <Textarea ref={field} aria-label={t('catalog:detailFeedback.likeReason')} id="likeReason" maxLength={2000} placeholder={t('catalog:detailFeedback.likeReasonPlaceholder')} value={reason}
+        onChange={setReason} />
       <div data-preference-foot="">
         <span id="preferenceState" aria-live="polite">{write.preferenceState}</span>
-        <button type="button" className="geist-button primary" id="savePreference" data-save-preference="" title={t('catalog:detailFeedback.submitReason')} aria-label={t('catalog:detailFeedback.submitReason')}
-          {...write.busyAttrs('preference')} onClick={() => write.preference({ reason })}
-          dangerouslySetInnerHTML={{ __html: saving ? `${spinnerHtml(t('catalog:detailFeedback.submittingReason'))}<span>${t('catalog:detailFeedback.submitting')}</span>` : `<span>${t('catalog:detailFeedback.submit')}</span>` }} />
+        <Button size="small" id="savePreference" data-save-preference="" title={t('catalog:detailFeedback.submitReason')} aria-label={t('catalog:detailFeedback.submitReason')}
+          leadingIcon={saving ? PreferenceSpinner : undefined}
+          {...write.busyAttrs('preference')} onClick={() => { if (!saving) write.preference({ reason }) }}>
+          {saving ? t('catalog:detailFeedback.submitting') : t('catalog:detailFeedback.submit')}
+        </Button>
       </div>
     </div>
   );

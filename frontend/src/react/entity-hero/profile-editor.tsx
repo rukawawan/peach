@@ -1,3 +1,4 @@
+import { cx } from '@/utils/cx';
 import { useMemo, useState, type CSSProperties } from 'react';
 import { RiImageEditLine } from '@remixicon/react';
 import { Button } from '@/components/base/buttons/button';
@@ -104,7 +105,7 @@ export function ProfileEditor({ kind, entity, portrait, shownPortrait, actions, 
           onClose={done} closeDisabled={busy} />
         <div data-modal-body="footer" data-modal-content="" className="flex flex-col gap-4 overflow-y-auto">
           {artworkAllowed ? <div className="flex items-center gap-3" data-profile-artwork="">
-            <span data-profile-portrait="" className={`relative flex size-14 shrink-0 items-center justify-center overflow-hidden bg-background-tertiary-default text-text-secondary [&_img]:absolute [&_img]:inset-0 [&_img]:size-full [&_img]:object-cover ${localOnly ? 'rounded-lg' : 'rounded-full'}`}>
+            <span data-profile-portrait="" className={cx('relative flex size-14 shrink-0 items-center justify-center overflow-hidden bg-background-tertiary-default text-text-secondary [&_img]:absolute [&_img]:inset-0 [&_img]:size-full [&_img]:object-cover', localOnly ? 'rounded-lg' : 'rounded-full')}>
               {firstGrapheme(entity.canonical_name)}
               <ImageWithFallback alt="" src={imageVersion
                 ? `/entity-image?kind=${encodeURIComponent(kind)}&id=${entity.id}&thumb=1&v=${imageVersion}`

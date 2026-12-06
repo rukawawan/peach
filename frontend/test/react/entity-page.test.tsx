@@ -213,7 +213,7 @@ it('照片未返回时先显示人物身份并保留照片视图，响应后原�
   expect(props.hosts.body.querySelectorAll('[data-photo-cell]')).toHaveLength(2);
 });
 const pressedView = (props: EntityPageProps) =>
-  props.hosts.filter.querySelector('[data-media-view][aria-pressed="true"]')?.getAttribute('data-media-view');
+  props.hosts.filter.querySelector('[data-media-view][aria-checked="true"]')?.getAttribute('data-media-view');
 const readout = (props: EntityPageProps) => props.hosts.filter.querySelector('[data-entity-readout]')?.textContent;
 
 describe('首屏', () => {
@@ -403,6 +403,19 @@ describe('换筛选与视图', () => {
     expect(page.host.querySelector('[data-related-performer="河北彩花"]')).not.toBeNull();
   });
 
+  it('片商资料卡上的厂牌计数可点，从作品视图切回名册', async () => {
+    const page = await open({
+      entity: entity({ kind: 'studio', canonical_name: 'S1', labels: [{ k: 'S1 NO.1 STYLE', n: 40 }, { k: 'S1 GIRLS', n: 8 }] }),
+    }, { kind: 'studio', name: 'S1' });
+    await click(page.props.hosts.filter.querySelector('[data-media-view="videos"]'));
+    expect(pressedView(page.props)).toBe('videos');
+    const count = page.host.querySelector('[data-hero-roster]')!;
+    expect(count.getAttribute('aria-label')).toBe('查看旗下 2 个厂牌');
+    await click(count);
+    expect(pressedView(page.props)).toBe('people');
+    expect(readout(page.props)).toBe('厂牌 · 2');
+  });
+
   it('只有一类东西时不出视图键', async () => {
     const page = await open();
     expect(page.props.hosts.filter.querySelector('[data-media-view]')).toBeNull();
@@ -512,7 +525,7 @@ describe('创作者的在线视图', () => {
     await settle();
     expect(page.calls('/api/follow')[0]?.searchParams.get('author')).toBe('name:jul3d');
     expect(page.props.hosts.filter.querySelector('[data-entity-media]:not([data-online-media])')).toBeNull();
-    expect(page.props.hosts.filter.querySelector('[data-online-media] [aria-pressed="true"]')
+    expect(page.props.hosts.filter.querySelector('[data-online-media] [aria-checked="true"]')
       ?.getAttribute('data-media-view')).toBe('images');
     expect(page.props.hosts.body.querySelector('[data-follow-wall]')).not.toBeNull();
     expect(followCards(page.props)).toEqual(['1', '2']);
@@ -584,8 +597,8 @@ describe('写操作', () => {
     const page = await open();
     await click(page.host.querySelector('[data-profile-edit-open]'));
     await click(document.querySelector('[data-profile-merge]'));
-    const dialog = document.querySelector<HTMLDialogElement>('dialog[data-entity-merge-dialog]')!;
-    expect(dialog.open).toBe(true);
+    const dialog = document.querySelector<HTMLElement>('[data-entity-merge-dialog]')!;
+    expect(dialog.isConnected).toBe(true);
     await type(dialog.querySelector('[data-entity-picker] input') as HTMLInputElement, '有冈');
     await settle();
     expect([...dialog.querySelectorAll('[data-entity-option] > span:last-child')].map(node => node.textContent)).toEqual(['有冈みう']);
@@ -607,10 +620,10 @@ describe('写操作', () => {
     const page = await open();
     await click(page.host.querySelector('[data-profile-edit-open]'));
     await click(document.querySelector('[data-profile-merge]'));
-    const dialog = document.querySelector<HTMLDialogElement>('dialog[data-entity-merge-dialog]')!;
+    const dialog = document.querySelector<HTMLElement>('[data-entity-merge-dialog]')!;
     await click(dialog.querySelector('[data-modal-confirm]'));
     await settle();
-    expect(dialog.open).toBe(true);
+    expect(dialog.isConnected).toBe(true);
     expect(dialog.textContent).toContain('先选要合并的另一份档案');
     expect(page.writes).toEqual([]);
   });
@@ -676,7 +689,7 @@ describe('写操作', () => {
   });
   it('订阅开关写回成功后记进这一页的资料，失败交壳出失败回执', async () => {
     const page = await open();
-    const toggle = () => page.host.querySelector<HTMLInputElement>('input[data-entity-feed]')!;
+    const toggle = () => page.host.querySelector<HTMLInputElement>('[data-entry-feed] input[role="switch"]')!;
     await click(toggle());
     await settle();
     expect(page.writes[0]).toEqual({ url: '/api/feeds/source', body: { action: 'follow', entity_id: 7001, enabled: true } });
@@ -692,7 +705,7 @@ describe('写操作', () => {
   it('刚订上：等服务端这一轮拉取跑完，再把新作那一行重取一遍；跑着的时候不重取', async () => {
     const page = await open({ checks: ['running', 'idle'] });
     vi.useFakeTimers({ toFake: ['setTimeout'] });
-    await click(page.host.querySelector<HTMLInputElement>('input[data-entity-feed]'));
+    await click(page.host.querySelector<HTMLInputElement>('[data-entry-feed] input[role="switch"]'));
     await settle();
     const step = async () => { await act(async () => { vi.advanceTimersByTime(3000) }); await settle() };
     await step();

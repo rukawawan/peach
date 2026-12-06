@@ -6,6 +6,7 @@
  *  各项按改动落在哪类数据上分组（服务端 `repair_center.GROUPS`），组内先列等确认、在跑与要重试的。
  *  一组里有两项以上等确认时标题旁给「开始这一组」，跨两组以上时页顶给「全部开始」；都先在一个弹层里逐项列出。
  *  补测有片子延后或失败时，说明下面另起一行写明延后几部、在等什么；没做完的只剩延后就标「已延后」，不报进行中。 */
+import { cx } from '@/utils/cx';
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { RiArrowRightLine } from '@remixicon/react';
@@ -98,7 +99,7 @@ function Row({ id, title, description, progress, children }: {
   id?: string; title: string; description: string; progress?: ReactNode; children: ReactNode;
 }) {
   return (
-    <div id={id} className={`${RESULT_SECTION} flex flex-wrap items-center justify-between gap-x-4 gap-y-2`}>
+    <div id={id} className={cx(RESULT_SECTION, 'flex flex-wrap items-center justify-between gap-x-4 gap-y-2')}>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-body-medium text-text-primary">{title}</span>
         <span className="text-body-2-regular text-text-secondary">{description}</span>

@@ -12,6 +12,7 @@ import {
   type LibraryProcessingData, type ProcessingControlCommand,
 } from './library-processing';
 import { t } from '../../i18n';
+import { Note } from '../components/note';
 
 /** 控制只作用于快照里的任务号；状态由服务端确认后交给所有入口。
  * 与任务中心的取消是同一个动作：同一枚图标、同一套说法，先确认再发。 */
@@ -61,6 +62,6 @@ export function ProcessingControls({ state, disabled = false }: {
         aria-label={cancelLabel} title={cancelLabel} disabled={disabled || !state.job_id || stopping}
         {...busyProps(action.busy === 'cancel')} onClick={cancel} /> : null}
     </div>
-    {action.error ? <p role="alert" className="text-caption-1-regular text-text-error-primary">{action.error}</p> : null}
+    {action.error ? <Note tone="error">{action.error}</Note> : null}
   </div>;
 }

@@ -112,14 +112,14 @@ function Glass(props: CatalogFilterProps) {
       )}
       bottom={props.trash ? <TrashHead {...props} /> : <Head {...props} filters={
           <>
-            <FilterDropdown id="home-performers" orderKey="performer" label={t('catalog:shared.performers')} active={!!selectedPerformer}
+            <FilterDropdown single id="home-performers" orderKey="performer" label={t('catalog:shared.performers')} active={!!selectedPerformer}
               pending={facetPending} error={facetError} withAvatar
               choices={(props.tiers?.performers || []).map(person => ({
                 id: person.name, label: entityDisplayName('performer', person.name, person.id), selected: person.name === selectedPerformer,
                 searchTerms: [person.name], leading: <ColumnFilterAvatar person={person} />,
               }))} onSelect={name => actions.chooseFacet('performer', name)}
               onClear={selectedPerformer ? () => actions.clearFilter('performer') : undefined} />
-            <FilterDropdown id="home-studios" orderKey="studio" label={t('catalog:shared.label')} active={!!selectedStudio}
+            <FilterDropdown single id="home-studios" orderKey="studio" label={t('catalog:shared.label')} active={!!selectedStudio}
               pending={facetPending} error={facetError} withAvatar
               choices={(props.tiers?.studios || []).map(studio => ({
                 id: studio.name, label: studio.name, selected: studio.name === selectedStudio,

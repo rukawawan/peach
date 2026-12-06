@@ -35,14 +35,17 @@ export function hourGrid(activity: ActivityCounts | undefined): { cells: HeatCel
   return { cells, total: flat.reduce((sum, count) => sum + count, 0) };
 }
 
-/** 最近 91 天的日历。末尾那天由数据说了算，往前数 90 天，中间没有记录的那些补 0。 */
+/** 最近 91 天的日历。末尾那天由数据说了算，往前数 90 天，中间没有记录的那些补 0。
+ *
+ * 按周排成列、星期排成行（同 BoardUI Contributions 的形）：`offset` 是第一天是星期几（0 是周一），
+ * 第一列在它之前空出这么多格，同一行的格子才是同一个星期几。 */
 export function dayCalendar(activity: ActivityCounts | undefined):
-{ cells: HeatCell[]; total: number; start: string; end: string } {
+{ cells: HeatCell[]; total: number; start: string; end: string; offset: number } {
   const days = (activity?.days || [])
     .filter((row) => /^\d{4}-\d{2}-\d{2}$/.test(row.date)
       && Number.isFinite(row.count) && row.count >= 0)
     .slice().sort((a, b) => a.date.localeCompare(b.date));
-  const empty = { cells: [], total: 0, start: '', end: '' };
+  const empty = { cells: [], total: 0, start: '', end: '', offset: 0 };
   if (!days.length) return empty;
   const end = new Date(`${days.at(-1)!.date}T00:00:00Z`);
   const start = new Date(end);
@@ -61,5 +64,6 @@ export function dayCalendar(activity: ActivityCounts | undefined):
     total: cells.reduce((sum, cell) => sum + cell.count, 0),
     start: start.toISOString().slice(0, 10),
     end: days.at(-1)!.date,
+    offset: (start.getUTCDay() + 6) % 7,
   };
 }

@@ -10,6 +10,7 @@
  * 都直接改节点，所以那几格用 `dangerouslySetInnerHTML`，React 不拥有里面的节点。 */
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { Button as AriaButton } from 'react-aria-components';
 import { entityFaceImg, facePos } from '@peach/card-art';
 import { entityPath, esc, firstGrapheme, icon } from '@peach/legacy/core';
 import { pageOpens, writeShell } from '@peach/shell';
@@ -224,11 +225,18 @@ function AliasLine({ kind, entity, actions }: { kind: string; entity: EntityHero
     );
   }
   const aliases = entity.display_aliases || [];
-  /* 事务所页数的是人，不是片；片商页同理，旗下有几个 label 是它自己的读数（ADR-0051）。 */
+  /* 事务所页数的是人，不是片；片商页同理，旗下有几个 label 是它自己的读数（ADR-0051）。
+     有名册时计数可点，把这一页切到名册视图。 */
+  const rosterCount = (count: number, bold: string, show: string) => {
+    const text = <BoldCount text={t(bold, { count, num: NUM_MARK })} count={count} />;
+    return <> · {actions.openRoster
+      ? <AriaButton data-hero-roster="" aria-label={t(show, { count })} onPress={actions.openRoster}>{text}</AriaButton>
+      : text}</>;
+  };
   const members = kind === 'agency'
-    ? <> · <BoldCount text={t('catalog:entityHero.performerCountBold', { count: entity.member_count || 0, num: NUM_MARK })} count={entity.member_count || 0} /></>
+    ? rosterCount(entity.member_count || 0, 'catalog:entityHero.performerCountBold', 'catalog:entityHero.showPerformers')
     : (entity.labels || []).length
-      ? <> · <BoldCount text={t('catalog:entityHero.labelCountBold', { count: entity.labels!.length, num: NUM_MARK })} count={entity.labels!.length} /></> : null;
+      ? rosterCount(entity.labels!.length, 'catalog:entityHero.labelCountBold', 'catalog:entityHero.showLabels') : null;
   const maker = entity.maker;
   return (
     <div data-entity-alias="meta">

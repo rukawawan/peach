@@ -190,7 +190,7 @@ class AskUntilValidTests(_Case):
             from peach import cli
             self.assertEqual(cli._local(caught.exception), 'No valid answer for "Port" after 3 attempts.')
             self.assertEqual(caught.exception.message, "「Port」连续 3 次没有拿到有效值。")
-            self.assertIn("these 2 folders", onboarding.scan_question(["a", "b"]).prompt)
+            self.assertIn("these 2 directories", onboarding.scan_question(["a", "b"]).prompt)
 
 
 class ConfigureTests(_Case):
@@ -296,7 +296,7 @@ class InterviewTests(_Case):
             port=8900, mdns_name="peach-two"))
         # 媒体目录问完一个就问「再加一个」，回车结束；追加的目录和第一个走同一套校验。
         self.assertEqual([prompt for prompt, _ in ask.seen], [
-            "数据目录（Peach 数据库、缓存和设置文件都放在这里）",
+            "数据目录（存放 Peach 数据库、缓存和设置文件）",
             "媒体目录（必须已经存在，可以在外置硬盘上）",
             "再加一个媒体目录（不加就直接回车）",
             "再加一个媒体目录（不加就直接回车）",
@@ -969,10 +969,11 @@ class SetupJsonContractTests(_SetupHttpCase):
             ("局域网 IPv6 调用方", {"client": ("fd00::7", 51000)}, 403, "setup is loopback-only"),
         )
         for name, kwargs, status, message in cases:
-            with self.subTest(name):
-                response = self._send("GET", self.QUESTIONS, headers={"Accept": "text/html"}, **kwargs)
-                self.assertEqual(response.status_code, status)
-                self.assertEqual(response.json(), {"error": message}, "/api/ 下一律回 JSON")
+            for path in (self.QUESTIONS, "/api/setup/mount-dependencies"):
+                with self.subTest(name=name, path=path):
+                    response = self._send("GET", path, headers={"Accept": "text/html"}, **kwargs)
+                    self.assertEqual(response.status_code, status)
+                    self.assertEqual(response.json(), {"error": message}, "/api/ 下一律回 JSON")
         with self.subTest("独立包的非回环主机名"), mock.patch.object(distribution, "standalone", return_value=True):
             response = self._send("GET", self.QUESTIONS, base_url="http://peach.local:8900")
             self.assertEqual((response.status_code, response.json()), (403, {"error": "请使用本机地址打开设置", "message_code": "api.pages.openSetupLocally", "message_params": {}}))
@@ -1299,7 +1300,7 @@ class StandaloneConfigurationTests(_Case):
         from peach.routes_pages import missing_mount_dependencies
 
         def names(*, windows):
-            return [row['download_label'] for row in missing_mount_dependencies(windows=windows)]
+            return [row['download_label'] for row in missing_mount_dependencies(system='win32' if windows else 'darwin')]
         with mock.patch("peach.media_configuration._windows_installed_names", return_value=[]), mock.patch(
                 "peach.media_configuration.shutil.which", return_value=None):
             windows = mount_dependencies(system='win32')
@@ -1487,7 +1488,7 @@ class StandaloneConfigurationTests(_Case):
             duplicate = codes["media_dirs"][1]
             self.assertEqual((duplicate["code"], list(duplicate["params"])), ("errors.onboarding.mediaDirDuplicate", ["other"]))
             self.assertEqual(interface_text.text(f"server:{duplicate['code']}", duplicate["params"], "en"),
-                             f"Duplicates {duplicate['params']['other']} above")
+                             f"Duplicates {duplicate['params']['other']}")
             self.assertEqual(codes["port"], {"code": "errors.onboarding.portInvalid", "params": {}})
         self.assertEqual(before, self.config.path.read_bytes())
 

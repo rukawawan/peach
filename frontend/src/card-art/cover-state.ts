@@ -1,6 +1,7 @@
 import { esc } from '@peach/legacy/core';
 import { activityMotionHtml } from '@peach/legacy/ui';
 import { codedText } from '../core/server-text';
+import { SECONDARY_SMALL_BUTTON, SMALL_BUTTON_LABEL } from '../react/components/button-class';
 import { t } from '../i18n';
 
 /** 还没有封面的新作，封面那一格的三档（服务端 `feed_followup.cover_states`）：正在取、排在队里、
@@ -31,12 +32,13 @@ export const coverFetchingHtml = (): string =>
 /** 排在队里的那一格的前导：静止的 Clock。一屏几十张排队的卡同时转，正在抓的那几张反而看不出来，所以只给静帧。 */
 export const coverQueuedMarkHtml = (): string => activityMotionHtml('clock', { size: 'card', still: true });
 
-/** 首页新作卡封面格的那一段：标题、原因与动作键。没有番号或服务端没给状态就只写「无封面」。 */
+/** 首页新作卡封面格的那一段：标题、原因与动作键。没有番号或服务端没给状态就只写「无封面」。
+ *  卡片整张仍由壳拼，动作键取 Board UI `Button` 的次要小档外观（`SECONDARY_SMALL_BUTTON`）。 */
 export function coverStateHtml(item: CoverStateItem): string {
   const state = item.code ? item.cover_state : null;
   if (!state) return `<span class="nopic" data-feed-cover-state="missing">${t('catalog:shared.noCover')}</span>`;
   if (state === 'fetching') return coverFetchingHtml();
   const reason = coverReason(item);
   return `<span class="feedcoverstate" data-feed-cover-state="${state}">${state === 'queued' ? coverQueuedMarkHtml() : ''}<span class="nopic">${COVER_STATE_TITLE[state]}</span>${
-    reason ? `<span class="feedcoverreason" title="${esc(reason)}">${esc(reason)}</span>` : ''}<button type="button" class="geist-button" data-feed-action="prioritise" data-code="${esc(item.code!)}" aria-label="${t('catalog:feedCover.coverAction', { action: coverStateAction(state), code: esc(item.code!) })}">${coverStateAction(state)}</button></span>`;
+    reason ? `<span class="feedcoverreason" title="${esc(reason)}">${esc(reason)}</span>` : ''}<span class="peach-react contents"><button type="button" class="${SECONDARY_SMALL_BUTTON}" data-feed-action="prioritise" data-code="${esc(item.code!)}" aria-label="${t('catalog:feedCover.coverAction', { action: coverStateAction(state), code: esc(item.code!) })}"><span class="${SMALL_BUTTON_LABEL}">${coverStateAction(state)}</span></button></span></span>`;
 }

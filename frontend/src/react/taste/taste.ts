@@ -3,8 +3,7 @@
  * 四个端点在 `frontend/src` 里都只在这里声明一次（`tests/test_frontend_build.py` 盯着）。
  *
  * 键带着分析范围：`['taste', window]`。同一台机器的七天和全部时间是两份真相，合成一个键
- * 的话切范围就是把上一份直接覆盖掉，切回来还得再问一遍。范围切换时用
- * `keepPreviousData` 留住上一份，不退回骨架——这一屏的结构不变，只有数在变。
+ * 的话切范围就是把上一份直接覆盖掉。换范围时保留控件，按新范围展示读数。
  * 不给 `staleTime`：服务端已经按 `taste:{window}` 缓存过一层，前端再压一层就会出现
  * 「刚导入完，页面还是导入前那一份」。
  *
@@ -12,7 +11,7 @@
 import { sankey, sankeyLinkHorizontal } from 'd3-sankey';
 import { clipGraphemes } from '@peach/legacy/core';
 
-import { apiGet, apiSend, ApiError } from '../../api';
+import { apiGet, apiSend, apiSendBytes, type UploadObserver } from '../../api';
 import { BACKOFF_MAX_MS, backoffMs, failureStreak } from '../../polling';
 import type { BarRow } from '../charts/bar-card';
 import type { ActivityCounts } from '../charts/heat';
@@ -99,7 +98,9 @@ export interface TasteSource {
 export interface TasteAnalysis {
   headline?: string;
   confidence?: { level?: string; label?: string };
-  points?: { label: string; text: string }[];
+  /** `items` 只有「Peach 偏好」那条带：标签名与 Peach 里看过或评过的作品数，页面画成可点的标签；
+   *  旧快照没有它时照读拼好的 `text`。 */
+  points?: { label: string; text: string; items?: { name: string; count: number }[] }[];
   explore?: { tag: string; title: string; detail: string }[];
   next_steps?: { route: string; title: string; detail: string }[];
 }
@@ -163,6 +164,7 @@ export const tasteTime = (value: string | null | undefined): string =>
 
 export interface BrowserSource {
   id: string;
+  automatic?: boolean;
   name: string;
   path: string;
   enabled: boolean;
@@ -216,25 +218,10 @@ export const removeTasteSource = (sourceKey: string, window: string) =>
  *
  * 文件原样当请求体发，文件名走 `X-Peach-Filename`：走 multipart 就要在服务端多接一个
  * 解析器，而这里只有一个文件、一个名字。服务端回的是「全部时间」那一份 dashboard。 */
-export async function importTasteExport(file: File): Promise<{ dashboard: TasteData }> {
-  const response = await fetch(TASTE_IMPORT_URL, {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: {
-      'Content-Type': 'application/octet-stream',
-      'X-Peach-Filename': encodeURIComponent(file.name),
-    },
-    body: file,
+export function importTasteExport(file: File, observe?: UploadObserver) {
+  return apiSendBytes<{ dashboard: TasteData }>(TASTE_IMPORT_URL, file, undefined, observe, {
+    'Content-Type': 'application/octet-stream', 'X-Peach-Filename': encodeURIComponent(file.name),
   });
-  let payload: unknown = null;
-  try {
-    payload = await response.json();
-  } catch { /* 失败响应不一定是 JSON，下面按状态码兜底 */ }
-  if (!response.ok) {
-    const reason = (payload as { error?: string } | null)?.error;
-    throw new ApiError(reason || t('manage:taste.importFailedStatus', { status: response.status }), response.status, payload);
-  }
-  return payload as { dashboard: TasteData };
 }
 
 /** 读取浏览记录那一趟在任务中心登记的 `task_key`：它可以从别的页面或上一次会话里起来，

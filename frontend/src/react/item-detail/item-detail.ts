@@ -47,6 +47,7 @@ export interface DetailItem extends Omit<CardFields, 'tags'> {
   error?: string;
   /** 刚入库还在补资料：扫描与采集或云下载后处理还没走完。 */
   pending_work?: PendingWorkItem[];
+  network_playback_only?: boolean;
   title?: string;
   width?: number | null;
   height?: number | null;
@@ -458,6 +459,23 @@ export function pickerSections(query: string, candidates: readonly TagCount[], r
 
 /** 版本名按当前语言拼：版次随语言，规格是文件名里的原样。 */
 export const editionLabel = (row: QueueItem) => (row.edition_label ? partsLabel(row.edition_label_parts, row.edition_label) : '');
+
+/** 版本名拆成几枚：后端按「 · 」把版次、规格（分辨率与处理标记）、单文件或分卷连成一句，这里在
+ *  分隔段处断开，每段一枚。版次那枚按版次配色，规格与形态用中性灰；没有分段时整句一枚。 */
+export function editionChips(row: QueueItem): { text: string; edition: boolean }[] {
+  if (!row.edition_label) return [];
+  const parts = Array.isArray(row.edition_label_parts) ? row.edition_label_parts : [];
+  if (!parts.length) return [{ text: row.edition_label, edition: true }];
+  const groups: TextPart[][] = [[]];
+  for (const part of parts) {
+    if ('text' in part && part.text.trim() === '·') groups.push([]);
+    else groups[groups.length - 1]!.push(part);
+  }
+  return groups.filter((group) => group.length).map((group) => ({
+    text: partsLabel(group, ''),
+    edition: group.some((part) => 'code' in part && part.code.startsWith('labels.catalogEdition.')),
+  })).filter((chip) => chip.text);
+}
 
 const QUEUE_LABEL: Record<QueueKind, string> = { mix: 'Mix', parts: t('catalog:detailQueue.parts'), editions: t('catalog:detailQueue.editions'), playlist: t('catalog:detailQueue.playlist'), filter: t('catalog:detailQueue.filter') };
 

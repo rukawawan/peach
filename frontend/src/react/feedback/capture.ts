@@ -1,3 +1,4 @@
+import { randomId } from '../../core/random-id';
 const EXCLUDED = [
   '[data-peach-feedback]', '[data-modal-motion]:has([data-feedback-surface])', '[data-copy-editor]', '[data-copy-bar]',
   'input:not([type=checkbox], [type=radio], [type=range], [type=button], [type=submit], [type=reset])',
@@ -80,7 +81,9 @@ let activeTabHandle: string | undefined;
 
 export function canCaptureFeedbackTab(): boolean {
   const devices = navigator.mediaDevices as TabCaptureDevices | undefined;
+  // 有的环境（嵌入的 WebView、精简浏览器）没有 MediaStreamTrack，直接取原型会抛 ReferenceError。
   return typeof devices?.getDisplayMedia === 'function' && typeof devices.setCaptureHandleConfig === 'function'
+    && typeof MediaStreamTrack !== 'undefined'
     && typeof (MediaStreamTrack.prototype as TabCaptureTrack).getCaptureHandle === 'function'
     && typeof HTMLVideoElement.prototype.requestVideoFrameCallback === 'function';
 }
@@ -89,7 +92,7 @@ export async function captureFeedbackTab(
   signal: AbortSignal, onAuthorized: () => void, showPageOnly: (onlyPage: boolean) => void,
 ): Promise<FeedbackImage> {
   const devices = navigator.mediaDevices as TabCaptureDevices;
-  const handle = crypto.randomUUID();
+  const handle = randomId();
   const viewport = window.visualViewport;
   const dpr = window.devicePixelRatio * (viewport?.scale ?? 1);
   const viewportWidth = (viewport?.width ?? innerWidth) * dpr;
@@ -216,7 +219,7 @@ export async function capturePage(): Promise<FeedbackImage> {
 export async function captureDesktopViewport(
   host: DesktopCaptureHost, frameReady: () => void, formPainted: Promise<boolean>,
 ): Promise<FeedbackImage> {
-  const request = `${DESKTOP_CAPTURE}${crypto.randomUUID()}`;
+  const request = `${DESKTOP_CAPTURE}${randomId()}`;
   const reply = `${request}:`;
   const content = await new Promise<string>((resolve, reject) => {
     function cleanup() {

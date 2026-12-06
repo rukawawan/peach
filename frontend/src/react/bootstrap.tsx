@@ -1,4 +1,5 @@
 import './styles.css';
+import './components/confirm-modal';
 import { installErrorReporting } from '../error-reporting';
 import { mountApplication } from './application';
 import { mountFeedback } from './feedback/feedback';

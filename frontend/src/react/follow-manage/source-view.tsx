@@ -3,6 +3,7 @@
  * 创作者卡片、表格视图和别名清单读的是同一份，所以这几格摆在这里而不是各画一次：
  * 同一条来源在两种视图里的状态写法一旦分开写，就会出现同一行在卡片里说「未检查」、
  * 在表格里说「正常」。 */
+import { cx } from '@/utils/cx';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { RiExternalLinkLine } from '@remixicon/react';
 
@@ -41,7 +42,7 @@ export function AuthorAvatar({ group, name, small = false }: { group: FollowSour
   if (!current) {
     return (
       <span title={t('follow:sourceView.noAvatar')}
-        className={`inline-grid ${small ? 'size-6' : 'size-8'} shrink-0 place-items-center rounded-full bg-media-placeholder text-caption-1-semibold text-text-secondary`}>
+        className={cx('inline-grid shrink-0 place-items-center rounded-full bg-media-placeholder text-caption-1-semibold text-text-secondary', small ? 'size-6' : 'size-8')}>
         {authorInitial(name)}
       </span>
     );
@@ -49,7 +50,7 @@ export function AuthorAvatar({ group, name, small = false }: { group: FollowSour
   return (
     <img src={current} alt="" width={small ? 24 : 32} height={small ? 24 : 32} loading="lazy" referrerPolicy="no-referrer"
       onError={() => setAt(at + 1)}
-      className={`${small ? 'size-6' : 'size-8'} shrink-0 rounded-full bg-media-placeholder object-cover`} />
+      className={cx(small ? 'size-6' : 'size-8', 'shrink-0 rounded-full bg-media-placeholder object-cover')} />
   );
 }
 
@@ -73,8 +74,9 @@ export function SourceLink({ source }: { source: FollowSource }) {
 }
 
 /** 一条报错：列表里只露一行（`errorHeadline`），放不下就截断；多于这一行或被截了时给「查看详情」原地展开全文。
- *  来源的上次检查、JAV 入库的刮削失败都用它，后端常回整页 HTML 或整段 traceback。 */
-export function ErrorLine({ text, prefix = '', tone = 'error' }: { text: string; prefix?: string; tone?: 'error' | 'muted' }) {
+ *  来源的上次检查、JAV 入库的刮削失败都用它，后端常回整页 HTML 或整段 traceback。出错这件事由同一行的
+ *  状态标签（`StatusBadge`）说，这里只是原因，用次要文字色。 */
+export function ErrorLine({ text, prefix = '' }: { text: string; prefix?: string }) {
   const line = useRef<HTMLElement>(null);
   const [open, setOpen] = useState(false);
   const [cut, setCut] = useState(false);
@@ -92,7 +94,7 @@ export function ErrorLine({ text, prefix = '', tone = 'error' }: { text: string;
   return (
     <span className="flex min-w-0 max-w-full flex-col items-start gap-0.5">
       <small ref={line} data-error-line=""
-        className={`max-w-full text-caption-1-regular ${tone === 'error' ? 'text-text-error-primary' : 'text-text-secondary'} ${open ? 'whitespace-pre-line wrap-anywhere' : 'block truncate'}`}>
+        className={cx('max-w-full text-caption-1-regular text-text-secondary', open ? 'whitespace-pre-line wrap-anywhere' : 'block truncate')}>
         {prefix}{open ? text : head}
       </small>
       {more ? (

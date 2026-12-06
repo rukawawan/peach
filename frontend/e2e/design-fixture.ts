@@ -541,7 +541,7 @@ export async function controlFaces(page: Page, selectors: Record<string, string>
     return [name, {
       face: `${style.backgroundColor} ${style.backgroundImage}`, ink: style.color,
       edge: `${style.borderTopWidth} ${style.borderTopColor}`, radius: style.borderTopLeftRadius,
-      size: `${Math.round(box.width)}x${Math.round(box.height)}`, pressed: node.getAttribute('aria-pressed'),
+      size: `${Math.round(box.width)}x${Math.round(box.height)}`, pressed: node.getAttribute('aria-pressed') ?? node.getAttribute('aria-checked'),
     }];
   })), selectors);
 }

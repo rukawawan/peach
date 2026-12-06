@@ -171,13 +171,32 @@ describe('作品详情岛', () => {
     } finally { release(); await opened.close() }
   });
 
+  for (const viewport of VIEWPORTS) it(`封面上传按钮与提示完整落在拖放区内（${viewport.name}）`, async () => {
+    const opened = await openItemPage(browser, `/assets/${ITEM.plain}`, viewport);
+    try {
+      const { page } = opened;
+      await page.locator('#stage [data-item-edit-open]').click();
+      const drop = page.locator('[data-edit-cover] [data-file-drop]');
+      await drop.waitFor();
+      const contained = await drop.evaluate(zone => {
+        const frame = zone.getBoundingClientRect();
+        return [...zone.children].every(child => {
+          const box = child.getBoundingClientRect();
+          return box.left >= frame.left && box.right <= frame.right + 1
+            && box.top >= frame.top && box.bottom <= frame.bottom + 1;
+        });
+      });
+      assert.ok(contained);
+    } finally { await opened.close() }
+  });
+
   for (const viewport of VIEWPORTS) it(`本地标签选择器复用覆盖式滚动条（${viewport.name}）`, async () => {
     const opened = await openItemPage(browser, `/assets/${ITEM.plain}`, viewport);
     try {
       const { page } = opened;
       // 标签增删收进了「编辑资料」：选择器长在编辑框里。
       await page.locator('#stage [data-item-edit-open]').click();
-      const editor = page.locator('dialog[data-item-edit-dialog]');
+      const editor = page.locator('[data-item-edit-dialog]');
       await editor.waitFor();
       await editor.locator('[data-tag-plus]').evaluate(node => node.scrollIntoView({ block:'center', behavior:'instant' }));
       await editor.locator('[data-tag-plus]').click();
@@ -197,7 +216,7 @@ describe('作品详情岛', () => {
     try {
       const { page } = opened;
       await page.locator('#stage [data-item-edit-open]').click();
-      const editor = page.locator('dialog[data-item-edit-dialog]');
+      const editor = page.locator('[data-item-edit-dialog]');
       await editor.locator('[data-tag-plus]').click();
       const menu = editor.locator('[data-tag-picker]');
       const input = menu.locator('input');
@@ -669,7 +688,7 @@ describe('作品详情岛', () => {
       assert.equal(await page.locator('#detailTags [data-remove-tag], #detailTags [data-edit-tag], #detailTags #tagPlus').count(), 0,
         '侧栏的标签还带着增删改键');
       await page.locator('#stage [data-item-edit-open]').click();
-      const editor = page.locator('dialog[data-item-edit-dialog]');
+      const editor = page.locator('[data-item-edit-dialog]');
       await editor.waitFor();
       const tag = (name: string) => editor.locator(`[data-detail-tag] [data-tag="${name}"]`);
       await editor.locator('[data-remove-tag="剧情"]').click();

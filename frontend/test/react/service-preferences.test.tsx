@@ -90,7 +90,7 @@ it('订阅源拉取可以改间隔、关掉再打开，关掉时记住原来的�
   await settle();
   await click(host.querySelector('#feedScheduleSetting input[role="switch"]'));
   await settle();
-  expect(host.querySelector('input[aria-label="订阅源拉取间隔"]')).toBeNull();
+  expect(host.querySelector<HTMLInputElement>('input[aria-label="订阅源拉取间隔"]')?.closest<HTMLElement>('[data-number-fields]')?.hidden).toBe(true);
   await click(host.querySelector('#feedScheduleSetting input[role="switch"]'));
   await settle();
   expect(posts).toEqual([
@@ -141,7 +141,7 @@ it.each([
   await settle();
   expect(posts).toEqual([{ url, body: {} }]);
   expect(host.querySelector('[role="alert"]')).toBeNull();
-  expect(host.querySelector('[role="status"]')?.textContent).toContain(running);
+  expect(host.querySelector('[role="status"]:not([hidden])')?.textContent).toContain(running);
 });
 
 it('首次采集范围写入服务端，头像和 favicon 使用固定刷新周期', async () => {
@@ -178,7 +178,7 @@ it('自动检查间隔拒绝范围外值，只在有效提交时写入原接口'
   await type(input, '2');
   await act(async () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
   expect(posts).toEqual([]);
-  expect(host.querySelector('[role="alert"]')?.textContent).toContain('15–10080');
+  expect(host.querySelector('#followScheduleSetting-error')?.textContent).toContain('15–10080');
   await type(input, '240');
   await act(async () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
   await settle();
