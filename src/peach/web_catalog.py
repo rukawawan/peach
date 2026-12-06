@@ -312,6 +312,59 @@ def release_year_filter(value, *, trash=False):
         '' if year == 'none' else year for year in years]
 
 
+EDITION_FILTER_KEYS = (
+    "uncensored",
+    "uncensored-leak",
+    "uncensored-crack",
+    "ai-restored",
+    "chinese-subtitles",
+)
+
+
+def _read_edition_badge_index(contract: WebContract) -> dict[str, frozenset[int]]:
+    with contract.read_connection() as connection:
+        rows = [dict(row) for row in connection.execute(
+            "SELECT id,name,path,code FROM asset "
+            "WHERE medium='video' AND disposal IS NULL AND NOT peach_is_local_extra(name,path) ORDER BY id",
+        )]
+        tags: dict[int, list[str]] = {}
+        if rows:
+            for row in connection.execute(
+                    "SELECT ae.asset_id aid, e.canonical_name name FROM asset_entity ae "
+                    "JOIN entity e ON e.id=ae.entity_id "
+                    "WHERE e.kind='tag' AND " + tag_not_hidden("ae.asset_id", "e.normalized_name")):
+                tags.setdefault(int(row["aid"]), []).append(str(row["name"]))
+    sources = dict(_download_source_names(contract))
+    buckets: dict[str, set[int]] = {key: set() for key in EDITION_FILTER_KEYS}
+    for row in rows:
+        aid = int(row["id"])
+        code = row["code"] or _filename_fc2_code(row["name"])
+        for badge in jav_edition_badges(row["name"], code, tuple(tags.get(aid, ())), sources.get(aid, ())):
+            if badge in buckets:
+                buckets[badge].add(aid)
+    return {key: frozenset(ids) for key, ids in buckets.items()}
+
+
+def _edition_badge_index(contract: WebContract) -> dict[str, frozenset[int]]:
+    return contract.cached_until_changed(
+        'catalog-edition-index', lambda: _read_edition_badge_index(contract),
+        *group_inputs(contract), tables=GROUP_TABLES + ('asset_tag', 'asset_tag_preference'),
+    )
+
+
+def edition_filter(contract: WebContract, value, *, trash=False):
+    if not value or trash:
+        return [], []
+    keys = [key for key in dict.fromkeys(str(value).split(',')) if key in EDITION_FILTER_KEYS]
+    if not keys:
+        return [], []
+    index = _edition_badge_index(contract)
+    matched = sorted(set().union(*(index[key] for key in keys)))
+    if not matched:
+        return ["1=0"], []
+    return ["a.id IN (SELECT value FROM json_each(?))"], [json.dumps(matched)]
+
+
 def column_page(args):
     """列选项每次只取一页，搜索词与目录搜索独立。"""
     return (str(args.get('column_q') or '').strip(), max(0, int(args.get('column_offset') or 0)),
@@ -557,6 +610,9 @@ def catalog_filter(contract: WebContract, args):
     year_where, year_par = release_year_filter(args.get('year'), trash=trash)
     where += year_where
     par += year_par
+    edition_where, edition_par = edition_filter(contract, args.get('edition'), trash=trash)
+    where += edition_where
+    par += edition_par
     if not trash and args.get("jav") == "1":
         # 只有番号形态还不够：JI-103 这类 creator clip 没有任何发行证据。
         where.append(JAV_ASSET_PREDICATE)
@@ -1823,6 +1879,30 @@ def _release_year_facets(contract, connection, scope, values, state, filters, as
                 "WHERE a.medium='video' "+scope+' GROUP BY k ORDER BY k DESC', values)]
 
 
+def _edition_facets(contract, connection, scope, values, state, filters, asset_id):
+    """版次选项遵循其它筛选，但不被已选版次收窄，方便多选并集。"""
+    if state == "trash":
+        return []
+    if filters is not None and asset_id is None:
+        conditions, parameters = catalog_filter(contract, {**filters, 'state': state, 'edition': ''})
+        scope += 'AND ' + ' AND '.join(conditions) + ' '
+        values = [*values, *parameters]
+    scoped_ids = {int(row[0]) for row in connection.execute(
+        "SELECT a.id FROM asset a WHERE a.medium='video' " + scope, values)}
+    if not scoped_ids:
+        return []
+    index = _edition_badge_index(contract)
+    selected = set(str((filters or {}).get('edition') or '').split(','))
+    out = []
+    for key in EDITION_FILTER_KEYS:
+        count = len(scoped_ids & index[key])
+        if count or key in selected:
+            label_code = f"labels.catalogEdition.{key}"
+            out.append({"k": key, "label": interface_text.text(f"server:{label_code}"),
+                        "label_code": label_code, "n": count})
+    return out
+
+
 def _column_facets(contract, connection, scope, scope_params, column, column_query, column_offset, column_limit):
     """当前范围的分页列选项，按列保留计数、别名和身份展示字段。"""
     if column in CATALOG_DATE_COLUMNS:
@@ -1922,6 +2002,7 @@ def q_facets(
                 "FROM asset a WHERE a.medium='video' " + scope +
                 "GROUP BY a.location ORDER BY n DESC", scope_params)]
             out['years'] = _release_year_facets(contract, c, scope, scope_params, state, filters, asset_id)
+            out['editions'] = _edition_facets(contract, c, scope, scope_params, state, filters, asset_id)
         if filters is not None and asset_id is None:
             conditions, parameters = catalog_filter(contract, {**filters, "state": state})
             scope += "AND " + " AND ".join(conditions) + " "

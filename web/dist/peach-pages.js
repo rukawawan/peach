@@ -2,7 +2,7 @@
 (function() {
 	try {
 		var e = typeof globalThis < "u" ? globalThis : typeof window < "u" ? window : typeof global < "u" ? global : typeof self < "u" ? self : {}, t = new e.Error().stack;
-		t && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[t] = "958f7ec7-20fe-4296-9e2e-7a54f8ca04a2", e._sentryDebugIdIdentifier = "sentry-dbid-958f7ec7-20fe-4296-9e2e-7a54f8ca04a2");
+		t && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[t] = "67dd8c00-ed35-4202-a826-5edbc4d79a00", e._sentryDebugIdIdentifier = "sentry-dbid-67dd8c00-ed35-4202-a826-5edbc4d79a00");
 	} catch {}
 })();
 var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescriptor, r = Object.getOwnPropertyNames, i = Object.getPrototypeOf, a = Object.prototype.hasOwnProperty, o = (e, t, n) => () => {
@@ -5775,6 +5775,7 @@ var We = "peach.settings.v1", Ge = {
 		collapseGroup: "Show fewer in {{title}}",
 		contentTags: "Content tags",
 		duration: "Duration",
+		edition: "Edition",
 		expandGroup: "Show all in {{title}}",
 		followingTags: "Tags in Following",
 		orientation: "Orientation",
@@ -14292,6 +14293,7 @@ var We = "peach.settings.v1", Ge = {
 		collapseGroup: "收起{{title}}",
 		contentTags: "内容标签",
 		duration: "时长",
+		edition: "版次",
 		expandGroup: "展开全部{{title}}",
 		followingTags: "关注标签",
 		orientation: "画幅",
@@ -48829,6 +48831,7 @@ var Mx = [
 	"storage",
 	"duration",
 	"region",
+	"edition",
 	"releaseYear",
 	"orientation",
 	"creators",
@@ -63334,4 +63337,4 @@ Rt(), bR();
 var SR = document.getElementById("peach-page"), CR = SR ? xR[SR.dataset.page ?? ""] : void 0;
 SR && CR && (0, qt.createRoot)(SR).render(/* @__PURE__ */ (0, G.jsx)(X8, { children: /* @__PURE__ */ (0, G.jsx)(CR, { data: { ...SR.dataset } }) }));
 
-//# debugId=958f7ec7-20fe-4296-9e2e-7a54f8ca04a2
+//# debugId=67dd8c00-ed35-4202-a826-5edbc4d79a00

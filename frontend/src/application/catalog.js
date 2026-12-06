@@ -15,7 +15,7 @@ import { navigationState, paintSidebar, syncNavigation } from './navigation.js';
 import { disposeStage, mediaState, openEditions, openItem, openMix, openParts, openTok } from './media.js';
 import { cardLayout, homeLayoutActive, javActive, layoutState, setHomeLayout, setJavLayout, showHomeSurfaces } from './layout.js';
 import { selectCardRectangle, selectionState, setSelectMode, toggleSelection } from './selection.js';
-import { javDisplayName, javTitleHtml } from '../core/jav-title';
+import { editionName, javDisplayName, javTitleHtml } from '../core/jav-title';
 import { tagLabel } from '../core/tags';
 import { errorMessage } from '../api';
 import { PORTRAIT } from '../core/stored-values';
@@ -148,7 +148,7 @@ export async function getBarsData(context){
   if(context.type==='home'&&state.state)facetParams.set('state',state.state);
   if(context.type!=='item'){
     const filters=entityState.activeFilterState();
-    ['loc','creator','performer','studio','tag','tag_match','len','dur_min','dur_max','orient','region','year','q','thumb','folder','folder_recursive','translation_missing','column_filters',...CATALOG_ANY_KEYS].forEach(key=>{
+    ['loc','creator','performer','studio','tag','tag_match','len','dur_min','dur_max','orient','region','edition','year','q','thumb','folder','folder_recursive','translation_missing','column_filters',...CATALOG_ANY_KEYS].forEach(key=>{
       if(filters[key])facetParams.set(key,filters[key]);
     });
   }
@@ -440,6 +440,7 @@ export function comboItems(filters){
   if(filters.studio)items.push({kind:'clear',key:'studio',value:filters.studio,label:`${catalogState.COMBO_LABELS.studio} ${filters.studio}`});
   if(filters.owner==='none')items.push({kind:'clear',key:'owner',label:tr('shell:catalogFilter.uncreditedChip', { label: catalogState.COMBO_LABELS.owner })});
   if(filters.year)items.push({kind:'clear',key:'year',label:tr('shell:catalogFilter.yearChip', { years: joinList(filters.year.split(',').map(year=>year==='none'?tr('shell:catalogFilter.unknownYear'):year)) })});
+  if(filters.edition)items.push({kind:'clear',key:'edition',label:`${tr('navigation:sidebarFilters.edition')} ${joinList(filters.edition.split(',').map(editionName))}`});
   for(const field of CATALOG_ANY_FIELDS){
     const key=field+'_any';
     if(!filters[key])continue;

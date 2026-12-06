@@ -227,7 +227,7 @@ def _get_related(contract, args):
 
 #: 按账本版本缓存的筛选项口径：状态页与取值有限的几组筛选。
 FACET_STATES = frozenset({"", "fresh", "played", "flagged", "later"})
-FACET_ENUM_FILTERS = frozenset({"loc", "len", "orient", "region", "exclude_vertical", "thumb", "library"})
+FACET_ENUM_FILTERS = frozenset({"loc", "len", "orient", "region", "edition", "exclude_vertical", "thumb", "library"})
 
 
 def _get_facets(contract, args):
@@ -240,7 +240,7 @@ def _get_facets(contract, args):
     scope_key = f"{scope_kind}:{scope_name}:{asset_id or ''}:{state}:{column}"
     filters = {key: args[key] for key in (
         'loc', 'creator', 'performer', 'studio', 'series', 'agency', 'tag', 'tag_match',
-        'len', 'dur_min', 'dur_max', 'orient', 'region', 'exclude_vertical', 'q', 'thumb',
+        'len', 'dur_min', 'dur_max', 'orient', 'region', 'edition', 'exclude_vertical', 'q', 'thumb',
         'library', 'folder', 'folder_recursive', 'year', 'owner', 'column_filters', 'translation_missing',
         *(field + '_any' for field in CATALOG_ANY_FIELDS),
     ) if args.get(key)}

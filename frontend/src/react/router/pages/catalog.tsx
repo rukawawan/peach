@@ -87,7 +87,7 @@ function filtersAt(pathname: string, search: string, entering: boolean, shell: C
   const params = new URLSearchParams(search);
   if (pathname === '/trash') {
     return { ...previous, ...catalogConditionAddress(new URLSearchParams()), loc: catalogLocationFromAddress(params, 'trash'),
-      creator: '', studio: '', tag: '', orient: '', state: 'trash', q: '' };
+      creator: '', studio: '', tag: '', orient: '', edition: '', state: 'trash', q: '' };
   }
   const { defaultSort, defaultSortDirection } = appSettingsStore().value;
   const nextState = ROUTE_STATES[pathname] || params.get('state') || '';
@@ -105,7 +105,7 @@ function filtersAt(pathname: string, search: string, entering: boolean, shell: C
     seed: params.get('seed') || (entering ? newSeed() : previous.seed || newSeed()),
     q: params.get('q') || '', jav: params.get('jav') || '',
     performer: params.get('performer') || '', series: params.get('series') || '',
-    year: params.get('year') || '', translation_missing: params.get('translation_missing') || '',
+    edition: params.get('edition') || '', year: params.get('year') || '', translation_missing: params.get('translation_missing') || '',
     browse: params.get('browse') === 'folders' || params.get('folder') ? 'folders' : '',
     folder: params.get('folder') || '', folder_recursive: params.get('folder_recursive') === '0' ? '0' : '',
   };

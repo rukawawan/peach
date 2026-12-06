@@ -194,7 +194,7 @@ function countsOf(latest: SidebarFacets | null): Map<string, number> | null {
   if (!latest) return null;
   const counts = new Map<string, number>();
   const rows: [string, SidebarChip[]][] = [['loc', latest.locations], ['orient', latest.orientations],
-    ['region', latest.regions], ['year', latest.years || []], ['creator', latest.creators], ['tag', latest.tags], ['tag', latest.tech]];
+    ['region', latest.regions], ['edition', latest.editions || []], ['year', latest.years || []], ['creator', latest.creators], ['tag', latest.tags], ['tag', latest.tech]];
   for (const [key, chips] of rows) for (const chip of chips) counts.set(`${key}\n${chip.value}`, chip.n ?? 0);
   return counts;
 }
@@ -300,6 +300,7 @@ function catalogGroups(
       : null,
     /* 产地紧挨着来源：两者回答的都是「这批片打哪来」，一个说存储，一个说发行体系。可多选。 */
     region: spec(t(SIDEBAR_FILTER_LABELS.region), 'general', facets.regions, 'region', true),
+    edition: spec(t(SIDEBAR_FILTER_LABELS.edition), 'meta', facets.editions || [], 'edition', true),
     releaseYear: spec(t(SIDEBAR_FILTER_LABELS.releaseYear), 'meta', facets.years || [], 'year', true),
     orientation: spec(t(SIDEBAR_FILTER_LABELS.orientation), 'meta', facets.orientations, 'orient', false),
     creators: spec(t(SIDEBAR_FILTER_LABELS.creators), 'artist', facets.creators, 'creator', false, 'creator'),

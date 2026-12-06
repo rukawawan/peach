@@ -151,7 +151,7 @@ async function openPage(path: ManagedPath, actions: ShellActions, run: Run, fail
     writeShell({
       state: {
         ...state, creator: '', studio: '', tag: '', tag_match: 'all', len: '', dur_min: '', dur_max: '', orient: '',
-        region: '', state: '', q: '', jav: '',
+        region: '', edition: '', state: '', q: '', jav: '',
       },
     });
     actions.clearSearch();

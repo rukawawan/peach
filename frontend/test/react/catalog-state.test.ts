@@ -17,6 +17,13 @@ describe('目录地址与默认范围', () => {
     expect(resetCatalogFilters(filters, preferences, seed).year).toBe('');
     expect(initial('/follow', '?year=2024').year).toBe('');
   });
+  it('版次多选随分享地址恢复，重置清除版次', () => {
+    const filters = initial('/', '?loc=local&edition=uncensored,uncensored-crack,ai-restored');
+    const address = new URL(homePath(filters), 'https://peach.test');
+    expect(initial(address.pathname, address.search).edition).toBe('uncensored,uncensored-crack,ai-restored');
+    expect(resetCatalogFilters(filters, preferences, seed).edition).toBe('');
+    expect(initial('/follow', '?edition=uncensored-crack').edition).toBe('');
+  });
   it('只在目录地址读取筛选，非目录地址仍可指定来源范围', () => {
     expect(initial('/follow', '?loc=115&tag=blender&owner=none&q=other&sort=rating&seed=foreign')).toMatchObject({
       loc: '115', tag: '', owner: '', q: '', sort: 'new', dir: 'asc', seed: 'fresh-seed',
@@ -85,7 +92,7 @@ describe('目录地址与默认范围', () => {
     expect(state).toEqual({
       column_filters: '', exclude_vertical: '', q_any: '', performer_any: '', studio_any: '', state_any: '', translation_missing_any: '',
       loc: 'pikpak', creator: '', performer: '', studio: '', owner: '', tag: '', tag_match: 'all', len: '',
-      dur_min: '', dur_max: '', orient: '', region: '', year: '', state: '', sort: 'new', dir: 'asc',
+      dur_min: '', dur_max: '', orient: '', region: '', edition: '', year: '', state: '', sort: 'new', dir: 'asc',
       seed: 'fresh-seed', q: '', jav: '', thumb: '0',
       browse: '', folder: '', folder_recursive: '', translation_missing: '',
     });

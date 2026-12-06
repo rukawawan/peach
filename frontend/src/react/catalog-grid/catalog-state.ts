@@ -23,14 +23,14 @@ export function catalogConditionAddress(params: URLSearchParams): CatalogFilters
 export interface CatalogState extends CatalogFilters {
   loc: string; creator: string; performer: string; studio: string; owner: string;
   tag: string; tag_match: string; len: string; dur_min: string; dur_max: string;
-  orient: string; region: string; state: string; sort: string; dir: string;
+  orient: string; region: string; edition: string; state: string; sort: string; dir: string;
   seed: string; q: string; jav: string; thumb: string;
   browse: string; folder: string; folder_recursive: string; translation_missing: string;
 }
 
 const HOME_QUERY_KEYS = [
   'loc', 'creator', 'performer', 'studio', 'owner', 'tag', 'tag_match', 'len', 'dur_min', 'dur_max',
-  'orient', 'region', 'year', 'sort', 'dir', 'q', 'jav',
+  'orient', 'region', 'edition', 'year', 'sort', 'dir', 'q', 'jav',
   'browse', 'folder', 'folder_recursive', 'translation_missing', ...CATALOG_ANY_KEYS, 'column_filters', 'exclude_vertical',
 ] as const;
 
@@ -61,7 +61,7 @@ export function initialCatalogFilters(address: CatalogAddress, preferences: Cata
     owner: read('owner') === 'none' ? 'none' : '', tag: cleanTagFilter(read('tag')),
     tag_match: read('tag_match') === 'any' ? 'any' : 'all', len: lengthParam(read('len')),
     dur_min: read('dur_min') || '', dur_max: read('dur_max') || '', orient: orientParam(read('orient')),
-    region: read('region') || '', year: read('year') || '', state,
+    region: read('region') || '', edition: read('edition') || '', year: read('year') || '', state,
     ...resolveSort(read('sort'), read('dir'), preferences), seed: read('seed') || seed(),
     q: read('q') || '', jav: read('jav') || '', thumb: read('thumb') || previewDefault(preferences),
     browse: read('browse') === 'folders' || read('folder') ? 'folders' : '',
@@ -99,7 +99,7 @@ export function resetCatalogFilters(previous: Readonly<CatalogFilters>, preferen
   return {
     ...catalogConditionAddress(new URLSearchParams()),
     loc: previous.loc ?? '', creator: '', performer: '', studio: '', owner: '', tag: '', tag_match: 'all',
-    len: '', dur_min: '', dur_max: '', orient: '', region: '', year: '', state: '',
+    len: '', dur_min: '', dur_max: '', orient: '', region: '', edition: '', year: '', state: '',
     sort: preferences.defaultSort,
     dir: preferredDirection(preferences.defaultSort, preferences.defaultSort, preferences.defaultSortDirection),
     seed: seed(), q: '', jav: '', thumb: previewDefault(preferences),
